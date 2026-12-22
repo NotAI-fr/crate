@@ -4,11 +4,9 @@ import android.content.Intent
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,17 +25,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -72,7 +66,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,20 +79,19 @@ import app.crate.player.library.FolderSort
 import app.crate.player.library.Library
 import app.crate.player.library.Song
 import app.crate.player.library.buildFolders
+import app.crate.player.library.newestFolders
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Settings as AppSettings
+import app.crate.player.settings.Tab
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Tab(val label: String, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int) {
-    Folders("Folders", R.drawable.ic_folder, R.drawable.ic_folder_filled),
-    Queue("Queue", R.drawable.ic_queue, R.drawable.ic_queue),
-}
+private const val NEW_FOLDERS = 5
 
 @Composable
 fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: AppSettings) {
@@ -152,15 +144,24 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     val appearance by settings.appearance.collectAsState()
     val behaviour by settings.behaviour.collectAsState()
 
-    var tab by rememberSaveable { mutableStateOf(Tab.Folders) }
+    val tabs by settings.tabs.collectAsState()
+    val pinned by settings.pinned.collectAsState()
+
+    // Shows a folder also when the tab for folders is hidden, because Home and now playing lead there.
+    var tab by rememberSaveable { mutableStateOf(tabs.first()) }
     var openFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    // The folder that was opened from Home, where going back leads to Home again.
+    var fromHome by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
-    val top by produceState<Folder?>(null, songs, roots, sort) {
+    val shelves by produceState<Shelves?>(null, songs, roots, sort) {
         val known = songs ?: return@produceState
-        value = withContext(Dispatchers.Default) { buildFolders(roots, known.values.toList(), sort) }
+        value = withContext(Dispatchers.Default) {
+            val top = buildFolders(roots, known.values.toList(), sort)
+            Shelves(top, newestFolders(top))
+        }
     }
 
     val snackbars = remember { SnackbarHostState() }
@@ -190,7 +191,8 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     }
 
     // Both are back within moments of opening the app.
-    val folders = top ?: return
+    val folders = shelves?.top ?: return
+    val newest = shelves?.newest.orEmpty()
     val playback = queueState ?: return
     val actions = remember(queue, announce) { QueueActions(queue, announce) }
 
@@ -211,10 +213,37 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
         announce("Stopped. Your queue is kept", queue.stop())
     }
 
+    fun goTo(where: Tab) {
+        settingsPage = null
+        fromHome = null
+        tab = where
+    }
+
     val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
-    BackHandler(enabled = tab == Tab.Folders && trail.size > 1) { openFolder = trail[trail.size - 2].path }
-    BackHandler(enabled = tab == Tab.Queue) { tab = Tab.Folders }
-    BackHandler(enabled = settingsPage != null) { settingsPage = settingsPage?.above }
+    val inFolder = tab == Tab.Folders && trail.size > 1
+    BackHandler(enabled = settingsPage != null || inFolder || tab != tabs.first()) {
+        when {
+            settingsPage != null -> settingsPage = settingsPage?.above
+            tab == Tab.Folders && fromHome != null && fromHome == openFolder -> goTo(Tab.Home)
+            inFolder -> openFolder = trail[trail.size - 2].path
+            else -> goTo(tabs.first())
+        }
+    }
+
+    // Without Home there is nothing to pin to.
+    val pins = remember(pinned, Tab.Home in tabs) {
+        if (Tab.Home !in tabs) return@remember null
+        Pins(pinned) { folder ->
+            val path = folder.path ?: return@Pins
+            val before = settings.pinned.value
+            val wasPinned = path in before
+            settings.changePinned { if (wasPinned) this - path else this + path }
+            announce(if (wasPinned) "Unpinned ${folder.name}" else "Pinned ${folder.name} to Home") {
+                settings.changePinned { before }
+            }
+        }
+    }
+    val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Queue).first { it in tabs }
 
     // Nobody sees these screens keep up while now playing covers them, only that it takes time.
     val behind = whenQuiet(playback, unseen = player.covers)
@@ -225,7 +254,7 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    Place(tab, trail, settingsPage),
+                    Place(tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, settingsPage),
                     contentKey = Place::key,
                     transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
                     label = "screen",
@@ -234,12 +263,21 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                         val up = { settingsPage = place.settings?.above }
                         when (place.settings) {
                             SettingsPage.All -> AllSettingsScreen(
-                                appearance, behaviour, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
+                                appearance, behaviour, tabs, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
                             )
                             SettingsPage.Appearance -> AppearanceScreen(
                                 appearance, settings::change, { settingsPage = SettingsPage.CustomColours }, up,
                             )
                             SettingsPage.CustomColours -> CustomColoursScreen(appearance, settings::change, announce, up)
+                            SettingsPage.BottomBar -> BottomBarScreen(
+                                tabs,
+                                onChange = {
+                                    settings.changeTabs(it)
+                                    // The one below these settings may be hidden now.
+                                    if (tab !in settings.tabs.value) tab = settings.tabs.value.first()
+                                },
+                                up,
+                            )
                             SettingsPage.MusicFolders -> MusicFoldersScreen(
                                 roots = roots,
                                 songCount = songs?.size ?: 0,
@@ -249,18 +287,45 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                 onRescan = library::rescan,
                                 onUp = up,
                             )
-                            null -> when (place.tab) {
-                                Tab.Folders -> FoldersScreen(
-                                    trail = place.trail,
-                                    playingPath = behind.current?.song?.path,
-                                    sort = sort,
-                                    scan = scan,
-                                    actions = actions,
-                                    onOpen = { openFolder = it.path },
-                                    onSort = { sort = it },
-                                    onSettings = { settingsPage = SettingsPage.All },
-                                )
-                                Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer)
+                            null -> {
+                                val openSettings = { settingsPage = SettingsPage.All }.takeIf { place.tab == settingsButton }
+                                when (place.tab) {
+                                    Tab.Home -> if (pins != null) {
+                                        HomeScreen(
+                                            top = folders,
+                                            pinned = remember(folders, pinned) {
+                                                pinned.mapNotNull { folders.pathTo(it)?.last() }
+                                            },
+                                            new = remember(newest, pinned) {
+                                                newest.filter { it.path !in pinned }.take(NEW_FOLDERS)
+                                            },
+                                            state = behind,
+                                            queue = queue,
+                                            scan = scan,
+                                            actions = actions,
+                                            pins = pins,
+                                            onOpen = {
+                                                goTo(Tab.Folders)
+                                                openFolder = it.path
+                                                fromHome = it.path
+                                            },
+                                            onOpenPlayer = ::openPlayer,
+                                            onSettings = { settingsPage = SettingsPage.All },
+                                        )
+                                    }
+                                    Tab.Folders -> FoldersScreen(
+                                        trail = place.trail,
+                                        playingPath = behind.current?.song?.path,
+                                        sort = sort,
+                                        scan = scan,
+                                        actions = actions,
+                                        pins = pins,
+                                        onOpen = { openFolder = it.path },
+                                        onSort = { sort = it },
+                                        onSettings = openSettings,
+                                    )
+                                    Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings)
+                                }
                             }
                         }
                     }
@@ -284,13 +349,11 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                     (song ?: lastShown)?.let { MiniPlayer(behind, it, queue, player, ::openPlayer, ::stop) }
                 }
                 AnimatedVisibility(
-                    settingsPage == null,
+                    settingsPage == null || settingsPage == SettingsPage.BottomBar,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
-                    }
+                    TabBar(tabs, tab, ::goTo)
                 }
             }
         }
@@ -305,8 +368,7 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                 showLyrics = showLyrics,
                 onShowLyrics = { showLyrics = it },
                 onOpenFolder = {
-                    tab = Tab.Folders
-                    settingsPage = null
+                    goTo(Tab.Folders)
                     openFolder = it
                     player.close()
                 },
@@ -326,8 +388,10 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     }
 }
 
+private class Shelves(val top: Folder, val newest: List<Folder>)
+
 /** What the part above the mini player shows. */
-private class Place(val tab: Tab, val trail: List<Folder>, val settings: SettingsPage?) {
+private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, val settings: SettingsPage?) {
     val key: String
         get() = when {
             settings != null -> "settings ${settings.name}"
@@ -337,7 +401,7 @@ private class Place(val tab: Tab, val trail: List<Folder>, val settings: Setting
 
     fun comesAfter(other: Place) = when {
         settings != other.settings -> (settings?.depth ?: 0) > (other.settings?.depth ?: 0)
-        tab != other.tab -> tab > other.tab
+        tab != other.tab -> position > other.position
         else -> trail.size > other.trail.size
     }
 }
@@ -461,30 +525,5 @@ private fun MiniPlayer(
         }
         BouncyButton(onClick = queue::togglePlaying) { PlayPauseIcon(state.playing) }
         BouncyButton(onClick = queue::next) { Icon(painterResource(R.drawable.ic_skip_next), "Next song") }
-    }
-}
-
-@Composable
-private fun RowScope.TabButton(tab: Tab, selected: Boolean, onClick: () -> Unit) {
-    val colours = MaterialTheme.colorScheme
-    val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
-    val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
-    Column(
-        Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Tab, onClick = onClick).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .clip(CircleShape)
-                .background(background)
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-        ) {
-            Symbol(
-                if (selected) tab.selectedIcon else tab.icon,
-                Modifier.size(24.dp),
-                content,
-            )
-        }
-        Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)
     }
 }

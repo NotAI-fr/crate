@@ -58,6 +58,7 @@ import app.crate.player.settings.ColourPair
 import app.crate.player.settings.Colours
 import app.crate.player.settings.Mode
 import app.crate.player.settings.Strength
+import app.crate.player.settings.Tab
 import kotlin.math.roundToInt
 
 /** The settings screens, and which one the button at the top of each leads back to. */
@@ -65,6 +66,7 @@ enum class SettingsPage(val label: String, val above: SettingsPage?) {
     All("Settings", null),
     Appearance("Appearance", All),
     CustomColours("Custom", Appearance),
+    BottomBar("Bottom bar", All),
     MusicFolders("Music folders", All);
 
     val depth: Int get() = 1 + (above?.depth ?: 0)
@@ -74,25 +76,33 @@ enum class SettingsPage(val label: String, val above: SettingsPage?) {
 @Composable
 fun SettingsFrame(page: SettingsPage, onUp: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrailButton(page.above?.label ?: "Back", if (page.above == null) "Leave the settings" else "Go up", onUp)
-        }
+        SettingsWayUp(page, onUp)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Text(
-                page.label,
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            SettingsTitle(page)
             content()
         }
     }
 }
 
 @Composable
+fun SettingsWayUp(page: SettingsPage, onUp: () -> Unit) =
+    Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        TrailButton(page.above?.label ?: "Back", if (page.above == null) "Leave the settings" else "Go up", onUp)
+    }
+
+@Composable
+fun SettingsTitle(page: SettingsPage) = Text(
+    page.label,
+    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+    style = MaterialTheme.typography.headlineMedium,
+    fontWeight = FontWeight.SemiBold,
+)
+
+@Composable
 fun AllSettingsScreen(
     appearance: Appearance,
     behaviour: Behaviour,
+    tabs: List<Tab>,
     musicFolders: Int,
     onBehaviour: (Behaviour.() -> Behaviour) -> Unit,
     onOpen: (SettingsPage) -> Unit,
@@ -104,6 +114,12 @@ fun AllSettingsScreen(
         subtitle = "${appearance.colours.label}, ${appearance.mode.label.replaceFirstChar(Char::lowercase)}",
         onClick = { onOpen(SettingsPage.Appearance) },
         leading = { IconTile(R.drawable.ic_palette) },
+    )
+    ItemRow(
+        title = "Bottom bar",
+        subtitle = tabs.joinToString(", ") { it.label },
+        onClick = { onOpen(SettingsPage.BottomBar) },
+        leading = { IconTile(R.drawable.ic_bottom_bar) },
     )
     ItemRow(
         title = "Music folders",

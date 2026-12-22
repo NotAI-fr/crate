@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Process
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.OptIn
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,6 +74,7 @@ abstract class ScreenTest {
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var songs: List<Song>
+    private lateinit var backButton: OnBackPressedDispatcher
 
     @Before
     fun setUp() {
@@ -102,7 +105,7 @@ abstract class ScreenTest {
             ).mapIndexed { index, line -> "[00:%02d.00]%s".format(index * 5 + 5, line) }.joinToString("\n"),
         )
         database = Room.inMemoryDatabaseBuilder(context, SongDatabase::class.java).allowMainThreadQueries().build()
-        runBlocking { database.songs().save(songs) }
+        runBlocking { database.songs().save(songs + moreSongs(folder.parentFile!!)) }
         val library = Library(
             scope, database.songs(), covers, context.getSharedPreferences("ui", Context.MODE_PRIVATE),
             reader = { FileTags() }, hasAccess = { true },
@@ -117,6 +120,7 @@ abstract class ScreenTest {
 
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         screen.setContent {
+            backButton = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val appearance by settings.appearance.collectAsState()
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
@@ -127,6 +131,9 @@ abstract class ScreenTest {
             screen.onAllNodes(hasText("Harbour Lights")).fetchSemanticsNodes().isNotEmpty()
         }
     }
+
+    /** Songs that are in the library but not in the queue. Their files must exist. */
+    protected open fun moreSongs(music: File): List<Song> = emptyList()
 
     @After
     fun tearDown() {
@@ -163,6 +170,11 @@ abstract class ScreenTest {
         // A sheet is a window of its own on top.
         ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.draw(Canvas(picture))
         File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    protected fun back() {
+        screen.runOnUiThread { backButton.onBackPressed() }
+        screen.waitForIdle()
     }
 
     protected fun button(name: String) = screen.onNodeWithContentDescription(name)

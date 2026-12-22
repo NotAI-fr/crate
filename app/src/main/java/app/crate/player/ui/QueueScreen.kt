@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.playback.PlayQueue
@@ -44,15 +43,16 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 val QueueButtonsHeight = 56.dp
 
 @Composable
-fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenPlayer: () -> Unit) {
+fun QueueScreen(
+    state: QueueState,
+    queue: PlayQueue,
+    announce: Announce,
+    onOpenPlayer: () -> Unit,
+    onSettings: (() -> Unit)?,
+) {
     val current = state.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            "Queue",
-            Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
+        TabTitle("Queue", onSettings)
         QueueList(state, queue, announce, Modifier.weight(1f)) {
             if (current == null) {
                 item(key = "empty") {

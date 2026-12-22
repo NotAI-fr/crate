@@ -56,6 +56,8 @@ class LibraryTest {
         database.close()
     }
 
+    private var today = 5000L
+
     private fun newLibrary() = Library(
         scope,
         database.songs(),
@@ -65,6 +67,7 @@ class LibraryTest {
             opened += file.name
             FileTags(mapOf("TITLE" to listOf("Title of ${file.nameWithoutExtension}")), durationMs = 1000)
         },
+        arrivalOf = { today },
         hasAccess = { access },
     )
 
@@ -198,5 +201,49 @@ class LibraryTest {
 
         covers.deleteExcept(emptySet())
         assertTrue(!covers.small(embedded).exists())
+    }
+
+    @Test
+    fun remembersWhenSongsWereAddedAlsoAfterTheyChange() {
+        val one = file("Music/one.mp3")
+        library.addRoot(music.path)
+        waitForNames("one.mp3")
+
+        today = 9000
+        one.writeText("new tags")
+        file("Music/two.mp3")
+        library.rescan()
+
+        waitForNames("one.mp3", "two.mp3")
+        assertEquals(mapOf("one.mp3" to 5000L, "two.mp3" to 9000L), library.songs.value!!.values.associate { it.fileName to it.added })
+    }
+
+    /** The queue is lost when the songs are, so an update of Crate must keep them. */
+    @Test
+    fun anUpdateKeepsTheSongsAndFindsOutWhenTheyWereAdded() {
+        val one = file("Music/one.mp3")
+        val old = context.openOrCreateDatabase("library.db", Context.MODE_PRIVATE, null)
+        old.execSQL(
+            "CREATE TABLE songs (path TEXT NOT NULL, size INTEGER NOT NULL, modified INTEGER NOT NULL, title TEXT NOT NULL, " +
+                "artist TEXT, album TEXT, albumArtist TEXT, disc INTEGER, track INTEGER, trackTotal INTEGER, year INTEGER, " +
+                "durationMs INTEGER NOT NULL, bitrate INTEGER, sampleRate INTEGER, cover TEXT, PRIMARY KEY(path))",
+        )
+        old.execSQL(
+            "INSERT INTO songs (path, size, modified, title, durationMs) VALUES (?, ?, ?, 'Kept', 1)",
+            arrayOf<Any>(one.path, one.length(), one.lastModified()),
+        )
+        old.version = 1
+        old.close()
+
+        // Closing it while it is still being read would end everything else as well.
+        runBlocking { library.songs.first { it != null } }
+        database.close()
+        database = SongDatabase.open(context)
+        library = newLibrary()
+        library.addRoot(music.path)
+
+        runBlocking { withTimeout(10_000) { library.songs.first { it?.values?.singleOrNull()?.added == 5000L } } }
+        assertEquals("Kept", library.songs.value!!.values.single().title)
+        assertTrue(opened.isEmpty())
     }
 }

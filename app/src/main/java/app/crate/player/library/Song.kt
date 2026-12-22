@@ -23,6 +23,8 @@ data class Song(
     val sampleRate: Int? = null,
     /** Which saved cover picture belongs to this song, see [Covers]. */
     val cover: String? = null,
+    /** When the file arrived on this phone. [modified] can be years older, because Syncthing keeps it. 0 when not known yet. */
+    val added: Long = 0,
 ) {
     val folder: String get() = path.substringBeforeLast('/')
     val fileName: String get() = path.substringAfterLast('/')

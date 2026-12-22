@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FolderTest {
-    private fun song(path: String, disc: Int? = null, track: Int? = null, modified: Long = 0) =
-        Song(path, size = 1, modified = modified, title = path, disc = disc, track = track, durationMs = 1000)
+    private fun song(path: String, disc: Int? = null, track: Int? = null, modified: Long = 0, added: Long = 0) =
+        Song(path, size = 1, modified = modified, title = path, disc = disc, track = track, durationMs = 1000, added = added)
 
     @Test
     fun numbersInNamesSortAsNumbers() {
@@ -65,5 +65,36 @@ class FolderTest {
         assertEquals(listOf("/m"), addRoot(listOf("/m"), "/m/A"))
         assertEquals(listOf("/x", "/m"), addRoot(listOf("/m/A", "/x"), "/m"))
         assertEquals(listOf("/m", "/m2"), addRoot(listOf("/m"), "/m2"))
+    }
+
+    @Test
+    fun newestFoldersAreAlbumsInTheOrderTheyArrived() {
+        val day = 24 * 60 * 60 * 1000L
+        val top = buildFolders(
+            listOf("/m"),
+            listOf(
+                song("/m/loose.mp3", added = 90 * day),
+                song("/m/A/Old/1.mp3", added = 10 * day),
+                // One more song doesn't make it a new folder.
+                song("/m/A/Old/2.mp3", added = 80 * day),
+                song("/m/A/New/1.mp3", added = 50 * day),
+                song("/m/B/Box/CD 1/1.mp3", added = 60 * day),
+                song("/m/B/Box/CD 2/1.mp3", added = 61 * day),
+                // Copied on the same day, so their own dates decide.
+                song("/m/C/One/1.mp3", added = 20 * day + 2, modified = 1),
+                song("/m/C/Two/1.mp3", added = 20 * day + 1, modified = 2),
+                song("/m/C/Unknown/1.mp3"),
+            ),
+        )
+        assertEquals(listOf("Box", "New", "Two", "One", "Old"), newestFolders(top).map { it.name })
+    }
+
+    @Test
+    fun theSharedFolderHoldsEverySong() {
+        assertEquals("/m/A", sharedFolder(listOf(song("/m/A/One/1.mp3"), song("/m/A/One/2.mp3"), song("/m/A/Two/1.mp3"))))
+        assertEquals("/m/A", sharedFolder(listOf(song("/m/A/1.mp3"))))
+        assertEquals("/m", sharedFolder(listOf(song("/m/A/1.mp3"), song("/m/AB/1.mp3"))))
+        assertEquals(null, sharedFolder(listOf(song("/m/1.mp3"), song("/card/1.mp3"))))
+        assertEquals(null, sharedFolder(emptyList()))
     }
 }
