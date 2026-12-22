@@ -89,6 +89,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 **5. Now playing** (decided)
 - Nothing at the top of the screen. Only the title and artist sit between the cover and the progress bar.
 - Below them, close together: progress bar, previous/play/next, then a row of small buttons (shuffle, repeat, consume, favourite, lyrics, queue).
+- Small buttons that are on get a see-through fill in the cover's own colour, so the blurred cover shines through, with clear gaps between them (changed 22 December: the flat gray looked "weird" on the blurred background, and neighbours touched).
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
 - The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot). It sits straight on now playing's own background, with the same rows and heading as the Queue tab and no panel shape or colour of its own (0.4's panel looked "out of place").
