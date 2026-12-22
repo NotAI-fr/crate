@@ -10,13 +10,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,32 +69,16 @@ val Tab.selectedIcon: Int
         Tab.Queue -> R.drawable.ic_queue
     }
 
-/** The tabs at the bottom. Swiping along them goes to the one before or after. */
-/** [selected] is null while something is shown that belongs to no tab. */
+/**
+ * The tabs at the bottom. Swiping along them goes to the one before or after. [selected] is null while
+ * something is shown that belongs to no tab.
+ */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TabBar(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) {
-    val finger = remember { mutableFloatStateOf(0f) }
-    val farEnough = with(LocalDensity.current) { 48.dp.toPx() }
     // The tabs glide to their new places when they are rearranged in the settings.
     LookaheadScope {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .draggable(
-                    rememberDraggableState { finger.floatValue += it },
-                    Orientation.Horizontal,
-                    onDragStarted = { finger.floatValue = 0f },
-                    onDragStopped = { velocity ->
-                        val moved = finger.floatValue
-                        if (selected != null && (abs(moved) > farEnough || abs(velocity) > FLING && velocity * moved > 0)) {
-                            // The same way round as swiping to the next song.
-                            tabs.getOrNull(tabs.indexOf(selected) + if (moved < 0) 1 else -1)?.let(onSelect)
-                        }
-                    },
-                )
-                .padding(vertical = 8.dp),
-        ) {
+        Row(Modifier.fillMaxWidth().swipesAlong(tabs, selected, Orientation.Horizontal, onSelect).padding(vertical = 8.dp)) {
             for (tab in tabs) key(tab) {
                 TabButton(tab, tab == selected, Modifier.weight(1f).animateBounds(this@LookaheadScope)) { onSelect(tab) }
             }
@@ -92,10 +86,50 @@ fun TabBar(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) {
     }
 }
 
+/** The same tabs in a bar at the side, for tablets and for a phone held sideways. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun SideTabs(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) = LookaheadScope {
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.bar)
+            .windowInsetsPadding(
+                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+            )
+            .width(SideTabsWidth)
+            .swipesAlong(tabs, selected, Orientation.Vertical, onSelect)
+            .padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (LocalArrangement.current.roomy) 16.dp else 4.dp, Alignment.CenterVertically),
+    ) {
+        for (tab in tabs) key(tab) {
+            TabButton(tab, tab == selected, Modifier.fillMaxWidth().animateBounds(this@LookaheadScope)) { onSelect(tab) }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.swipesAlong(tabs: List<Tab>, selected: Tab?, direction: Orientation, onSelect: (Tab) -> Unit): Modifier {
+    val finger = remember { mutableFloatStateOf(0f) }
+    val farEnough = with(LocalDensity.current) { 48.dp.toPx() }
+    return draggable(
+        rememberDraggableState { finger.floatValue += it },
+        direction,
+        onDragStarted = { finger.floatValue = 0f },
+        onDragStopped = { velocity ->
+            val moved = finger.floatValue
+            if (selected != null && (abs(moved) > farEnough || abs(velocity) > FLING && velocity * moved > 0)) {
+                // The same way round as swiping to the next song.
+                tabs.getOrNull(tabs.indexOf(selected) + if (moved < 0) 1 else -1)?.let(onSelect)
+            }
+        },
+    )
+}
+
 @Composable
 private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
-    val names = LocalDetails.current.tabNames
+    val names = LocalDetails.current.tabNames && !LocalArrangement.current.low
     val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
     val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
     Column(

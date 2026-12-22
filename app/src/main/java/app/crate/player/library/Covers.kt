@@ -11,7 +11,11 @@ import java.security.MessageDigest
  * Saves every cover once in two small sizes, however many songs share it, so lists never have to
  * open the music files or shrink big pictures.
  */
-class Covers(private val directory: File) {
+class Covers(
+    private val directory: File,
+    /** How wide the bigger one is. */
+    val largeSize: Int = 720,
+) {
     private val folderPictureNames = listOf("cover", "folder", "front", "album")
         .flatMap { name -> listOf("jpg", "jpeg", "png", "webp").map { "$name.$it" } }
 
@@ -45,7 +49,7 @@ class Covers(private val directory: File) {
             if (small(key).exists()) return key
             val large = decode(picture) ?: return null
             directory.mkdirs()
-            write(scale(large, LARGE), large(key))
+            write(scale(large, largeSize), large(key))
             // Last, because its presence means both are there.
             write(scale(large, SMALL), small(key))
         }
@@ -59,7 +63,7 @@ class Covers(private val directory: File) {
         val shortest = minOf(options.outWidth, options.outHeight)
         if (shortest <= 0) return null
         options.inJustDecodeBounds = false
-        options.inSampleSize = Integer.highestOneBit((shortest / LARGE).coerceAtLeast(1))
+        options.inSampleSize = Integer.highestOneBit((shortest / largeSize).coerceAtLeast(1))
         return BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
     }
 
@@ -81,7 +85,6 @@ class Covers(private val directory: File) {
     }
 
     private companion object {
-        const val LARGE = 720
         const val SMALL = 160
     }
 }

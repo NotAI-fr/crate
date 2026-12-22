@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -111,6 +112,8 @@ fun NowPlayingScreen(
     onLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
     links: SongLinks,
+    /** Null when it already fills the screen. */
+    onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
     announce: Announce,
     modifier: Modifier = Modifier,
@@ -161,10 +164,10 @@ fun NowPlayingScreen(
                         label = "cover or lyrics",
                     ) { lyrics ->
                         if (lyrics) {
-                            LyricsView(current.id, known != null, known?.lyrics, queue) { onShowLyrics(false) }
+                            LyricsView(current.id, known != null, known?.lyrics, queue, Modifier.centred()) { onShowLyrics(false) }
                         } else {
                             SwipeThrough(state, current, queue, Modifier.fillMaxSize()) { entry ->
-                                Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
+                                Box(Modifier.fillMaxSize().centred().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
                                     LargeCover(
                                         entry.song.cover,
                                         coverShape,
@@ -196,6 +199,7 @@ fun NowPlayingScreen(
                             queueSheet,
                             announce,
                             Modifier
+                                .centred()
                                 .follows(queueSheet)
                                 .graphicsLayer { alpha = queueSheet.shown }
                                 .then(if (queueSheet.visible) Modifier else Modifier.clearAndSetSemantics {})
@@ -204,11 +208,18 @@ fun NowPlayingScreen(
                     }
                 }
             }
+            // The buttons matter more than these lines, when the screen is too low for both.
+            val scale = LocalDensity.current.fontScale
+            val info = when {
+                maxWidth <= maxHeight || maxHeight >= 325.dp * scale -> details.info
+                maxHeight >= 300.dp * scale && details.info != InfoLines.Off -> InfoLines.One
+                else -> InfoLines.Off
+            }
             val controls = @Composable { space: Modifier ->
-                Column(space.padding(horizontal = 20.dp)) {
+                Column(space.centred().padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Titles(song, links.artist, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onStop)
+                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop)
                     }
                     ProgressBar(current, state.playing, queue)
                     PlayButtons(state, queue)
@@ -226,7 +237,7 @@ fun NowPlayingScreen(
                         queueOpen = queueSheet.isOpen,
                         onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
                     )
-                    Info(details.info, song, known?.bits, links)
+                    Info(info, song, known?.bits, links)
                 }
             }
             CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
@@ -350,7 +361,10 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
         val touches = remember { MutableInteractionSource() }
         Box(
             Modifier
-                .size(width = 116.dp, height = 68.dp)
+                .weight(1f, fill = false)
+                .widthIn(max = 116.dp)
+                .fillMaxWidth()
+                .height(68.dp)
                 .bouncy(touches)
                 .clip(CircleShape)
                 .background(colours.primary)
@@ -363,9 +377,10 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
     }
 }
 
+/** The three buttons get narrower together where there is little room. */
 @Composable
-private fun SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
-    BouncyButton(Modifier.size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
+private fun RowScope.SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
+    BouncyButton(Modifier.weight(0.55f, fill = false).size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
 
 @Composable
 private fun Modes(

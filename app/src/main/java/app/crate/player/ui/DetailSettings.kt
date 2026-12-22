@@ -66,6 +66,6 @@ fun DetailSettings(details: Details, onChange: (Details.() -> Details) -> Unit) 
     StepSlider("Scrolling", "How the lyrics move on to the next line", Glide.entries, details.glide, Glide::label) {
         onChange { copy(glide = it) }
     }
-    SectionTitle("Bottom bar")
+    SectionTitle(tabBarName)
     SwitchRow("Tab names", "Turn off for icons only", details.tabNames) { onChange { copy(tabNames = it) } }
 }

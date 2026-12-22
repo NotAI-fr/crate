@@ -12,16 +12,22 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.OptIn
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.then
+import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
@@ -133,13 +139,28 @@ abstract class ScreenTest {
             val appearance by settings.appearance.collectAsState()
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
-                CompositionLocalProvider(LocalRippleConfiguration provides null) { CrateScreen(library, playlists, queue, covers, settings) }
+                CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                    val app = @Composable { CrateScreen(library, playlists, queue, covers, settings) }
+                    if (insets == null && fontScale == 1f) {
+                        app()
+                    } else {
+                        // Puts the app in a view of its own, where touches arrive a little differently.
+                        val given = DeviceConfigurationOverride.WindowInsets(insets ?: WindowInsetsCompat.CONSUMED)
+                        DeviceConfigurationOverride(given then DeviceConfigurationOverride.FontScale(fontScale), app)
+                    }
+                }
             }
         }
         screen.waitUntil(10_000) {
             screen.onAllNodes(hasText("Harbour Lights")).fetchSemanticsNodes().isNotEmpty()
         }
     }
+
+    /** What the camera and Android's own bars take up along the edges. */
+    protected open val insets: WindowInsetsCompat? = null
+
+    /** How big the text is that the phone asks for. */
+    protected open val fontScale = 1f
 
     /** Songs that are in the library but not in the queue. Their files must exist. */
     protected open fun moreSongs(music: File): List<Song> = emptyList()

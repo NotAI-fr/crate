@@ -47,7 +47,7 @@ class CrateApp : Application() {
         super.onCreate()
         val saved = getSharedPreferences("settings", MODE_PRIVATE)
         settings = Settings(saved)
-        covers = Covers(File(filesDir, "covers"))
+        covers = Covers(File(filesDir, "covers"), if (resources.configuration.smallestScreenWidthDp >= 600) 1200 else 720)
         library = Library(
             scope = scope,
             dao = SongDatabase.open(this).songs(),

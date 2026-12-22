@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.library.Album
@@ -178,6 +179,7 @@ private fun ArtistList(
     val sorted = remember(artists, sort) {
         if (sort == FolderSort.Newest) artists.all.sortedByDescending { it.newest } else artists.all
     }
+    val columns = LocalArrangement.current.columns
     PageList(state) {
         if (scan is ScanState.Reading || sorted.isEmpty()) {
             item(key = "scan") {
@@ -185,7 +187,7 @@ private fun ArtistList(
                 if (sorted.isEmpty() && scan == ScanState.Idle) NoMusic()
             }
         }
-        items(sorted, key = { LibraryPage.keyOf(it) }, contentType = { "artist" }) { artist ->
+        rows(columns, sorted, { LibraryPage.keyOf(it) }, "artist") { _, artist ->
             GroupRow(
                 artist.label, describe(artist), { artist.inAlbumOrder }, actions,
                 { onOpen(LibraryPage.keyOf(artist)) },
@@ -226,18 +228,21 @@ private fun PlaylistList(
     actions: SongActions,
     playlistActions: PlaylistActions,
     onOpen: (String?) -> Unit,
-) = PageList(state) {
-    item(key = "liked") {
-        PlaylistRow(playlists.liked, actions, playlistActions) { onOpen(LibraryPage.keyOf(it.id)) }
-    }
-    item(key = "yours") { SectionTitle("Your playlists") }
-    items(playlists.own, key = { it.id }, contentType = { "playlist" }) { playlist ->
-        Column(Modifier.animateItem()) {
-            PlaylistRow(playlist, actions, playlistActions) { onOpen(LibraryPage.keyOf(it.id)) }
+) {
+    val columns = LocalArrangement.current.columns
+    PageList(state) {
+        item(key = "liked") {
+            PlaylistRow(playlists.liked, actions, playlistActions) { onOpen(LibraryPage.keyOf(it.id)) }
         }
-    }
-    item(key = "create") {
-        ItemRow("New playlist", "", Modifier.animateItem(), onClick = playlistActions::create, leading = { IconTile(R.drawable.ic_add) })
+        item(key = "yours") { SectionTitle("Your playlists") }
+        rows(columns, playlists.own, { it.id }, "playlist") { _, playlist ->
+            Column(Modifier.animateItem()) {
+                PlaylistRow(playlist, actions, playlistActions) { onOpen(LibraryPage.keyOf(it.id)) }
+            }
+        }
+        item(key = "create") {
+            ItemRow("New playlist", "", Modifier.animateItem(), onClick = playlistActions::create, leading = { IconTile(R.drawable.ic_add) })
+        }
     }
 }
 
@@ -312,31 +317,39 @@ private fun PageHeader(
 }
 
 @Composable
-private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongActions, onOpen: (String?) -> Unit) = PageList {
-    item(key = "header") {
-        PageHeader(artist.label, listOf(describe(artist)), actions, { artist.inAlbumOrder }) {
-            MediumCover(artist.cover, 72.dp, CircleShape)
+private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongActions, onOpen: (String?) -> Unit) {
+    val arrangement = LocalArrangement.current
+    PageList {
+        item(key = "header") {
+            PageHeader(artist.label, listOf(describe(artist)), actions, { artist.inAlbumOrder }) {
+                MediumCover(artist.cover, if (arrangement.roomy) 104.dp else 72.dp, CircleShape)
+            }
         }
-    }
-    if (artist.albums.isNotEmpty()) {
-        item(key = "albums") {
-            SectionTitle("Albums (${artist.albums.size})")
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
-                items(artist.albums, key = { it.key }) { album -> AlbumTile(album, album.year?.toString().orEmpty()) { onOpen(LibraryPage.keyOf(album)) } }
+        if (artist.albums.isNotEmpty()) {
+            item(key = "albums") {
+                SectionTitle("Albums (${artist.albums.size})")
+                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    items(artist.albums, key = { it.key }) { album -> AlbumTile(album, album.year?.toString().orEmpty()) { onOpen(LibraryPage.keyOf(album))     }
+}
             }
         }
     }
     item(key = "songs") { SectionTitle("Songs (${artist.songs.size})") }
-    itemsIndexed(artist.songs, key = { _, song -> song.path }, contentType = { _, _ -> "song" }) { index, song ->
+    rows(arrangement.columns, artist.songs, { it.path }, "song") { index, song ->
         SongRow(song, albumAndLength(song), song.path == playingPath, actions, { actions.play(artist.songs, index) })
     }
-}
+} }
 
 @Composable
-fun AlbumTile(album: Album, subtitle: String, onOpen: () -> Unit) = Column(
-    Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Show this album", onClick = onOpen).padding(6.dp).width(118.dp),
+fun AlbumTile(
+    album: Album,
+    subtitle: String,
+    size: Dp = if (LocalArrangement.current.roomy) 156.dp else 118.dp,
+    onOpen: () -> Unit,
+) = Column(
+    Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Show this album", onClick = onOpen).padding(6.dp).width(size),
 ) {
-    MediumCover(album.cover, 118.dp)
+    MediumCover(album.cover, size)
     Text(
         album.name,
         Modifier.padding(top = 6.dp),
@@ -367,7 +380,7 @@ private fun AlbumPage(album: Album, playingPath: String?, actions: SongActions, 
             actions,
             { songs },
             link = album.artist?.let { it to onOpenArtist },
-        ) { MediumCover(album.cover, 124.dp) }
+        ) { MediumCover(album.cover, if (LocalArrangement.current.roomy) 184.dp else 124.dp) }
         Spacer(Modifier.height(10.dp))
     }
     val discs = songs.mapTo(HashSet()) { it.disc ?: 1 }.size

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +54,9 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onSearch: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val columns = LocalArrangement.current.columns
+    // An even number where two are next to each other.
+    val recentSongs = remember(recent, columns) { if (columns == 1) recent.songs.take(5) else recent.songs }
     TabTitle("Home", onSettings, onSearch)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (scan is ScanState.Reading || top.songCount == 0) {
@@ -89,18 +91,18 @@ fun HomeScreen(
                     )
                 }
             }
-            items(pinned, key = { "pinned ${it.path}" }, contentType = { "folder" }) { folder ->
+            rows(columns, pinned, { "pinned ${it.path}" }, "folder") { _, folder ->
                 PinnedFolder(folder, Modifier.animateItem(), actions, pins) { onOpen(folder) }
             }
             if (recent.songs.isNotEmpty()) {
                 item(key = "songs") { Box(Modifier.animateItem()) { SectionTitle("Recently added songs") } }
-                itemsIndexed(recent.songs, key = { _, song -> "song ${song.path}" }, contentType = { _, _ -> "song" }) { index, song ->
+                rows(columns, recentSongs, { "song ${it.path}" }, "song") { index, song ->
                     SongRow(
                         song,
                         listOfNotNull(song.artist, whenAdded(song.added)).joinToString(", "),
                         song.path == state.current?.song?.path,
                         actions,
-                        { actions.play(recent.songs, index) },
+                        { actions.play(recentSongs, index) },
                         Modifier.animateItem(),
                     )
                 }

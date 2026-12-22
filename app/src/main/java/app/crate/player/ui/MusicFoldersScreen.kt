@@ -123,7 +123,7 @@ fun FolderPicker(onPick: (String) -> Unit, onCancel: (() -> Unit)?) {
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().centred()) {
         val storage = storages.find { it.path == here }
         ScreenTitle(
             title = when {

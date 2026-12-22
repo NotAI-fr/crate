@@ -412,8 +412,8 @@ class CoverLoader(private val covers: Covers) {
 
     private val small = Recent(8 * 1024 * 1024)
     // Room for the song that is playing and the ones on either side.
-    private val large = Recent(10 * 1024 * 1024)
-    private val medium = Recent(6 * 1024 * 1024)
+    private val large = Recent(covers.largeSize * covers.largeSize * 4 * 5)
+    private val medium = Recent(covers.largeSize * covers.largeSize * 4 * 3)
     private val blurred = Recent(256 * 1024) // By cover and how blurred it is.
 
     fun ready(key: String): Bitmap? = small[key]
