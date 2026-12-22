@@ -11,10 +11,10 @@ The source of truth for this app is in [`docs/`](docs):
 
 ## Building
 
-Needs JDK 17 or newer and the Android SDK (platform 37).
+Needs JDK 17 or newer and the Android SDK (platform 37.2).
 
 ```
-./gradlew testReleaseUnitTest assembleRelease
+./gradlew testDebugUnitTest assembleRelease
 ```
 
 The installable file ends up in `app/build/outputs/apk/release/`. To sign it, set

@@ -12,7 +12,9 @@ val signing = signingFile?.let { file -> Properties().apply { file.inputStream()
 
 android {
     namespace = "app.crate.player"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // Can't change after the first install without becoming a different app.
@@ -26,7 +28,7 @@ android {
     signingConfigs {
         if (signing != null) {
             create("release") {
-                storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
+                storeFile = signingFile!!.resolveSibling(signing.getProperty("storeFile"))
                 storePassword = signing.getProperty("storePassword")
                 keyAlias = signing.getProperty("keyAlias")
                 keyPassword = signing.getProperty("keyPassword")
