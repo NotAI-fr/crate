@@ -135,7 +135,7 @@ David asked on 22 December 2026 for Crate to work well on other screens, tablets
 
 ### Gestures
 
-David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo".
+David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo" (see Messages in section 6).
 
 | Where | Gesture | What it does |
 |---|---|---|
@@ -242,6 +242,8 @@ Choices made in 0.9, not yet judged by David. Everything starts as it looked in 
 - One info line is the album line, or the file line when the song has no album.
 - Row size also changes the covers and icons in the rows, but not the text.
 - Lyrics scroll quick, gentle (as before) or very gentle. Very gentle speeds up a little when lines follow each other quickly, so it doesn't fall behind.
+
+**Messages** (asked for 22 December: the bars at the bottom stayed "way too long", in "an annoying spot"): a small pill at the top of the screen, as wide as its text, for 1.5 seconds, or 2.5 with an Undo button. A tap sends it away. One switch in the settings turns them off. Two still show then: a song that can't be played, and Undo after deleting a playlist, because a playlist can't be brought back any other way. The place and the times are proposed.
 
 ## 7. How playback should behave
 

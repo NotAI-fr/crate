@@ -86,10 +86,12 @@ data class Details(
     val tabNames: Boolean = true,
 )
 
-/** When Crate pauses by itself. */
+/** What Crate does by itself. */
 data class Behaviour(
     val pauseAtZeroVolume: Boolean = false,
     val pauseOnDisconnect: Boolean = true,
+    /** Says what just happened, mostly with a way to undo it. */
+    val messages: Boolean = true,
 )
 
 /** What the bottom bar can lead to. */
@@ -108,6 +110,7 @@ class Settings(private val saved: SharedPreferences) {
             Behaviour(
                 saved.getBoolean(ZERO_VOLUME, it.pauseAtZeroVolume),
                 saved.getBoolean(DISCONNECT, it.pauseOnDisconnect),
+                saved.getBoolean(MESSAGES, it.messages),
             )
         },
     )
@@ -164,6 +167,7 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit {
             putBoolean(ZERO_VOLUME, new.pauseAtZeroVolume)
             putBoolean(DISCONNECT, new.pauseOnDisconnect)
+            putBoolean(MESSAGES, new.messages)
         }
     }
 
@@ -249,6 +253,7 @@ class Settings(private val saved: SharedPreferences) {
         const val TAB_NAMES = "tab names"
         const val ZERO_VOLUME = "pause at zero volume"
         const val DISCONNECT = "pause on disconnect"
+        const val MESSAGES = "messages"
         const val TABS = "tabs"
         const val PINNED = "pinned folders"
     }

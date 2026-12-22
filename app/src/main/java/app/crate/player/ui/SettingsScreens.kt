@@ -143,6 +143,10 @@ fun AllSettingsScreen(
     SwitchRow("Headphones or Bluetooth disconnect", null, behaviour.pauseOnDisconnect) {
         onBehaviour { copy(pauseOnDisconnect = it) }
     }
+    SectionTitle("Messages")
+    SwitchRow("Pop-up messages", "Such as \"Added to the queue\", with an Undo button", behaviour.messages) {
+        onBehaviour { copy(messages = it) }
+    }
 }
 
 private val Colours.label

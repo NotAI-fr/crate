@@ -40,7 +40,7 @@ import app.crate.player.playback.QueueState
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-val QueueButtonsHeight = 56.dp
+private val QueueButtonsHeight = 56.dp
 
 @Composable
 fun QueueScreen(
