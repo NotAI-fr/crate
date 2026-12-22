@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -236,6 +239,23 @@ private val sliding = spring(stiffness = 350f, visibilityThreshold = 1f)
 private val settling = spring<Float>(dampingRatio = 0.75f, stiffness = 300f)
 const val FLING = 900f
 
+private val GRIP = 10.dp
+
+/**
+ * Material's slider ignores touches on its outermost edge, which is where the mark is at the start and
+ * the end. This makes the slider reach further on both sides than what is drawn, and keeps Android
+ * from taking a touch there for its back gesture.
+ */
+fun Modifier.graspable() = systemGestureExclusion().layout { measurable, constraints ->
+    val extra = GRIP.roundToPx()
+    val slider = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * extra, maxWidth = constraints.maxWidth + 2 * extra))
+    layout(constraints.maxWidth, slider.height) { slider.place(-extra, 0) }
+}
+
+/** Takes up the room that [graspable] added. The mark itself is drawn with the track. */
+@Composable
+fun GraspableThumb() = Spacer(Modifier.size(width = GRIP * 2, height = 24.dp))
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
@@ -253,7 +273,7 @@ fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
         Slider(
             state = slider,
             onValueChange = { held = it },
-            modifier = Modifier.fillMaxWidth().height(40.dp).semantics {
+            modifier = Modifier.graspable().fillMaxWidth().height(40.dp).semantics {
                 contentDescription = "Position in the song"
                 stateDescription = "${songLength(shown)} of ${songLength(length)}"
             },
@@ -266,7 +286,7 @@ fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
                 held = null
             },
             // The mark is drawn with the wave, so both always meet.
-            thumb = { Spacer(Modifier.size(width = 4.dp, height = 24.dp)) },
+            thumb = { GraspableThumb() },
             track = { Wave(it.value, playing) },
         )
         Row(Modifier.fillMaxWidth()) {
@@ -280,9 +300,11 @@ fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
 
 /** Wavy up to where the song is, straight after that. The wave lies flat while paused. */
 @Composable
-private fun Wave(fraction: Float, playing: Boolean) {
-    val played = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.soft
+fun Wave(fraction: Float, playing: Boolean) {
+    val colours = MaterialTheme.colorScheme
+    val played = colours.primary
+    // Light soft colours would vanish on the lightened cover behind now playing.
+    val rest = if (colours.surface.luminance() > 0.5f) played.copy(alpha = 0.24f) else colours.soft
     val height by animateFloatAsState(if (playing) 1f else 0f, label = "wave")
     val path = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(24.dp)) {

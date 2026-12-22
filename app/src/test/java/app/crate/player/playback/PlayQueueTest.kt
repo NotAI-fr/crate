@@ -1,12 +1,15 @@
 package app.crate.player.playback
 
 import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.test.utils.FakeMediaSourceFactory
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
@@ -394,5 +397,38 @@ class PlayQueueTest {
         settle()
         assertTrue(state.playing)
         assertEquals(null, state.sleepAt)
+    }
+
+    @Test
+    fun turningTheVolumeAllTheWayDownPausesOnlyWhenAsked() {
+        queue.player.release()
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+        val player = ExoPlayer.Builder(context, FakeMediaSourceFactory()).setDeviceVolumeControlEnabled(true).build()
+        queue = PlayQueue(player, scope, File(temp.root, "volume.json"))
+        scope.launch { queue.restore(library) }
+        RobolectricUtil.runMainLooperUntil { queue.state.value != null }
+        queue.play(songs)
+
+        fun turnTo(volume: Int) {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+            context.sendBroadcast(
+                Intent("android.media.VOLUME_CHANGED_ACTION")
+                    .putExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", AudioManager.STREAM_MUSIC),
+            )
+            RobolectricUtil.runMainLooperUntil { player.deviceVolume == volume }
+            settle()
+        }
+        turnTo(0)
+        assertTrue(state.playing)
+        turnTo(5)
+        queue.pauseAtZeroVolume = true
+        turnTo(1)
+        assertTrue(state.playing)
+        turnTo(0)
+        assertFalse(state.playing)
+        queue.togglePlaying()
+        settle()
+        assertTrue(state.playing)
     }
 }

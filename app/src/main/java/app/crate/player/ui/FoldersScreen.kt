@@ -1,15 +1,11 @@
 package app.crate.player.ui
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,9 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +66,7 @@ fun FoldersScreen(
         ) {
             Trail(trail.dropLast(1), Modifier.weight(1f), onOpen)
             SortMenu(sort, onSort)
-            SymbolButton(R.drawable.ic_settings, "Music folders", onClick = onSettings)
+            SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "header", contentType = "header") { Header(folder, scan, actions) }
@@ -95,7 +87,7 @@ fun FoldersScreen(
             if (folder.songCount == 0 && scan == ScanState.Idle) {
                 item(key = "empty") {
                     Text(
-                        "No music found in here. If that's wrong, check your music folders with the button at the top right.",
+                        "No music found in here. If that's wrong, check your music folders in the settings, at the top right.",
                         Modifier.padding(20.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -114,16 +106,7 @@ private fun Trail(above: List<Folder>, modifier: Modifier, onOpen: (Folder) -> U
     Row(modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
         above.forEachIndexed { index, folder ->
             if (index > 0) Symbol(R.drawable.ic_chevron, Modifier.padding(horizontal = 2.dp).size(20.dp))
-            Text(
-                folder.name,
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.soft)
-                    .clickable(onClickLabel = "Go up to this folder") { onOpen(folder) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
+            TrailButton(folder.name, "Go up to this folder") { onOpen(folder) }
         }
     }
 }
@@ -173,39 +156,6 @@ private fun Header(folder: Folder, scan: ScanState, actions: SongActions) {
                 BigButton("Queue", R.drawable.ic_queue_add, joined(end = true)) { actions.add(folder.allSongs) }
             }
         }
-    }
-}
-
-/** Corners for a button in a joined row: round at the outside, nearly square in between. */
-private fun joined(start: Boolean = false, end: Boolean = false): Shape {
-    val left = if (start) 26.dp else 8.dp
-    val right = if (end) 26.dp else 8.dp
-    return RoundedCornerShape(topStart = left, bottomStart = left, topEnd = right, bottomEnd = right)
-}
-
-@Composable
-private fun RowScope.BigButton(
-    label: String,
-    @DrawableRes icon: Int,
-    shape: Shape,
-    main: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val colours = MaterialTheme.colorScheme
-    val content: Color = if (main) colours.onPrimary else colours.onSurface
-    Row(
-        Modifier
-            .weight(1f)
-            .height(52.dp)
-            .clip(shape)
-            .background(if (main) colours.primary else colours.soft)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Symbol(icon, Modifier.size(22.dp), content)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = content, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
 
@@ -268,7 +218,7 @@ private fun SongRow(number: Int, song: Song, playing: Boolean, actions: SongActi
             leading = {
                 Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
                     if (playing) {
-                        Symbol(R.drawable.ic_playing, tint = MaterialTheme.colorScheme.primary)
+                        Symbol(R.drawable.ic_playing, tint = MaterialTheme.colorScheme.accentOnSoft)
                     } else {
                         Text(
                             "$number",

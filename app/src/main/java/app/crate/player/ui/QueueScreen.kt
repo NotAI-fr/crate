@@ -197,7 +197,7 @@ private fun CurrentRow(
                 Icon(
                     painterResource(if (state.playing) R.drawable.ic_playing else R.drawable.ic_play),
                     if (state.playing) "Pause" else "Play",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.accentOnSoft,
                 )
             }
         }
