@@ -1,0 +1,420 @@
+package app.crate.player.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.crate.player.R
+import app.crate.player.library.Lyrics
+import app.crate.player.library.Song
+import app.crate.player.library.findLyrics
+import app.crate.player.library.flacBits
+import app.crate.player.playback.PlayQueue
+import app.crate.player.playback.QueueEntry
+import app.crate.player.playback.QueueState
+import app.crate.player.playback.Repeat
+import java.io.File
+import kotlin.math.ceil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** What is only read from the file while its song is on now playing. */
+class SongExtras(val lyrics: Lyrics?, val bits: Int?)
+
+@Composable
+fun NowPlayingScreen(
+    state: QueueState,
+    current: QueueEntry,
+    queue: PlayQueue,
+    queueSheet: Sheet,
+    /** Nothing is moving, so there is time to prepare things. */
+    settled: Boolean,
+    showLyrics: Boolean,
+    onShowLyrics: (Boolean) -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onStop: () -> Unit,
+    announce: Announce,
+    modifier: Modifier = Modifier,
+) {
+    val song = current.song
+    // Null while it is being read.
+    val extras by produceState<Pair<String, SongExtras>?>(null, song.path) {
+        value = song.path to withContext(Dispatchers.IO) {
+            File(song.path).let { SongExtras(findLyrics(it), flacBits(it)) }
+        }
+    }
+    val known = extras?.takeIf { it.first == song.path }?.second
+
+    val covers = LocalCovers.current
+    LaunchedEffect(state.following, state.preceding) {
+        // Ready before a swipe or the end of the song brings them on screen.
+        listOfNotNull(state.following, state.preceding).forEach { entry ->
+            entry.song.cover?.let {
+                covers?.loadLarge(it)
+                covers?.loadBlurred(it)
+            }
+        }
+    }
+
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Backdrop(song.cover)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // Only this part changes for lyrics and the queue. Everything below it stays put.
+            val upper = @Composable { space: Modifier ->
+                Box(space.fillMaxSize().clipToBounds().onSizeChanged { queueSheet.height = it.height.toFloat() }) {
+                    AnimatedContent(
+                        showLyrics,
+                        // Makes way for the queue as that comes up.
+                        Modifier
+                            .graphicsLayer {
+                                alpha = (1 - queueSheet.shown * 1.4f).coerceIn(0f, 1f)
+                                scaleX = 1 - queueSheet.shown * 0.1f
+                                scaleY = scaleX
+                            }
+                            .then(if (queueSheet.covers) Modifier.clearAndSetSemantics {} else Modifier),
+                        transitionSpec = { switching },
+                        label = "cover or lyrics",
+                    ) { lyrics ->
+                        if (lyrics) {
+                            LyricsView(current.id, known != null, known?.lyrics, queue) { onShowLyrics(false) }
+                        } else {
+                            SwipeThrough(state, current, queue, Modifier.fillMaxSize()) { entry ->
+                                Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
+                                    LargeCover(
+                                        entry.song.cover,
+                                        Modifier
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .clickable(onClickLabel = "Show the lyrics") { onShowLyrics(true) }
+                                            .semantics { contentDescription = "Cover" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // Made as soon as now playing has settled, so it only has to move when it is wanted.
+                    if (settled || queueSheet.visible) {
+                        QueuePanel(
+                            whenQuiet(state, unseen = !queueSheet.visible),
+                            queue,
+                            queueSheet,
+                            announce,
+                            Modifier
+                                .follows(queueSheet)
+                                .graphicsLayer { alpha = queueSheet.shown }
+                                .then(if (queueSheet.visible) Modifier else Modifier.clearAndSetSemantics {})
+                                .nestedScroll(rememberPullToClose(queueSheet)),
+                        )
+                    }
+                }
+            }
+            val controls = @Composable { space: Modifier ->
+                Column(space.padding(horizontal = 20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Titles(song, Modifier.weight(1f))
+                        SongMenu(state, song, known?.bits, queue, { onOpenFolder(song.folder) }, onStop)
+                    }
+                    ProgressBar(current, state.playing, queue)
+                    PlayButtons(state, queue)
+                    Modes(
+                        state,
+                        queue,
+                        showLyrics = showLyrics && !queueSheet.isOpen,
+                        onLyrics = {
+                            // From the queue, this always leads to the lyrics.
+                            onShowLyrics(queueSheet.isOpen || !showLyrics)
+                            queueSheet.close()
+                        },
+                        queueOpen = queueSheet.isOpen,
+                        onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
+                    )
+                    Info(song, known?.bits) { onOpenFolder(song.folder) }
+                }
+            }
+            CompositionLocalProvider(LocalGlass provides glassFrom(song.cover)) {
+                if (maxWidth > maxHeight) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        upper(Modifier.weight(1f))
+                        controls(Modifier.weight(1f))
+                    }
+                } else {
+                    Column {
+                        upper(Modifier.weight(1f))
+                        controls(Modifier)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togetherWith fadeOut(tween(150))
+
+/**
+ * The cover, blurred and faded far enough that text on top stays readable. A new one is drawn over the
+ * one before in a single go, because layers of this size are a lot of work for a simple phone.
+ */
+@Composable
+private fun Backdrop(cover: String?) {
+    val loader = LocalCovers.current
+    val surface = MaterialTheme.colorScheme.surface
+    val fade = remember { Animatable(1f) }
+    var below by remember { mutableStateOf<ImageBitmap?>(null) }
+    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it) }?.asImageBitmap()) }
+    LaunchedEffect(cover) {
+        val picture = cover?.let { loader?.loadBlurred(it) }?.asImageBitmap()
+        if (picture?.asAndroidBitmap() === above?.asAndroidBitmap()) return@LaunchedEffect
+        fade.snapTo(0f)
+        below = above
+        above = picture
+        fade.animateTo(1f, tween(400))
+        below = null
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val tint = ColorFilter.tint(surface.copy(alpha = 0.78f), BlendMode.SrcAtop)
+        below?.let { drawFilling(it, 1f, tint) }
+        above.let { if (it != null) drawFilling(it, fade.value, tint) else drawRect(surface, alpha = fade.value) }
+    }
+}
+
+private fun DrawScope.drawFilling(picture: ImageBitmap, alpha: Float, tint: ColorFilter) {
+    val scale = maxOf(size.width / picture.width, size.height / picture.height)
+    val shown = IntSize(ceil(picture.width * scale).toInt(), ceil(picture.height * scale).toInt())
+    val corner = IntOffset(((size.width - shown.width) / 2).toInt(), ((size.height - shown.height) / 2).toInt())
+    drawImage(picture, dstOffset = corner, dstSize = shown, alpha = alpha, colorFilter = tint)
+}
+
+@Composable
+private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
+    Column {
+        Text(
+            it.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Keeps its line without an artist, so the buttons are in the same place for every song.
+        Text(
+            it.artist.orEmpty(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PlayButtons(state: QueueState, queue: PlayQueue) {
+    val colours = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SkipButton(R.drawable.ic_skip_previous, "Previous song", enabled = true, queue::previous)
+        val touches = remember { MutableInteractionSource() }
+        Box(
+            Modifier
+                .size(width = 116.dp, height = 68.dp)
+                .bouncy(touches)
+                .clip(CircleShape)
+                .background(colours.primary)
+                .clickable(touches, LocalIndication.current, role = Role.Button, onClick = queue::togglePlaying),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayPauseIcon(state.playing, Modifier.size(36.dp), colours.onPrimary)
+        }
+        SkipButton(R.drawable.ic_skip_next, "Next song", state.following != null, queue::next)
+    }
+}
+
+@Composable
+private fun SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
+    BouncyButton(Modifier.size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
+
+/** The heart belongs between consume and lyrics. It comes once liked songs exist. */
+@Composable
+private fun Modes(
+    state: QueueState,
+    queue: PlayQueue,
+    showLyrics: Boolean,
+    onLyrics: () -> Unit,
+    queueOpen: Boolean,
+    onQueue: () -> Unit,
+) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceBetween) {
+    ShuffleButton(state, queue)
+    RepeatButton(state, queue)
+    ConsumeButton(state, queue)
+    ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
+    ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
+}
+
+/** The see-through colour of buttons that are on, on top of a blurred cover. Null anywhere else. */
+private val LocalGlass = compositionLocalOf<State<Color>?> { null }
+
+/** The cover's own colour, light enough to stand out. The blurred cover shines through, like frosted glass. */
+@Composable
+private fun glassFrom(cover: String?): State<Color> {
+    val loader = LocalCovers.current
+    val colours = MaterialTheme.colorScheme
+    val dark = colours.surface.luminance() < 0.5f
+    val plain = colours.onSurface.copy(alpha = 0.16f)
+    val glass by produceState(plain, cover, plain) {
+        val hue = cover?.let { loader?.loadColour(it) }
+        value = hue?.let { (h, s) -> Color.hsl(h, s, if (dark) 0.72f else 0.45f, 0.34f) } ?: plain
+    }
+    return animateColorAsState(glass, tween(400), label = "glass")
+}
+
+@Composable
+fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
+    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
+
+@Composable
+fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
+    ModeButton(R.drawable.ic_consume, "Consume", state.consume, onClick = queue::toggleConsume)
+
+@Composable
+fun RowScope.RepeatButton(state: QueueState, queue: PlayQueue) = ModeButton(
+    if (state.repeat == Repeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+    "Repeat",
+    state.repeat != Repeat.Off,
+    when (state.repeat) {
+        Repeat.Off -> "Off"
+        Repeat.All -> "All songs"
+        Repeat.One -> "This song"
+    },
+    queue::cycleRepeat,
+)
+
+@Composable
+fun RowScope.ModeButton(
+    @DrawableRes icon: Int,
+    description: String,
+    on: Boolean,
+    /** What is read out about it. Null when it only does something once. */
+    spoken: String? = if (on) "On" else "Off",
+    onClick: () -> Unit,
+) {
+    val colours = MaterialTheme.colorScheme
+    val glass = LocalGlass.current
+    val solid = colours.primaryContainer
+    val filled = animateFloatAsState(if (on) 1f else 0f, label = "background")
+    val content by animateColorAsState(if (on && glass == null) colours.onPrimaryContainer else colours.onSurface, label = "icon")
+    val touches = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .weight(1f, fill = false)
+            .widthIn(max = 56.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .bouncy(touches)
+            .clickable(touches, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { if (spoken != null) stateDescription = spoken },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Smaller than what reacts to the finger, so that two next to each other don't touch.
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(15.dp))
+                // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
+                .drawBehind { drawRect(glass?.value ?: solid, alpha = filled.value) }
+                .indication(touches, LocalIndication.current),
+        )
+        Icon(painterResource(icon), description, Modifier.size(24.dp), content)
+    }
+}
+
+@Composable
+private fun Info(song: Song, bits: Int?, onOpenFolder: () -> Unit) = Column(
+    Modifier
+        .fillMaxWidth()
+        .padding(vertical = 4.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(onClickLabel = "Open its folder", onClick = onOpenFolder)
+        .padding(8.dp),
+) {
+    for (line in listOf(albumLine(song), fileLine(song, bits))) {
+        Text(
+            line,
+            Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

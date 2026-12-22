@@ -1,6 +1,6 @@
 package app.crate.player.playback
 
-import android.net.Uri
+import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
 import androidx.annotation.OptIn
@@ -50,9 +50,18 @@ data class QueueState(
     val shuffled: Boolean = false,
     val consume: Boolean = false,
     val repeat: Repeat = Repeat.Off,
+    /** Stopped on purpose. The queue is kept, but the mini player and notification are gone. */
+    val stopped: Boolean = false,
+    val stopAfterThis: Boolean = false,
+    /** When the sleep timer goes off, by [SystemClock.elapsedRealtime]. */
+    val sleepAt: Long? = null,
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
-    val next: List<QueueEntry> get() = entries.drop(index + 1)
+    val next: List<QueueEntry> get() = entries.subList((index + 1).coerceAtMost(entries.size), entries.size)
+
+    /** Where the next and previous buttons lead. Null when there is nowhere to go. */
+    val following: QueueEntry? get() = entries.getOrNull(index + 1) ?: entries.firstOrNull().takeIf { repeat == Repeat.All }
+    val preceding: QueueEntry? get() = entries.getOrNull(index - 1) ?: entries.lastOrNull().takeIf { repeat == Repeat.All }
 }
 
 typealias Undo = () -> Unit
@@ -66,9 +75,10 @@ class PlayQueue(
     val player: ExoPlayer,
     private val scope: CoroutineScope,
     file: File,
-    private val artwork: (Song) -> Uri?,
     /** Called when music starts, so the background service can be started. */
     private val onStarted: () -> Unit = {},
+    /** Called when the user is done listening, so the service and its notification can go. */
+    private val onStopped: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<QueueState?>(null)
 
@@ -87,6 +97,13 @@ class PlayQueue(
 
     private var shuffled = false
     private var consume = false
+    private var stopped = false
+    private var stopAfterThis = false
+    private var sleepAt: Long? = null
+    private var sleepTimer: Job? = null
+
+    /** The player's list as last read. Null when that has changed, because reading a long one takes a while. */
+    private var entries: List<QueueEntry>? = null
 
     /** The last song ended and the queue went back to its start, waiting to be played again. */
     private var finished = false
@@ -129,7 +146,35 @@ class PlayQueue(
         player.play()
     }
 
+    /** Ends playback fully but keeps the queue and the place in the song, to carry on later. */
+    fun stop(): Undo {
+        val wasPlaying = player.playWhenReady
+        stopped = true
+        player.pause()
+        player.stop()
+        setSleepTimer(null)
+        onStopped()
+        publish()
+        return {
+            if (wasPlaying) {
+                resume()
+            } else {
+                stopped = false
+                player.prepare()
+                publish()
+            }
+        }
+    }
+
     fun next() = player.seekToNextMediaItem()
+
+    /** What a previous button does: back to the start of the song, or the one before when it just started. */
+    fun previous() = player.seekToPrevious()
+
+    /** Straight to the song before. Without one, the song starts again. */
+    fun previousSong() = if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem() else player.seekTo(0)
+
+    fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
     fun jumpTo(id: String) {
         val index = indexOf(id) ?: return
@@ -188,12 +233,40 @@ class PlayQueue(
     private fun empty() {
         finished = false
         shuffled = false
+        stopped = false
         player.pause()
         player.stop()
         player.clearMediaItems()
     }
 
     // Modes
+
+    /** Pauses once the song that is playing ends. */
+    fun toggleStopAfterThis() {
+        stopAfterThis = !stopAfterThis
+        player.pauseAtEndOfMediaItems = stopAfterThis
+        publish()
+    }
+
+    /** Pauses after [minutes], or never when null. */
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimer?.cancel()
+        sleepAt = minutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+        sleepTimer = sleepAt?.let { end ->
+            scope.launch {
+                // Looks at the clock now and then, because waiting takes longer while the phone sleeps.
+                while (true) {
+                    val left = end - SystemClock.elapsedRealtime()
+                    if (left <= 0) break
+                    delay(left.coerceAtMost(10_000))
+                }
+                sleepAt = null
+                player.pause()
+                publish()
+            }
+        }
+        publish()
+    }
 
     /** Puts the upcoming songs in a new random order. The song that is playing stays. */
     fun shuffleUpcoming() {
@@ -222,10 +295,14 @@ class PlayQueue(
 
     private inner class Listener : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) publish()
+            if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+            entries = null
+            publish()
         }
 
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            // It was about the song before.
+            if (stopAfterThis) toggleStopAfterThis()
             if (consume && player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
             publish()
         }
@@ -235,7 +312,20 @@ class PlayQueue(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
                 finished = false
+                stopped = false
+                // A timer that ran out while nothing was playing mustn't stop the music now.
+                if (sleepAt?.let { it <= SystemClock.elapsedRealtime() } == true) setSleepTimer(null)
                 onStarted()
+            } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                stopAfterThis = false
+                player.pauseAtEndOfMediaItems = false
+                // Ready for the next time play is pressed.
+                when {
+                    finished -> Unit // The end of the queue was noticed first, and already dealt with.
+                    player.repeatMode == Player.REPEAT_MODE_ONE -> player.seekTo(0)
+                    player.hasNextMediaItem() -> player.seekToNextMediaItem()
+                    else -> queueEnded()
+                }
             }
             publish()
         }
@@ -245,14 +335,7 @@ class PlayQueue(
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (state != Player.STATE_ENDED || player.mediaItemCount == 0) return
-            if (consume) {
-                empty()
-            } else {
-                player.pause()
-                player.seekTo(0, 0)
-                finished = true
-            }
+            if (state == Player.STATE_ENDED && player.mediaItemCount > 0) queueEnded()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -271,12 +354,20 @@ class PlayQueue(
         }
     }
 
+    private fun queueEnded() {
+        if (consume) {
+            empty()
+        } else {
+            player.pause()
+            player.seekTo(0, 0)
+            finished = true
+        }
+    }
+
     private fun publish() {
         if (!restored.isCompleted) return
         _state.value = QueueState(
-            entries = List(player.mediaItemCount) { index ->
-                player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) }
-            },
+            entries = readEntries(),
             index = player.currentMediaItemIndex,
             playing = player.playWhenReady,
             shuffled = shuffled,
@@ -286,9 +377,18 @@ class PlayQueue(
                 Player.REPEAT_MODE_ONE -> Repeat.One
                 else -> Repeat.Off
             },
+            stopped = stopped,
+            stopAfterThis = stopAfterThis,
+            sleepAt = sleepAt,
         )
         saveSoon()
     }
+
+    private fun readEntries(): List<QueueEntry> =
+        // Songs that Consume took out just now haven't been reported as a change yet.
+        entries?.takeIf { it.size == player.mediaItemCount }
+            ?: List(player.mediaItemCount) { index -> player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) } }
+                .also { entries = it }
 
     private fun restorePoint(): Undo {
         val items = List(player.mediaItemCount, player::getMediaItemAt)
@@ -324,7 +424,7 @@ class PlayQueue(
                 .setAlbumTitle(album)
                 .setAlbumArtist(albumArtist)
                 .setDurationMs(durationMs.takeIf { it > 0 })
-                .setArtworkUri(artwork(this))
+                .setCover(cover)
                 .build(),
         )
         .build()
@@ -355,6 +455,7 @@ class PlayQueue(
             shuffled = saved.getBoolean("shuffled")
             consume = saved.getBoolean("consume")
             finished = saved.optBoolean("finished")
+            stopped = saved.optBoolean("stopped")
             player.repeatMode = when (Repeat.valueOf(saved.getString("repeat"))) {
                 Repeat.Off -> Player.REPEAT_MODE_OFF
                 Repeat.All -> Player.REPEAT_MODE_ALL
@@ -398,6 +499,7 @@ class PlayQueue(
                     .put("shuffled", state.shuffled)
                     .put("consume", state.consume)
                     .put("finished", wasFinished)
+                    .put("stopped", state.stopped)
                     .put("repeat", state.repeat.name)
                 try {
                     val out = savedQueue.startWrite()

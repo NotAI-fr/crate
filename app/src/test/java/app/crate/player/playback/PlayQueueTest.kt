@@ -1,8 +1,8 @@
 package app.crate.player.playback
 
 import android.content.Context
-import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
@@ -44,6 +44,7 @@ class PlayQueueTest {
     private val songs = ('a'..'h').map { Song("/m/$it.mp3", 1, 1, title = "$it", durationMs = 10_000) }
     private val library = songs.associateBy { it.path }
     private lateinit var queue: PlayQueue
+    private var stops = 0
 
     private val state get() = queue.state.value!!
     private val current get() = state.current?.song?.title
@@ -62,7 +63,7 @@ class PlayQueueTest {
 
     private fun newQueue(): PlayQueue {
         val player = TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build()
-        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"), artwork = { null as Uri? })
+        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"), onStopped = { stops++ })
         scope.launch { queue.restore(library) }
         RobolectricUtil.runMainLooperUntil { queue.state.value != null }
         return queue
@@ -313,5 +314,85 @@ class PlayQueueTest {
         queue = newQueue()
         assertTrue(state.entries.isEmpty())
         assertEquals(C.INDEX_UNSET.coerceAtLeast(0), state.index)
+    }
+
+    @Test
+    fun stoppingKeepsTheQueueAndPlaceAndComesBackAfterARestart() {
+        queue.play(songs("abc"), startAt = 1)
+        waitUntilPlaying()
+        queue.seekTo(4_000)
+        settle()
+        val undo = queue.stop()
+        settle()
+        assertTrue(state.stopped)
+        assertFalse(state.playing)
+        assertEquals("b", current)
+        assertEquals(Player.STATE_IDLE, queue.player.playbackState)
+        assertEquals(1, stops)
+
+        undo()
+        waitUntilPlaying()
+        assertFalse(state.stopped)
+        assertTrue(queue.positionMs >= 4_000)
+
+        queue.togglePlaying()
+        queue.stop()
+        queue.togglePlaying()
+        waitUntilPlaying()
+        assertEquals("b", current)
+        assertFalse(state.stopped)
+    }
+
+    @Test
+    fun stopsAfterThisSongOnlyOnce() {
+        queue.play(songs("abc"))
+        queue.toggleStopAfterThis()
+        finishSong()
+        settle()
+        assertFalse(state.playing)
+        assertFalse(state.stopAfterThis)
+        assertEquals("b", current)
+
+        queue.togglePlaying()
+        finishSong()
+        assertEquals("c", current)
+        assertTrue(state.playing)
+
+        queue.toggleStopAfterThis()
+        finishSong()
+        settle()
+        assertEquals("a", current)
+        assertFalse(state.playing)
+    }
+
+    @Test
+    fun skippingForgetsToStopAfterTheSongAndConsumeStillRemovesIt() {
+        queue.toggleConsume()
+        queue.play(songs("abc"))
+        queue.toggleStopAfterThis()
+        queue.next()
+        settle()
+        assertFalse(state.stopAfterThis)
+
+        queue.toggleStopAfterThis()
+        finishSong()
+        settle()
+        assertEquals("c", current)
+        assertEquals(1, state.entries.size)
+    }
+
+    @Test
+    fun theSleepTimerPausesAndOneThatRanOutWhilePausedDoesNothing() {
+        queue.play(songs("abc"))
+        waitUntilPlaying()
+        queue.setSleepTimer(15)
+        assertTrue(state.sleepAt != null)
+        queue.togglePlaying()
+        // The clock moves on without the timer noticing, as in a phone that sleeps.
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 16 * 60_000L)
+        queue.togglePlaying()
+        settle()
+        assertTrue(state.playing)
+        assertEquals(null, state.sleepAt)
     }
 }

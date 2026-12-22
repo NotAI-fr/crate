@@ -4,17 +4,29 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -22,14 +34,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -59,7 +77,10 @@ import app.crate.player.library.Covers
 import app.crate.player.playback.Undo
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.withSign
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,6 +94,55 @@ fun Symbol(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = 
 @Composable
 fun SymbolButton(@DrawableRes icon: Int, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     IconButton(onClick, modifier) { Icon(painterResource(icon), description) }
+
+/** Shrinks a little under the finger, then springs back past its size and settles. */
+@Composable
+fun Modifier.bouncy(touches: InteractionSource): Modifier {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(touches) {
+        var moving: Job? = null
+        touches.interactions.collect { touch ->
+            when (touch) {
+                is PressInteraction.Press -> {
+                    moving?.cancel()
+                    moving = launch { scale.animateTo(0.82f, tween(140)) }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    val shrinking = moving
+                    moving = launch {
+                        // Even the shortest tap gets the whole movement.
+                        shrinking?.join()
+                        scale.animateTo(1f, springy)
+                    }
+                }
+            }
+        }
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+private val springy = spring<Float>(dampingRatio = 0.4f, stiffness = 300f)
+
+/** An icon button that bounces, for the things that control the music. */
+@Composable
+fun BouncyButton(modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val touches = remember { MutableInteractionSource() }
+    IconButton(onClick, modifier.bouncy(touches), enabled, interactionSource = touches, content = icon)
+}
+
+/** The new icon pops up in place of the old one. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
+    AnimatedContent(
+        playing,
+        transitionSpec = { (scaleIn(springy, 0.5f) + fadeIn(tween(120))) togetherWith fadeOut(tween(120)) },
+        label = "play or pause",
+    ) {
+        Icon(painterResource(if (it) R.drawable.ic_pause else R.drawable.ic_play), if (it) "Pause" else "Play", modifier, tint)
+    }
 
 @Composable
 fun SectionTitle(text: String) = Text(
@@ -138,30 +208,48 @@ fun ItemRow(
     }
 }
 
-class MenuEntry(val label: String, @DrawableRes val icon: Int, val action: () -> Unit)
-
-/** The three dots at the end of a row. */
+/**
+ * [value], but while it is [unseen] only once it has stopped changing. That keeps what is out of sight
+ * from taking time away from what moves on screen.
+ */
 @Composable
-fun MoreMenu(description: String, entries: () -> List<MenuEntry>) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SymbolButton(R.drawable.ic_more, description) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            entries().forEach { entry ->
-                DropdownMenuItem(
-                    text = { Text(entry.label) },
-                    leadingIcon = { Symbol(entry.icon) },
-                    onClick = {
-                        open = false
-                        entry.action()
-                    },
-                )
-            }
-        }
+fun <T> whenQuiet(value: T, unseen: Boolean): T {
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(value, unseen) {
+        if (unseen) delay(700)
+        shown = value
     }
+    return if (unseen) shown else value
 }
 
-class SwipeAction(val label: String, @DrawableRes val icon: Int, val action: () -> Unit)
+/**
+ * For a list straight on a picture, where a hard edge would show. [scrolled] is how far the list is
+ * from its start, so that its first line isn't faded while it is at rest.
+ */
+fun Modifier.fadedEdges(scrolled: () -> Float = { Float.MAX_VALUE }) = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edge = (28.dp.toPx() / size.height).coerceAtMost(0.5f)
+        val top = (scrolled() / size.height).coerceIn(0f, edge)
+        drawRect(
+            Brush.verticalGradient(
+                0f to if (top > 0f) Color.Transparent else Color.Black,
+                top to Color.Black,
+                1 - edge to Color.Black,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+class SwipeAction(
+    val label: String,
+    @DrawableRes val icon: Int,
+    /** The row leaves the list, so it slides on instead of back. */
+    val takesRowAway: Boolean = false,
+    val action: () -> Unit,
+)
 
 /**
  * Runs an action when the row is dragged far enough and let go, then slides back. Android keeps
@@ -203,7 +291,8 @@ fun SwipeRow(
         Box(
             Modifier
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(colours.surface)
+                // Only while it moves. At rest, what is behind the list shows through.
+                .drawBehind { if (offset.value != 0f) drawRect(colours.surface) }
                 .pointerInput(Unit) {
                     val threshold = 96.dp.toPx()
                     var dragged = 0f
@@ -213,8 +302,16 @@ fun SwipeRow(
                         onDragStart = { dragged = 0f },
                         onDragCancel = { slideBack() },
                         onDragEnd = {
-                            if (abs(dragged) >= threshold) action()?.action?.invoke()
-                            slideBack()
+                            val chosen = action().takeIf { abs(dragged) >= threshold }
+                            if (chosen?.takesRowAway == true) {
+                                scope.launch {
+                                    offset.animateTo(size.width.toFloat().withSign(dragged), tween(200))
+                                    chosen.action()
+                                }
+                            } else {
+                                chosen?.action?.invoke()
+                                slideBack()
+                            }
                         },
                     ) { change, amount ->
                         change.consume()
@@ -231,17 +328,82 @@ fun SwipeRow(
     }
 }
 
-/** Small covers that were shown lately, so scrolling back doesn't load them again. */
+/** Covers that were shown lately, so showing them again doesn't load them again. */
 class CoverLoader(private val covers: Covers) {
-    private val recent = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    private class Recent(bytes: Int) : LruCache<String, Bitmap>(bytes) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
-    fun ready(key: String): Bitmap? = recent[key]
+    private val small = Recent(8 * 1024 * 1024)
+    // Room for the song that is playing and the ones on either side.
+    private val large = Recent(10 * 1024 * 1024)
+    private val blurred = Recent(256 * 1024)
 
-    suspend fun load(key: String): Bitmap? = ready(key) ?: withContext(Dispatchers.IO) {
-        BitmapFactory.decodeFile(covers.small(key).path)?.also { recent.put(key, it) }
+    fun ready(key: String): Bitmap? = small[key]
+
+    /** The large cover, or the small one until that is there. */
+    fun readyLarge(key: String): Bitmap? = large[key] ?: small[key]
+
+    fun readyBlurred(key: String): Bitmap? = blurred[key]
+
+    suspend fun load(key: String): Bitmap? = load(small, key) { BitmapFactory.decodeFile(covers.small(key).path) }
+
+    suspend fun loadLarge(key: String): Bitmap? = load(large, key) { BitmapFactory.decodeFile(covers.large(key).path) }
+
+    /** A tiny soft version, made to be stretched over the whole screen. */
+    suspend fun loadBlurred(key: String): Bitmap? = load(blurred, key) {
+        BitmapFactory.decodeFile(covers.small(key).path)?.let(::blur)
     }
+
+    /** The hue and saturation of the cover as a whole. */
+    suspend fun loadColour(key: String): Pair<Float, Float>? {
+        val picture = loadBlurred(key) ?: return null
+        return withContext(Dispatchers.Default) {
+            val pixels = IntArray(picture.width * picture.height)
+            picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+            fun average(shift: Int) = pixels.sumOf { it shr shift and 0xFF } / pixels.size
+            val hsv = FloatArray(3).also { android.graphics.Color.RGBToHSV(average(16), average(8), average(0), it) }
+            hsv[0] to hsv[1].coerceAtMost(0.6f)
+        }
+    }
+
+    private suspend fun load(recent: Recent, key: String, make: () -> Bitmap?): Bitmap? =
+        recent[key] ?: withContext(Dispatchers.IO) {
+            make()?.also {
+                // Hands it to the graphics chip now, instead of during the first frame that shows it.
+                it.prepareToDraw()
+                recent.put(key, it)
+            }
+        }
+}
+
+private fun blur(picture: Bitmap): Bitmap {
+    val size = 48
+    var from = IntArray(size * size)
+    var to = IntArray(size * size)
+    Bitmap.createScaledBitmap(picture, size, size, true).getPixels(from, 0, size, 0, 0, size, size)
+    val reach = 6
+    // Averaging each pixel with its neighbours three times over looks like a real blur. Each round
+    // goes along the rows and turns the picture, so two rounds cover both directions.
+    repeat(6) {
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (step in -reach..reach) {
+                    val pixel = from[y * size + (x + step).coerceIn(0, size - 1)]
+                    red += pixel shr 16 and 0xFF
+                    green += pixel shr 8 and 0xFF
+                    blue += pixel and 0xFF
+                }
+                val count = 2 * reach + 1
+                to[x * size + y] = 0xFF shl 24 or (red / count shl 16) or (green / count shl 8) or blue / count
+            }
+        }
+        from = to.also { to = from }
+    }
+    return Bitmap.createBitmap(from, size, size, Bitmap.Config.ARGB_8888)
 }
 
 val LocalCovers = compositionLocalOf<CoverLoader?> { null }
@@ -252,18 +414,27 @@ fun Cover(key: String?, size: Dp) {
     val picture by produceState(key?.let { loader?.ready(it) }, key) {
         value = key?.let { loader?.load(it) }
     }
-    Box(
-        Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size / 5))
-            .background(MaterialTheme.colorScheme.soft),
-        contentAlignment = Alignment.Center,
-    ) {
-        val bitmap = picture
-        if (bitmap != null) {
-            Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        } else {
-            Symbol(R.drawable.ic_note, Modifier.size(size / 2), MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    CoverPicture(picture, RoundedCornerShape(size / 5), Modifier.size(size))
+}
+
+/** The cover on now playing. Fills the square it is given. */
+@Composable
+fun LargeCover(key: String?, modifier: Modifier = Modifier) {
+    val loader = LocalCovers.current
+    val picture by produceState(key?.let { loader?.readyLarge(it) }, key) {
+        value = key?.let { loader?.loadLarge(it) }
+    }
+    CoverPicture(picture, RoundedCornerShape(24.dp), modifier.aspectRatio(1f))
+}
+
+@Composable
+private fun CoverPicture(picture: Bitmap?, shape: Shape, modifier: Modifier) = Box(
+    modifier.clip(shape).background(MaterialTheme.colorScheme.soft),
+    contentAlignment = Alignment.Center,
+) {
+    if (picture != null) {
+        Image(remember(picture) { picture.asImageBitmap() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+    } else {
+        Symbol(R.drawable.ic_note, Modifier.fillMaxSize(0.5f), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

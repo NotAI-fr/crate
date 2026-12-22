@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
@@ -22,17 +23,21 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private lateinit var session: MediaSession
+    private lateinit var covers: CoverBitmaps
 
     override fun onCreate() {
         super.onCreate()
-        running = true
+        running = this
         val openApp = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, (application as CrateApp).queue.player)
+        val app = application as CrateApp
+        covers = CoverBitmaps(app.covers, MediaSession.getBitmapDimensionLimit(this))
+        session = MediaSession.Builder(this, app.queue.player)
+            .setBitmapLoader(covers)
             .setSessionActivity(openApp)
             .setCallback(Callback())
             .build()
@@ -42,16 +47,48 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
 
+    /**
+     * Stays in the foreground while paused too, so the controls on the lock screen and in the
+     * notifications keep working for as long as the user doesn't stop playback in Crate.
+     */
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> =
+        super.onUpdateNotificationAsync(session, startInForegroundRequired || isPlaybackOngoing && hasMusic())
+
+    /** Closing Crate from the recent apps only closes the screen. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!hasMusic()) super.onTaskRemoved(rootIntent)
+    }
+
+    private fun hasMusic() = (application as CrateApp).queue.state.value?.let { it.current != null && !it.stopped } == true
+
     override fun onDestroy() {
-        running = false
+        if (running === this) running = null
         val app = application as CrateApp
         app.queue.save()
         // The player belongs to the app and stays usable, only its outside connection ends here.
         session.release()
+        covers.release()
         super.onDestroy()
     }
 
     private inner class Callback : MediaSession.Callback {
+        /**
+         * Everyone outside the app, such as the lock screen, gets the song that is playing but not the
+         * whole queue. Android would be sent all of it again at every change of song, and with hundreds
+         * of songs that makes the screen stutter.
+         */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder()
+            .setAvailablePlayerCommands(
+                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build(),
+            )
+            .build()
+
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -65,10 +102,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
-        private var running = false
+        private var running: PlaybackService? = null
+
+        fun stop() {
+            running?.pauseAllPlayersAndStopSelf()
+            running = null
+        }
 
         fun start(context: Context) {
-            if (running) return
+            if (running != null) return
             try {
                 context.startService(Intent(context, PlaybackService::class.java))
             } catch (e: IllegalStateException) {
