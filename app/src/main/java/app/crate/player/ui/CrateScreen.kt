@@ -40,10 +40,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +67,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -201,18 +199,16 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
 
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val announce: Announce = remember(snackbars) {
-        { message, undo ->
-            snackbars.currentSnackbarData?.dismiss()
-            scope.launch {
-                val label = if (undo != null) "Undo" else null
-                val result = snackbars.showSnackbar(message, label, duration = SnackbarDuration.Short)
-                if (result == SnackbarResult.ActionPerformed) undo?.invoke()
-            }
-        }
+    val accessibility = LocalAccessibilityManager.current
+    // For what the user has to know, even with messages switched off.
+    val insist: Announce = remember(snackbars, accessibility) {
+        { message, undo -> scope.launch { snackbars.showBriefly(message, undo, accessibility) } }
+    }
+    val announce: Announce = remember(insist) {
+        { message, undo -> if (settings.behaviour.value.messages) insist(message, undo) }
     }
     LaunchedEffect(queue) {
-        queue.unplayable.collect { announce("Skipped ${it.title}, it can't be played", null) }
+        queue.unplayable.collect { insist("Skipped ${it.title}, it can't be played", null) }
     }
 
     if (showPicker) {
@@ -236,7 +232,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
         CrateActions(queue, playlists, liked, announce) { if (it.isNotEmpty()) addingToPlaylist = it }
     }
     var naming by remember { mutableStateOf<Naming?>(null) }
-    val playlistActions = remember(playlists, announce) { EditPlaylists(playlists, announce) { naming = it } }
+    val playlistActions = remember(playlists, announce) { EditPlaylists(playlists, announce, insist) { naming = it } }
 
     val player = rememberSheet()
     val queueSheet = rememberSheet()
@@ -252,7 +248,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
 
     fun stop() {
         player.close()
-        announce("Stopped. Your queue is kept", queue.stop())
+        announce("Stopped", queue.stop())
     }
 
     fun goTo(where: Tab) {
@@ -487,11 +483,6 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                         }
                     }
                 }
-                // Kept clear of the queue's buttons, so Clear can be undone without covering them.
-                val above = if (tab == Tab.Queue && settingsPage == null && !searching) QueueButtonsHeight else 0.dp
-                if (!player.covers) {
-                    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
-                }
             }
             Column(Modifier.onSizeChanged { barsHeight.intValue = it.height }.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
                 // Kept while it slides away, when there may be no song any more.
@@ -555,8 +546,8 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                     else -> player.close()
                 }
             }
-            if (player.covers) SnackbarHost(snackbars, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
+        Messages(snackbars, Modifier.align(Alignment.TopCenter).statusBarsPadding())
     }
 }
 
@@ -631,11 +622,13 @@ fun trailTo(top: Folder, path: String?): List<Folder> {
 private class EditPlaylists(
     private val playlists: Playlists,
     private val announce: Announce,
+    private val insist: Announce,
     private val askName: (Naming) -> Unit,
 ) : PlaylistActions {
     override fun create() = askName(Naming(null))
     override fun rename(playlist: Playlist) = askName(Naming(playlist))
-    override fun delete(playlist: Playlist) = announce("Deleted ${playlist.name}", playlists.delete(playlist.id))
+    // The only thing here that can't be done over by hand, so there is always a way back.
+    override fun delete(playlist: Playlist) = insist("Deleted ${playlist.name}", playlists.delete(playlist.id))
     override fun remove(playlist: Playlist, song: Song) =
         announce("Removed from ${playlist.name}", playlists.remove(playlist.id, song))
     override fun move(playlist: Playlist, song: Song, above: Song?) = playlists.moveAfter(playlist.id, song, above)
@@ -667,10 +660,7 @@ private class CrateActions(
         when {
             state?.current == null -> queue.play(listOf(song))
             state.current?.song?.path == song.path -> if (!state.playing) queue.togglePlaying()
-            else -> announce(
-                if (state.next.isEmpty()) "Playing ${song.title}" else "Playing ${song.title}, then the rest of the queue",
-                queue.playNow(song),
-            )
+            else -> announce("Playing ${song.title}", queue.playNow(song))
         }
     }
 
