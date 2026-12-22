@@ -47,9 +47,10 @@ fun SongMenu(
     links: SongLinks,
     onAddToPlaylist: () -> Unit,
     onStop: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var page by remember { mutableStateOf<Page?>(null) }
-    SymbolButton(R.drawable.ic_more, "More for ${song.title}") { page = Page.Menu }
+    SymbolButton(R.drawable.ic_more, "More for ${song.title}", modifier) { page = Page.Menu }
     if (page == null) return
     BottomSheet({ page = null }, header = { SongHeader(song) }) { close ->
         Column(Modifier.animateContentSize()) {

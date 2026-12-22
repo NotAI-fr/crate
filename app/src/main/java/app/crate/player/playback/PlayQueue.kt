@@ -45,6 +45,8 @@ enum class Repeat { Off, All, One }
 data class QueueState(
     val entries: List<QueueEntry> = emptyList(),
     val index: Int = 0,
+    /** Songs that Consume took out of the queue, oldest first. */
+    val consumed: List<QueueEntry> = emptyList(),
     val playing: Boolean = false,
     /** The upcoming songs were put in random order. */
     val shuffled: Boolean = false,
@@ -58,6 +60,9 @@ data class QueueState(
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
     val next: List<QueueEntry> get() = entries.subList((index + 1).coerceAtMost(entries.size), entries.size)
+
+    /** What came before the current song, whether or not it is still in the queue. */
+    val played: List<QueueEntry> get() = consumed + entries.subList(0, index.coerceAtMost(entries.size))
 
     /** Where the next and previous buttons lead. Null when there is nowhere to go. */
     val following: QueueEntry? get() = entries.getOrNull(index + 1) ?: entries.firstOrNull().takeIf { repeat == Repeat.All }
@@ -99,6 +104,9 @@ class PlayQueue(
     private var normalPlaces: Map<String, Int>? = null
     private val shuffled get() = normalPlaces != null
     private var consume = false
+
+    /** Kept only to be looked at and played again. The player no longer knows these. */
+    private var consumed: List<QueueEntry> = emptyList()
     private var stopped = false
     private var stopAfterThis = false
     private var sleepAt: Long? = null
@@ -137,6 +145,7 @@ class PlayQueue(
         if (songs.isEmpty()) return {}
         val undo = restorePoint()
         finished = false
+        consumed = emptyList()
         val items = songs.map { it.toMediaItem() }
         normalPlaces = if (shuffle) placesOf(items) else null
         player.setMediaItems(if (shuffle) items.shuffled() else items, startAt, 0)
@@ -188,6 +197,18 @@ class PlayQueue(
         resume()
     }
 
+    /** Plays a song from [QueueState.played]. One that has left the queue comes back for it, and the rest carries on after. */
+    fun playAgain(id: String) {
+        val entry = consumed.find { it.id == id } ?: return jumpTo(id)
+        consumed = consumed - entry
+        val item = entry.song.toMediaItem()
+        placeNew(listOf(item), last = false)
+        val at = if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1
+        player.addMediaItem(at, item)
+        player.seekTo(at, 0)
+        resume()
+    }
+
     // Changing the queue
 
     fun add(songs: List<Song>): Undo {
@@ -231,7 +252,7 @@ class PlayQueue(
     fun remove(id: String): Undo {
         val index = indexOf(id) ?: return {}
         val item = player.getMediaItemAt(index)
-        if (player.mediaItemCount == 1) return clear()
+        if (player.mediaItemCount == 1) return restorePoint().also { empty() }
         player.removeMediaItem(index)
         return { player.addMediaItem(index.coerceAtMost(player.mediaItemCount), item) }
     }
@@ -246,7 +267,9 @@ class PlayQueue(
 
     fun clear(): Undo {
         val undo = restorePoint()
+        consumed = emptyList()
         empty()
+        publish()
         return undo
     }
 
@@ -337,7 +360,10 @@ class PlayQueue(
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             // It was about the song before.
             if (stopAfterThis) toggleStopAfterThis()
-            if (consume && player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+            if (consume && player.currentMediaItemIndex > 0) {
+                noteConsumed(player.currentMediaItemIndex)
+                player.removeMediaItems(0, player.currentMediaItemIndex)
+            }
             publish()
         }
 
@@ -395,6 +421,7 @@ class PlayQueue(
 
     private fun queueEnded() {
         if (consume) {
+            noteConsumed(player.mediaItemCount)
             empty()
         } else {
             player.pause()
@@ -403,11 +430,18 @@ class PlayQueue(
         }
     }
 
+    /** Remembers the first [count] songs, which are about to leave the queue. */
+    private fun noteConsumed(count: Int) {
+        val leaving = List(count) { index -> player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) } }
+        consumed = (consumed + leaving).takeLast(MAX_CONSUMED)
+    }
+
     private fun publish() {
         if (!restored.isCompleted) return
         _state.value = QueueState(
             entries = readEntries(),
             index = player.currentMediaItemIndex,
+            consumed = consumed,
             playing = player.playWhenReady,
             shuffled = shuffled,
             consume = consume,
@@ -436,9 +470,12 @@ class PlayQueue(
         val wasPlaying = player.playWhenReady
         val hadPlaces = normalPlaces
         val wasFinished = finished
+        val wasConsumed = consumed
         return {
+            consumed = wasConsumed
             if (items.isEmpty()) {
                 empty()
+                publish()
             } else {
                 normalPlaces = hadPlaces
                 player.setMediaItems(items, index, position)
@@ -499,6 +536,8 @@ class PlayQueue(
                 normalPlaces = items.indices.associate { items[it].mediaId to (places?.getInt(kept[it]) ?: it) }
             }
             consume = saved.getBoolean("consume")
+            consumed = saved.optJSONArray("consumed")?.let { list -> List(list.length(), list::getString) }.orEmpty()
+                .mapNotNull(library::get).map { QueueEntry(UUID.randomUUID().toString(), it) }
             finished = saved.optBoolean("finished")
             stopped = saved.optBoolean("stopped")
             player.repeatMode = when (Repeat.valueOf(saved.getString("repeat"))) {
@@ -545,6 +584,7 @@ class PlayQueue(
                     .put("shuffled", places != null)
                     .put("normalPlaces", places?.let { JSONArray(state.entries.map { entry -> it[entry.id] ?: 0 }) })
                     .put("consume", state.consume)
+                    .put("consumed", JSONArray(state.consumed.map { it.song.path }))
                     .put("finished", wasFinished)
                     .put("stopped", state.stopped)
                     .put("repeat", state.repeat.name)
@@ -566,5 +606,6 @@ class PlayQueue(
 
     private companion object {
         const val MAX_FAILURES = 5
+        const val MAX_CONSUMED = 500
     }
 }
