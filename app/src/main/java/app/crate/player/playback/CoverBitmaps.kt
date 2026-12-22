@@ -25,10 +25,15 @@ private const val COVER = "app.crate.player.COVER"
 fun MediaMetadata.Builder.setCover(key: String?): MediaMetadata.Builder =
     setExtras(key?.let { Bundle().apply { putString(COVER, it) } })
 
-/** Gives the notification and lock screen the cover picture itself. */
+/**
+ * Gives the notification and lock screen the cover picture itself. It is made ready for them here in the
+ * background: at most [limit] wide and shareable. Otherwise that happens during every change of song, on
+ * the thread that also has to keep the screen moving.
+ */
 @OptIn(UnstableApi::class)
 class CoverBitmaps(
     private val covers: Covers,
+    private val limit: Int,
     private val executor: ListeningExecutorService =
         MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()),
 ) : BitmapLoader {
@@ -40,7 +45,9 @@ class CoverBitmaps(
         val key = metadata.extras?.getString(COVER) ?: return null
         last?.takeIf { key == lastKey }?.let { return it }
         return executor.submit<Bitmap> {
-            BitmapFactory.decodeFile(covers.large(key).path) ?: throw IOException("Can't read cover $key")
+            val cover = BitmapFactory.decodeFile(covers.large(key).path) ?: throw IOException("Can't read cover $key")
+            val fitting = if (cover.width <= limit) cover else Bitmap.createScaledBitmap(cover, limit, limit, true)
+            fitting.asShared()
         }.also {
             lastKey = key
             last = it

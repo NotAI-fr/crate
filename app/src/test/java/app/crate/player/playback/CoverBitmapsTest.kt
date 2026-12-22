@@ -29,11 +29,13 @@ class CoverBitmapsTest {
             Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
         }.toByteArray()
         val metadata = MediaMetadata.Builder().setCover(covers.save(File(temp.root, "song.mp3"), picture)).build()
-        val loader = CoverBitmaps(covers)
+        val loader = CoverBitmaps(covers, limit = 640)
 
         val loaded = loader.loadBitmapFromMetadata(metadata)!!
 
-        assertEquals(720, loaded.get().width)
+        assertEquals(640, loaded.get().width)
+        // Android can pass it on as it is, without copying it again.
+        assertSame(loaded.get(), loaded.get().asShared())
         assertNull(metadata.artworkUri)
         assertSame(loaded, loader.loadBitmapFromMetadata(metadata))
         assertNull(loader.loadBitmapFromMetadata(MediaMetadata.Builder().setCover(null).build()))
