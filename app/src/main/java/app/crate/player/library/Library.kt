@@ -37,6 +37,7 @@ class Library(
     private val covers: Covers,
     private val settings: SharedPreferences,
     private val reader: TagReader = TagLibReader,
+    private val arrivalOf: (File) -> Long = ::arrivalOf,
     /** Without access every folder looks empty, which must not wipe the library. */
     private val hasAccess: () -> Boolean,
 ) {
@@ -101,6 +102,7 @@ class Library(
         _scan.value = ScanState.Looking
 
         val gone = mutableListOf<String>()
+        val undated = mutableListOf<Song>()
         val changed = withContext(Dispatchers.IO) {
             val found = findSongs(roots.map(::File))
             val present = found.songs.mapTo(HashSet(), File::getPath)
@@ -108,6 +110,9 @@ class Library(
                 roots.none { isInside(path, it) } ||
                     (path !in present && found.unreadable.none { isInside(path, it.path) })
             }
+            // From before Crate kept this.
+            known.values.filter { it.added == 0L && it.path in present }
+                .mapTo(undated) { it.copy(added = arrivalOf(File(it.path))) }
             found.songs.map { Changed(it, it.length(), it.lastModified()) }.filter {
                 val old = known[it.file.path]
                 old == null || old.size != it.size || old.modified != it.modified
@@ -116,6 +121,10 @@ class Library(
         if (gone.isNotEmpty()) {
             withContext(Dispatchers.IO) { gone.chunked(500).forEach { dao.delete(it) } }
             _songs.value = known - gone.toSet()
+        }
+        if (undated.isNotEmpty()) {
+            withContext(Dispatchers.IO) { dao.save(undated) }
+            _songs.value = _songs.value.orEmpty() + undated.associateBy(Song::path)
         }
 
         val done = AtomicInteger()
@@ -126,7 +135,10 @@ class Library(
                 batch.chunked((BATCH + READERS - 1) / READERS).map { part ->
                     async(Dispatchers.IO) {
                         part.map { item ->
-                            readSong(item.file, item.size, item.modified, reader, covers::save).also {
+                            val song = readSong(item.file, item.size, item.modified, reader, covers::save)
+                            // A song with new tags isn't a new song.
+                            val added = known[song.path]?.added?.takeIf { it > 0 } ?: arrivalOf(item.file)
+                            song.copy(added = added).also {
                                 _scan.value = ScanState.Reading(done.incrementAndGet(), changed.size)
                             }
                         }

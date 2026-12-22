@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 
 enum class Colours { MaterialYou, Custom, Monochrome }
 
@@ -59,6 +60,9 @@ data class Behaviour(
     val pauseOnDisconnect: Boolean = true,
 )
 
+/** What the bottom bar can lead to. */
+enum class Tab { Home, Folders, Queue }
+
 /** What the user chose, kept on the phone. */
 class Settings(private val saved: SharedPreferences) {
     private val _appearance = MutableStateFlow(readAppearance())
@@ -73,6 +77,18 @@ class Settings(private val saved: SharedPreferences) {
         },
     )
     val behaviour: StateFlow<Behaviour> = _behaviour.asStateFlow()
+
+    private val _tabs = MutableStateFlow(readTabs())
+
+    /** The tabs in the bottom bar, in order. Never empty. */
+    val tabs: StateFlow<List<Tab>> = _tabs.asStateFlow()
+
+    private val _pinned = MutableStateFlow(
+        JSONArray(saved.getString(PINNED, "[]")).let { List(it.length(), it::getString) },
+    )
+
+    /** Paths of the folders on Home. One that has gone keeps its place, in case it comes back. */
+    val pinned: StateFlow<List<String>> = _pinned.asStateFlow()
 
     fun change(change: Appearance.() -> Appearance) {
         val new = _appearance.value.change()
@@ -98,6 +114,23 @@ class Settings(private val saved: SharedPreferences) {
             putBoolean(DISCONNECT, new.pauseOnDisconnect)
         }
     }
+
+    fun changeTabs(change: List<Tab>.() -> List<Tab>) {
+        val new = _tabs.value.change()
+        if (new.isEmpty()) return
+        _tabs.value = new
+        saved.edit { putString(TABS, new.joinToString(" ") { it.name }) }
+    }
+
+    fun changePinned(change: List<String>.() -> List<String>) {
+        val new = _pinned.value.change()
+        _pinned.value = new
+        saved.edit { putString(PINNED, JSONArray(new).toString()) }
+    }
+
+    private fun readTabs(): List<Tab> =
+        saved.getString(TABS, null).orEmpty().split(" ").mapNotNull { name -> Tab.entries.find { it.name == name } }
+            .ifEmpty { Tab.entries }
 
     private fun readAppearance(): Appearance {
         val start = Appearance()
@@ -138,6 +171,8 @@ class Settings(private val saved: SharedPreferences) {
         const val PAIRS = "saved pairs"
         const val ZERO_VOLUME = "pause at zero volume"
         const val DISCONNECT = "pause on disconnect"
+        const val TABS = "tabs"
+        const val PINNED = "pinned folders"
     }
 }
 

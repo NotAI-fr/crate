@@ -1,5 +1,7 @@
 package app.crate.player.library
 
+import android.system.ErrnoException
+import android.system.Os
 import java.io.File
 
 private val songTypes = setOf("mp3", "flac", "opus", "ogg", "oga", "m4a", "aac", "wav")
@@ -35,6 +37,19 @@ fun findSongs(roots: List<File>): FoundFiles {
         }
     }
     return FoundFiles(songs, unreadable)
+}
+
+/**
+ * When a file was put on this phone. Copying programs often keep the date of the original as the
+ * modified time, but nothing can set back the time of the last change to the file's entry.
+ */
+fun arrivalOf(file: File): Long {
+    val now = System.currentTimeMillis()
+    return try {
+        (Os.stat(file.path).st_ctime * 1000).takeIf { it in 1..now } ?: now
+    } catch (e: ErrnoException) {
+        now
+    }
 }
 
 fun isInside(path: String, folder: String): Boolean = path == folder || path.startsWith("$folder/")

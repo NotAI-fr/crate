@@ -69,6 +69,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - One "Shuffle all" button for the whole library (David asked for it).
 - Search and settings buttons at the top right (David asked for search).
 - Nothing else.
+- Built in 0.6. Search joins once it exists. "New folders" shows the five that arrived on the phone last, leaving out pinned ones. The date is when the files landed on the phone, not the older date they carry from the computer.
 
 **2 and 3. Folders** (decided)
 - Every folder has a folder icon, never only a cover. David could not tell folders from albums when they had covers.
@@ -115,7 +116,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **13 and 14. Appearance and Custom colours**: see sections 5 and 6.
 
-**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed).
+**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
 
 ### Gestures
 

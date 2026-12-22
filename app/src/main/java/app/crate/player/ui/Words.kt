@@ -2,6 +2,10 @@ package app.crate.player.ui
 
 import app.crate.player.library.Folder
 import app.crate.player.library.Song
+import app.crate.player.library.dayOf
+import app.crate.player.playback.QueueState
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
 
@@ -30,6 +34,25 @@ fun describe(folder: Folder): String =
     } else {
         listOfNotNull(songs(folder.songCount), folder.durationMs.takeIf { it > 0 }?.let(::totalLength)).joinToString(", ")
     }
+
+/** "added yesterday" or, shorter to fit, "3 weeks ago". Goes by the calendar, not the number of hours. */
+fun whenAdded(time: Long, today: LocalDate = LocalDate.now()): String {
+    val days = ChronoUnit.DAYS.between(dayOf(time), today)
+    return when {
+        days <= 0 -> "added today"
+        days == 1L -> "added yesterday"
+        days < 14 -> "$days days ago"
+        days < 60 -> "${days / 7} weeks ago"
+        days < 365 -> "${days / 30} months ago"
+        else -> "over a year ago"
+    }
+}
+
+/** "Released on shuffle, 31 left". [from] is the folder that the queue is about, if there is one. */
+fun queueLine(state: QueueState, from: String?): String = listOfNotNull(
+    if (state.shuffled) listOfNotNull(from, "on shuffle").joinToString(" ") else from,
+    if (state.next.isEmpty()) "last song" else "${state.next.size} left",
+).joinToString(", ").replaceFirstChar(Char::uppercase)
 
 /** "Mara Quill, 3:51", leaving out what isn't known. */
 fun artistAndLength(song: Song): String =

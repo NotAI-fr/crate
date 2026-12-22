@@ -1,5 +1,10 @@
 package app.crate.player.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +53,11 @@ interface SongActions {
     fun playNext(songs: List<Song>)
 }
 
+/** The folders on Home, and how to change them. */
+class Pins(private val paths: List<String>, val toggle: (Folder) -> Unit) {
+    operator fun contains(path: String?) = path in paths
+}
+
 /** One folder. [trail] leads from the top folder down to the one shown. */
 @Composable
 fun FoldersScreen(
@@ -54,9 +66,11 @@ fun FoldersScreen(
     sort: FolderSort,
     scan: ScanState,
     actions: SongActions,
+    pins: Pins?,
     onOpen: (Folder) -> Unit,
     onSort: (FolderSort) -> Unit,
-    onSettings: () -> Unit,
+    /** Null when the settings are reached from another tab. */
+    onSettings: (() -> Unit)?,
 ) {
     val folder = trail.last()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -66,14 +80,14 @@ fun FoldersScreen(
         ) {
             Trail(trail.dropLast(1), Modifier.weight(1f), onOpen)
             SortMenu(sort, onSort)
-            SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
+            if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "header", contentType = "header") { Header(folder, scan, actions) }
             if (folder.folders.isNotEmpty()) {
                 item(key = "folders", contentType = "title") { SectionTitle("Folders (${folder.folders.size})") }
                 items(folder.folders, key = { it.path!! }, contentType = { "folder" }) { child ->
-                    FolderRow(child, actions) { onOpen(child) }
+                    FolderRow(child, actions, pins) { onOpen(child) }
                 }
             }
             if (folder.songs.isNotEmpty()) {
@@ -85,17 +99,18 @@ fun FoldersScreen(
                 }
             }
             if (folder.songCount == 0 && scan == ScanState.Idle) {
-                item(key = "empty") {
-                    Text(
-                        "No music found in here. If that's wrong, check your music folders in the settings, at the top right.",
-                        Modifier.padding(20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                item(key = "empty") { NoMusic() }
             }
         }
     }
 }
+
+@Composable
+fun NoMusic() = Text(
+    "No music found in here. If that's wrong, check your music folders in the settings.",
+    Modifier.padding(20.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /** The folders above this one. Tapping one goes up to it. */
 @Composable
@@ -177,25 +192,40 @@ fun ScanProgress(scan: ScanState, showLooking: Boolean) {
 }
 
 @Composable
-private fun FolderRow(folder: Folder, actions: SongActions, onOpen: () -> Unit) {
+private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen: () -> Unit) {
     val add = { actions.add(folder.allSongs) }
-    SwipeRow(right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add)) {
+    val pinned = pins != null && folder.path in pins
+    val pinLabel = if (pinned) "Unpin from Home" else "Pin to Home"
+    val pinIcon = if (pinned) R.drawable.ic_unpin else R.drawable.ic_pin
+    SwipeRow(
+        right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add),
+        left = pins?.let { SwipeAction(pinLabel, pinIcon) { it.toggle(folder) } },
+    ) {
         ItemRow(
             title = folder.name,
             subtitle = songs(folder.songCount),
             onClick = onOpen,
             leading = { IconTile(R.drawable.ic_folder_filled) },
         ) {
+            AnimatedVisibility(pinned, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                Icon(
+                    painterResource(R.drawable.ic_pin_filled),
+                    "Pinned to Home",
+                    Modifier.padding(horizontal = 4.dp).size(20.dp),
+                    MaterialTheme.colorScheme.primary,
+                )
+            }
             SymbolButton(R.drawable.ic_queue_add, "Add ${folder.name} to the queue", onClick = add)
             MoreMenu(
                 "More for ${folder.name}",
                 { SheetHeader(folder.name, describe(folder)) { IconTile(R.drawable.ic_folder_filled) } },
             ) {
-                listOf(
+                listOfNotNull(
                     MenuEntry("Shuffle", R.drawable.ic_shuffle) { actions.shuffle(folder.allSongs) },
                     MenuEntry("Play", R.drawable.ic_play) { actions.play(folder.allSongs) },
                     MenuEntry("Play next", R.drawable.ic_play_next) { actions.playNext(folder.allSongs) },
                     MenuEntry("Add to queue", R.drawable.ic_queue_add, add),
+                    pins?.let { MenuEntry(pinLabel, pinIcon) { it.toggle(folder) } },
                 )
             }
         }
