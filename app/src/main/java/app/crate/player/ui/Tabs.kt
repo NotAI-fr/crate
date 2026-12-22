@@ -1,6 +1,7 @@
 package app.crate.player.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateColorAsState
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -92,6 +95,7 @@ fun TabBar(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) {
 @Composable
 private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
+    val names = LocalDetails.current.tabNames
     val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
     val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
     Column(
@@ -104,9 +108,16 @@ private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: 
                 .background(background)
                 .padding(horizontal = 18.dp, vertical = 4.dp),
         ) {
-            Symbol(if (selected) tab.selectedIcon else tab.icon, Modifier.size(24.dp), content)
+            Icon(
+                painterResource(if (selected) tab.selectedIcon else tab.icon),
+                contentDescription = tab.label.takeUnless { names },
+                Modifier.size(24.dp),
+                content,
+            )
         }
-        Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)
+        AnimatedVisibility(names) {
+            Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 

@@ -97,7 +97,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
 - Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
-- Moving to the next line is a slow, soft glide. 0.4 was "a lil too stiff and fast". A setting for this comes with the appearance settings.
+- Moving to the next line is a slow, soft glide. 0.4 was "a lil too stiff and fast". Since 0.9 there is a setting for it.
 - Build only this one view. Check it again with David once it scrolls on the phone.
 
 **Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top. Swiping it down stops playback fully: the mini player and the notification go, and the queue and position are kept (asked for 22 December). Until then, the controls on the lock screen and in the notifications keep working, also while paused and after Crate is closed from the recent apps.
@@ -218,13 +218,20 @@ By calculation, normal and dim text reach a contrast of at least 4.5 in all six 
 
 David asked for "a good amount" of these. The list is proposed. It was shown to them and they raised no objection beyond names and colours.
 
-Built in 0.5: colours, light/dark/follow phone, pure black and strength. The rest is still to come. The Settings screen (gear on Folders) also holds the music folders and two switches David asked for on 22 December: pause when the volume reaches zero (off at first) and pause when headphones or Bluetooth disconnect (on at first).
+Built in 0.5: colours, light/dark/follow phone, pure black and strength. Built in 0.9: everything else in the list below. The Settings screen (gear on Folders) also holds the music folders and two switches David asked for on 22 December: pause when the volume reaches zero (off at first) and pause when headphones or Bluetooth disconnect (on at first).
 
 - **Overall:** colours, light/dark/follow phone, pure black background, strength, cover blur.
 - **Now playing:** cover corner rounding, wavy or straight progress bar, info at the bottom (off, one line, two lines).
 - **Lists:** row size, covers in the queue on or off.
 - **Lyrics:** text size, left or centred, and how fast and soft they scroll (asked for 22 December).
 - **Bottom bar:** tab names on or off, choose and reorder tabs.
+
+Choices made in 0.9, not yet judged by David. Everything starts as it looked in 0.8:
+- Cover blur is off (plain background), slight, or strong (as before). Off also gives the small buttons the theme's own colour.
+- Cover corners are square, slight, rounded or very round. They only change now playing.
+- One info line is the album line, or the file line when the song has no album.
+- Row size also changes the covers and icons in the rows, but not the text.
+- Lyrics scroll quick, gentle (as before) or very gentle. Very gentle speeds up a little when lines follow each other quickly, so it doesn't fall behind.
 
 ## 7. How playback should behave
 
@@ -278,7 +285,7 @@ Goal: David can use it instead of Booming Music for a few days.
 
 **In:** choosing the music folder and scanning it; Folders; Queue with shuffle, consume, repeat, clear, remove and drag; now playing; lyrics from `.lrc`; mini player; swipe to add, play next or remove; the now playing and mini player gestures, except liking; notification and headset controls; the three colour choices in light and dark; remembering the queue.
 
-**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search (built in 0.8), choosing tabs, the remaining gestures, and the rest of the appearance settings.
+**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search (built in 0.8), choosing tabs, the remaining gestures, and the rest of the appearance settings (built in 0.9).
 
 **Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
 

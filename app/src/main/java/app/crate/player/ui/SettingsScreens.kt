@@ -56,6 +56,7 @@ import app.crate.player.settings.Appearance
 import app.crate.player.settings.Behaviour
 import app.crate.player.settings.ColourPair
 import app.crate.player.settings.Colours
+import app.crate.player.settings.Details
 import app.crate.player.settings.Mode
 import app.crate.player.settings.Strength
 import app.crate.player.settings.Tab
@@ -161,6 +162,8 @@ private val Mode.label
 fun AppearanceScreen(
     appearance: Appearance,
     onChange: (Appearance.() -> Appearance) -> Unit,
+    details: Details,
+    onDetails: (Details.() -> Details) -> Unit,
     onCustomColours: () -> Unit,
     onUp: () -> Unit,
 ) = SettingsFrame(SettingsPage.Appearance, onUp) {
@@ -183,10 +186,7 @@ fun AppearanceScreen(
         }
     }
     SectionTitle("Light or dark")
-    Column(Modifier.padding(horizontal = 20.dp)) {
-        Text("Mode", style = MaterialTheme.typography.bodyLarge)
-        Choices(Mode.entries, appearance.mode, Mode::label) { onChange { copy(mode = it) } }
-    }
+    TitledChoices("Mode", Mode.entries, appearance.mode, Mode::label) { onChange { copy(mode = it) } }
     SwitchRow("Pure black background", "In dark mode", appearance.pureBlack) { onChange { copy(pureBlack = it) } }
     val strength = appearance.strengths.of(appearance.colours, dark)
     StepSlider(
@@ -200,6 +200,7 @@ fun AppearanceScreen(
         chosen = strength,
         label = Strength::name,
     ) { onChange { copy(strengths = strengths.with(colours, dark, it)) } }
+    DetailSettings(details, onDetails)
 }
 
 /** Two overlapping circles in the colours that a choice would bring. */
@@ -266,6 +267,13 @@ fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean)
     }
 }
 
+@Composable
+fun <T> TitledChoices(title: String, choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) =
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        Choices(choices, chosen, label, onChoose)
+    }
+
 /** A joined row of buttons, of which one is chosen. */
 @Composable
 fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
@@ -305,7 +313,7 @@ fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T)
 @Composable
 fun <T> StepSlider(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     choices: List<T>,
     chosen: T,
     label: (T) -> String,
@@ -316,7 +324,7 @@ fun <T> StepSlider(
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(label(chosen), color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
-    Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    if (subtitle != null) Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     val last = choices.lastIndex
     val slider = remember { SliderState(choices.indexOf(chosen).toFloat(), steps = last - 1, trackRange = 0f..last.toFloat()) }
     SideEffect { slider.value = choices.indexOf(chosen).toFloat() }

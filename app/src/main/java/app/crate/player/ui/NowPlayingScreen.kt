@@ -85,6 +85,9 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Repeat
+import app.crate.player.settings.Blur
+import app.crate.player.settings.Corners
+import app.crate.player.settings.InfoLines
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
@@ -125,18 +128,21 @@ fun NowPlayingScreen(
     val scope = rememberCoroutineScope()
 
     val covers = LocalCovers.current
-    LaunchedEffect(state.following, state.preceding) {
+    val details = LocalDetails.current
+    val blur = details.blur
+    val coverShape = RoundedCornerShape(details.corners.radius)
+    LaunchedEffect(state.following, state.preceding, blur) {
         // Ready before a swipe or the end of the song brings them on screen.
         listOfNotNull(state.following, state.preceding).forEach { entry ->
             entry.song.cover?.let {
                 covers?.loadLarge(it)
-                covers?.loadBlurred(it)
+                if (blur != Blur.Off) covers?.loadBlurred(it, blur)
             }
         }
     }
 
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Backdrop(song.cover)
+        Backdrop(song.cover.takeIf { blur != Blur.Off }, blur)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Only this part changes for lyrics and the queue. Everything below it stays put.
             val upper = @Composable { space: Modifier ->
@@ -161,8 +167,9 @@ fun NowPlayingScreen(
                                 Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
                                     LargeCover(
                                         entry.song.cover,
+                                        coverShape,
                                         Modifier
-                                            .clip(RoundedCornerShape(24.dp))
+                                            .clip(coverShape)
                                             .combinedClickable(
                                                 onClickLabel = "Show the lyrics",
                                                 onLongClickLabel = if (liked) "Unlike" else "Like",
@@ -219,10 +226,10 @@ fun NowPlayingScreen(
                         queueOpen = queueSheet.isOpen,
                         onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
                     )
-                    Info(song, known?.bits, links)
+                    Info(details.info, song, known?.bits, links)
                 }
             }
-            CompositionLocalProvider(LocalGlass provides glassFrom(song.cover)) {
+            CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
                 if (maxWidth > maxHeight) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         upper(Modifier.weight(1f))
@@ -238,6 +245,14 @@ fun NowPlayingScreen(
         }
     }
 }
+
+private val Corners.radius
+    get() = when (this) {
+        Corners.Square -> 0.dp
+        Corners.Slight -> 10.dp
+        Corners.Rounded -> 24.dp
+        Corners.Round -> 48.dp
+    }
 
 /** Shows for a moment what holding the cover did. [beat] runs from 0 to 1. */
 @Composable
@@ -266,16 +281,16 @@ private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togeth
  * one before in a single go, because layers of this size are a lot of work for a simple phone.
  */
 @Composable
-private fun Backdrop(cover: String?) {
+private fun Backdrop(cover: String?, blur: Blur) {
     val loader = LocalCovers.current
     val colours = MaterialTheme.colorScheme
     val surface = colours.surface
     val strength = remember(colours) { colours.fadeOverCover() }
     val fade = remember { Animatable(1f) }
     var below by remember { mutableStateOf<ImageBitmap?>(null) }
-    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it) }?.asImageBitmap()) }
-    LaunchedEffect(cover) {
-        val picture = cover?.let { loader?.loadBlurred(it) }?.asImageBitmap()
+    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it, blur) }?.asImageBitmap()) }
+    LaunchedEffect(cover, blur) {
+        val picture = cover?.let { loader?.loadBlurred(it, blur) }?.asImageBitmap()
         if (picture?.asAndroidBitmap() === above?.asAndroidBitmap()) return@LaunchedEffect
         fade.snapTo(0f)
         below = above
@@ -376,13 +391,13 @@ private val LocalGlass = compositionLocalOf<State<Color>?> { null }
 
 /** The cover's own colour, light enough to stand out. The blurred cover shines through, like frosted glass. */
 @Composable
-private fun glassFrom(cover: String?): State<Color> {
+private fun glassFrom(cover: String?, blur: Blur): State<Color> {
     val loader = LocalCovers.current
     val colours = MaterialTheme.colorScheme
     val dark = colours.surface.luminance() < 0.5f
     val plain = colours.onSurface.copy(alpha = 0.16f)
-    val glass by produceState(plain, cover, plain) {
-        val hue = cover?.let { loader?.loadColour(it) }
+    val glass by produceState(plain, cover, plain, blur) {
+        val hue = cover?.let { loader?.loadColour(it, blur) }
         value = hue?.let { (h, s) -> Color.hsl(h, s, if (dark) 0.72f else 0.45f, 0.34f) } ?: plain
     }
     return animateColorAsState(glass, tween(400), label = "glass")
@@ -450,9 +465,15 @@ fun RowScope.ModeButton(
 }
 
 @Composable
-private fun Info(song: Song, bits: Int?, links: SongLinks) = Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    InfoLine(albumLine(song), if (links.album != null) "Show this album" else "Open its folder", links.album ?: links.folder)
-    InfoLine(fileLine(song, bits), "Open its folder", links.folder)
+private fun Info(lines: InfoLines, song: Song, bits: Int?, links: SongLinks) = Column(
+    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+) {
+    if (lines == InfoLines.Off) return@Column
+    val about = albumLine(song)
+    // A single line is more use with something in it.
+    val first = if (lines == InfoLines.One && about.isEmpty()) fileLine(song, bits) else about
+    InfoLine(first, if (links.album != null) "Show this album" else "Open its folder", links.album ?: links.folder)
+    if (lines == InfoLines.Two) InfoLine(fileLine(song, bits), "Open its folder", links.folder)
 }
 
 @Composable

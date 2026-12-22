@@ -54,6 +54,38 @@ private val startingPairs = listOf(
     ColourPair(0xE26DB4, 0x49A8E0),
 )
 
+/** How soft the cover behind now playing is. Off leaves the plain background. */
+enum class Blur { Off, Slight, Strong }
+
+enum class Corners { Square, Slight, Rounded, Round }
+
+enum class BarShape { Wavy, Straight }
+
+enum class InfoLines { Off, One, Two }
+
+enum class RowSize { Compact, Normal, Large }
+
+enum class LyricsSize { Small, Medium, Large, VeryLarge }
+
+enum class LyricsPosition { Left, Centre }
+
+/** How fast and soft the lyrics move on to the next line. */
+enum class Glide { Quick, Gentle, VeryGentle }
+
+/** How everything looks apart from the colours. Kept apart from those, because new colours redraw every screen. */
+data class Details(
+    val blur: Blur = Blur.Strong,
+    val corners: Corners = Corners.Rounded,
+    val bar: BarShape = BarShape.Wavy,
+    val info: InfoLines = InfoLines.Two,
+    val rows: RowSize = RowSize.Normal,
+    val queueCovers: Boolean = true,
+    val lyricsSize: LyricsSize = LyricsSize.Large,
+    val lyricsPosition: LyricsPosition = LyricsPosition.Left,
+    val glide: Glide = Glide.Gentle,
+    val tabNames: Boolean = true,
+)
+
 /** When Crate pauses by itself. */
 data class Behaviour(
     val pauseAtZeroVolume: Boolean = false,
@@ -67,6 +99,9 @@ enum class Tab { Home, Folders, Library, Queue }
 class Settings(private val saved: SharedPreferences) {
     private val _appearance = MutableStateFlow(readAppearance())
     val appearance: StateFlow<Appearance> = _appearance.asStateFlow()
+
+    private val _details = MutableStateFlow(readDetails())
+    val details: StateFlow<Details> = _details.asStateFlow()
 
     private val _behaviour = MutableStateFlow(
         Behaviour().let {
@@ -103,6 +138,23 @@ class Settings(private val saved: SharedPreferences) {
             putString(MONOCHROME_LIGHT, new.strengths.monochromeLight.name)
             putString(CUSTOM, write(listOf(new.custom)))
             putString(PAIRS, write(new.savedPairs))
+        }
+    }
+
+    fun changeDetails(change: Details.() -> Details) {
+        val new = _details.value.change()
+        _details.value = new
+        saved.edit {
+            putString(BLUR, new.blur.name)
+            putString(CORNERS, new.corners.name)
+            putString(BAR, new.bar.name)
+            putString(INFO, new.info.name)
+            putString(ROWS, new.rows.name)
+            putBoolean(QUEUE_COVERS, new.queueCovers)
+            putString(LYRICS_SIZE, new.lyricsSize.name)
+            putString(LYRICS_POSITION, new.lyricsPosition.name)
+            putString(GLIDE, new.glide.name)
+            putBoolean(TAB_NAMES, new.tabNames)
         }
     }
 
@@ -149,6 +201,22 @@ class Settings(private val saved: SharedPreferences) {
         )
     }
 
+    private fun readDetails(): Details {
+        val start = Details()
+        return Details(
+            blur = read(BLUR, start.blur),
+            corners = read(CORNERS, start.corners),
+            bar = read(BAR, start.bar),
+            info = read(INFO, start.info),
+            rows = read(ROWS, start.rows),
+            queueCovers = saved.getBoolean(QUEUE_COVERS, start.queueCovers),
+            lyricsSize = read(LYRICS_SIZE, start.lyricsSize),
+            lyricsPosition = read(LYRICS_POSITION, start.lyricsPosition),
+            glide = read(GLIDE, start.glide),
+            tabNames = saved.getBoolean(TAB_NAMES, start.tabNames),
+        )
+    }
+
     private inline fun <reified T : Enum<T>> read(key: String, otherwise: T): T =
         saved.getString(key, null)?.let { name -> enumValues<T>().find { it.name == name } } ?: otherwise
 
@@ -169,6 +237,16 @@ class Settings(private val saved: SharedPreferences) {
         const val MONOCHROME_LIGHT = "strength monochrome light"
         const val CUSTOM = "custom colours"
         const val PAIRS = "saved pairs"
+        const val BLUR = "cover blur"
+        const val CORNERS = "cover corners"
+        const val BAR = "progress bar"
+        const val INFO = "info lines"
+        const val ROWS = "row size"
+        const val QUEUE_COVERS = "covers in the queue"
+        const val LYRICS_SIZE = "lyrics size"
+        const val LYRICS_POSITION = "lyrics position"
+        const val GLIDE = "lyrics scrolling"
+        const val TAB_NAMES = "tab names"
         const val ZERO_VOLUME = "pause at zero volume"
         const val DISCONNECT = "pause on disconnect"
         const val TABS = "tabs"

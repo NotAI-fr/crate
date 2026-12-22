@@ -165,7 +165,7 @@ private fun QueueList(
                         title = entry.song.title,
                         subtitle = artistAndLength(entry.song),
                         onClick = { queue.jumpTo(entry.id) },
-                        leading = { Cover(entry.song.cover, 44.dp) },
+                        leading = queueCover(entry),
                     ) {
                         SymbolButton(R.drawable.ic_close, "Remove ${entry.song.title}") { remove(entry, queue, announce) }
                         IconButton(
@@ -193,7 +193,7 @@ private fun CurrentRow(
             subtitle = artistAndLength(current.song),
             highlighted = true,
             onClick = onOpenPlayer,
-            leading = { Cover(current.song.cover, 44.dp) },
+            leading = queueCover(current),
         ) {
             IconButton(queue::togglePlaying) {
                 Icon(
@@ -205,6 +205,11 @@ private fun CurrentRow(
         }
     }
 }
+
+/** Null when the user wants plain text rows. */
+@Composable
+private fun queueCover(entry: QueueEntry): (@Composable () -> Unit)? =
+    if (LocalDetails.current.queueCovers) ({ Cover(entry.song.cover, 44.dp) }) else null
 
 private fun remove(entry: QueueEntry, queue: PlayQueue, announce: Announce) =
     announce("Removed ${entry.song.title}", queue.remove(entry.id))

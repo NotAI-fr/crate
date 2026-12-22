@@ -118,7 +118,12 @@ fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers
     }
     val roots by library.roots.collectAsState()
 
-    CompositionLocalProvider(LocalCovers provides remember(covers) { CoverLoader(covers) }) {
+    val details by settings.details.collectAsState()
+
+    CompositionLocalProvider(
+        LocalCovers provides remember(covers) { CoverLoader(covers) },
+        LocalDetails provides details,
+    ) {
         Surface(Modifier.fillMaxSize()) {
             when {
                 !allowed -> AskForAccess()
@@ -370,7 +375,12 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                 appearance, behaviour, tabs, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
                             )
                             SettingsPage.Appearance -> AppearanceScreen(
-                                appearance, settings::change, { settingsPage = SettingsPage.CustomColours }, up,
+                                appearance,
+                                settings::change,
+                                LocalDetails.current,
+                                settings::changeDetails,
+                                onCustomColours = { settingsPage = SettingsPage.CustomColours },
+                                up,
                             )
                             SettingsPage.CustomColours -> CustomColoursScreen(appearance, settings::change, announce, up)
                             SettingsPage.BottomBar -> BottomBarScreen(

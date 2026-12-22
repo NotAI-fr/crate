@@ -58,6 +58,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
+import app.crate.player.settings.BarShape
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -298,14 +299,15 @@ fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
     }
 }
 
-/** Wavy up to where the song is, straight after that. The wave lies flat while paused. */
+/** Wavy up to where the song is, straight after that. The wave lies flat while paused, or when the user wants that. */
 @Composable
 fun Wave(fraction: Float, playing: Boolean) {
     val colours = MaterialTheme.colorScheme
+    val wavy = LocalDetails.current.bar == BarShape.Wavy
     val played = colours.primary
     // Light soft colours would vanish on the lightened cover behind now playing.
     val rest = if (colours.surface.luminance() > 0.5f) played.copy(alpha = 0.24f) else colours.soft
-    val height by animateFloatAsState(if (playing) 1f else 0f, label = "wave")
+    val height by animateFloatAsState(if (playing && wavy) 1f else 0f, label = "wave")
     val path = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(24.dp)) {
         val line = 4.dp.toPx()

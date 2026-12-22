@@ -3,6 +3,7 @@ package app.crate.player.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -48,6 +49,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.crate.player.library.Lyrics
 import app.crate.player.playback.PlayQueue
+import app.crate.player.settings.Glide
+import app.crate.player.settings.LyricsPosition
+import app.crate.player.settings.LyricsSize
 import kotlinx.coroutines.delay
 
 /** Large lyrics that follow the song. A tap anywhere calls [onClose]. */
@@ -85,6 +89,13 @@ fun LyricsView(
 
 @Composable
 private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
+    val details = LocalDetails.current
+    val centred = details.lyricsPosition == LyricsPosition.Centre
+    val textStyle = MaterialTheme.typography.headlineSmall.copy(
+        fontSize = details.lyricsSize.sp.sp,
+        lineHeight = (details.lyricsSize.sp * 1.3f).sp,
+        textAlign = if (centred) TextAlign.Center else TextAlign.Start,
+    )
     var line by remember { mutableIntStateOf(if (lyrics.synced) lyrics.lineAt(queue.positionMs) else -1) }
     val owner = LocalLifecycleOwner.current
     if (lyrics.synced) {
@@ -117,11 +128,12 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
                 reading = false
             }
         }
+        val glide = glide<Float>(details.glide, lyrics, line)
         LaunchedEffect(line, reading) {
             if (!lyrics.synced || reading) return@LaunchedEffect
             val target = list.layoutInfo.visibleItemsInfo.find { it.index == line }
             if (target != null) {
-                list.animateScrollBy((target.offset - restingPx).toFloat(), glide())
+                list.animateScrollBy((target.offset - restingPx).toFloat(), glide)
             } else {
                 // Too far for a glide, such as after a jump in the song.
                 list.animateScrollToItem(line.coerceAtLeast(0), if (line > 0) -restingPx else 0)
@@ -152,10 +164,10 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
                         lyrics.synced -> colours.onSurface.copy(alpha = 0.5f)
                         else -> colours.onSurface
                     },
-                    animationSpec = glide(),
+                    animationSpec = glide(details.glide, lyrics, line),
                     label = "line",
                 )
-                val size by animateFloatAsState(if (current || !lyrics.synced) 1f else 0.95f, glide(), label = "size")
+                val size by animateFloatAsState(if (current || !lyrics.synced) 1f else 0.95f, glide, label = "size")
                 Text(
                     item.text,
                     Modifier
@@ -164,11 +176,11 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
                         .graphicsLayer {
                             scaleX = size
                             scaleY = size
-                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            transformOrigin = TransformOrigin(if (centred) 0.5f else 0f, 0.5f)
                         }
                         .semantics { selected = current },
                     color = colour,
-                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 31.sp),
+                    style = textStyle,
                     // The same weight for every line, or lines would wrap differently once they are sung.
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -202,10 +214,30 @@ private fun Modifier.tapWhileScrolling(enabled: () -> Boolean, onTap: () -> Unit
     }
 }
 
-/** How the lyrics move on to the next line: a soft start and a long, gentle stop. */
-private fun <T> glide() = tween<T>(GLIDE_MS, easing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f))
+private val LyricsSize.sp
+    get() = when (this) {
+        LyricsSize.Small -> 18f
+        LyricsSize.Medium -> 21f
+        LyricsSize.Large -> 24f
+        LyricsSize.VeryLarge -> 29f
+    }
 
-// On a phone set to faster animations, such as David's, this takes half as long.
-private const val GLIDE_MS = 1500
+/** How the lyrics move on to [line]: a soft start and a long, gentle stop. */
+private fun <T> glide(glide: Glide, lyrics: Lyrics, line: Int): TweenSpec<T> {
+    // On a phone set to faster animations, such as David's, these take half as long.
+    val ms = when (glide) {
+        Glide.Quick -> 700
+        Glide.Gentle -> GENTLE_MS
+        Glide.VeryGentle -> {
+            // The slowest one would fall behind when lines follow each other quickly.
+            val untilNext = lyrics.lines.getOrNull(line + 1)?.let { it.startMs - lyrics.lines.getOrElse(line) { _ -> it }.startMs }
+            (untilNext ?: VERY_GENTLE_MS).coerceIn(GENTLE_MS.toLong(), VERY_GENTLE_MS).toInt()
+        }
+    }
+    return tween(ms, easing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f))
+}
+
+private const val GENTLE_MS = 1500
+private const val VERY_GENTLE_MS = 2800L
 private const val LOOK_MS = 250L
 private const val READING_MS = 4000L
