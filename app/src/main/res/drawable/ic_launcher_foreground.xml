@@ -1,10 +1,23 @@
-<!-- Placeholder: a folder. -->
+<!-- Music stack: a crate with a note cut out of it, and more records behind.
+     Also used as the one-colour icon, which only looks at the shape, so the note must stay a real hole. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#8FD0EE"
-        android:pathData="M34,38h15l5,6h20a4,4 0 0 1 4,4v22a4,4 0 0 1 -4,4h-40a4,4 0 0 1 -4,-4v-28a4,4 0 0 1 4,-4z" />
+    <group
+        android:scaleX="0.3"
+        android:scaleY="0.3"
+        android:translateX="25.2"
+        android:translateY="25.5">
+        <path
+            android:pathData="M62,26h68M46,50h100"
+            android:strokeWidth="13"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M48,70h96a24,24 0 0 1 24,24v52a24,24 0 0 1 -24,24h-96a24,24 0 0 1 -24,-24v-52a24,24 0 0 1 24,-24zM91,123.86V90a6,6 0 0 1 6,-6h20a7,7 0 0 1 7,7v4a7,7 0 0 1 -7,7h-16V138A15,15 0 1 1 91,123.86z" />
+    </group>
 </vector>
