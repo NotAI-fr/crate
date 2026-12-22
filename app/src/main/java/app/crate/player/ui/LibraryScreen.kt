@@ -107,6 +107,7 @@ fun LibraryScreen(
     onOpen: (String?) -> Unit,
     /** Null when the settings are reached from another tab. */
     onSettings: (() -> Unit)?,
+    onSearch: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     fun top(shown: Section) = shown.label to {
         onSection(shown)
@@ -114,7 +115,7 @@ fun LibraryScreen(
     }
     when (page) {
         LibraryPage.Sections -> {
-            TabTitle("Library", onSettings) {
+            TabTitle("Library", onSettings, onSearch) {
                 if (section == Section.AlbumArtists) SortMenu("Sort album artists", sort, "By name", onSort)
             }
             Column(Modifier.padding(horizontal = 16.dp)) { Choices(Section.entries, section, Section::label, onSection) }
@@ -133,17 +134,17 @@ fun LibraryScreen(
             }
         }
         is LibraryPage.OfArtist -> {
-            PageTop(listOf("Library" to top(Section.AlbumArtists).second))
+            PageTop(onSearch, listOf("Library" to top(Section.AlbumArtists).second))
             ArtistPage(page.artist, playingPath, actions, onOpen)
         }
         is LibraryPage.OfAlbum -> {
             val toArtist = { onOpen(page.above) }
-            PageTop(listOf("Library" to top(Section.AlbumArtists).second, page.artist.label to toArtist))
+            PageTop(onSearch, listOf("Library" to top(Section.AlbumArtists).second, page.artist.label to toArtist))
             AlbumPage(page.album, playingPath, actions, toArtist)
         }
         is LibraryPage.OfPlaylist -> {
             val playlist = page.playlist
-            PageTop(listOf("Library" to top(Section.AlbumArtists).second, top(Section.Playlists))) {
+            PageTop(onSearch, listOf("Library" to top(Section.AlbumArtists).second, top(Section.Playlists))) {
                 if (playlist.id != Playlists.LIKED) PlaylistMenu(playlist, actions, playlistActions)
             }
             PlaylistPage(playlist, playingPath, actions, playlistActions)
@@ -152,11 +153,12 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun PageTop(above: List<Pair<String, () -> Unit>>, buttons: @Composable () -> Unit = {}) = Row(
+private fun PageTop(onSearch: () -> Unit, above: List<Pair<String, () -> Unit>>, buttons: @Composable () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Trail(above, Modifier.weight(1f))
+    SearchButton(onSearch)
     buttons()
 }
 
@@ -193,19 +195,25 @@ private fun ArtistList(
     }
 }
 
-/** An artist or playlist in a list. */
+/** An artist, album or playlist in a list. */
 @Composable
-private fun GroupRow(
+fun GroupRow(
     name: String,
     subtitle: String,
     songs: () -> List<Song>,
     actions: SongActions,
     onOpen: () -> Unit,
     entries: () -> List<MenuEntry>,
+    /** A button for the queue instead of for shuffling. */
+    queueButton: Boolean = false,
     leading: @Composable () -> Unit,
 ) = SwipeRow(right = SwipeAction("Add to queue", R.drawable.ic_queue_add) { actions.add(songs()) }.takeIf { songs().isNotEmpty() }) {
     ItemRow(name, subtitle, onClick = onOpen, leading = leading) {
-        if (songs().isNotEmpty()) SymbolButton(R.drawable.ic_shuffle, "Shuffle $name") { actions.shuffle(songs()) }
+        if (queueButton) {
+            SymbolButton(R.drawable.ic_queue_add, "Add $name to the queue") { actions.add(songs()) }
+        } else if (songs().isNotEmpty()) {
+            SymbolButton(R.drawable.ic_shuffle, "Shuffle $name") { actions.shuffle(songs()) }
+        }
         // The liked songs have no menu while there are none.
         if (entries().isNotEmpty()) MoreMenu("More for $name", { SheetHeader(name, subtitle, leading) }, entries)
     }

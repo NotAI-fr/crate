@@ -107,6 +107,20 @@ class PlayQueueTest {
     }
 
     @Test
+    fun aSongPlayedStraightAwayLeavesTheRestOfTheQueue() {
+        queue.play(songs("abc"))
+        val undo = queue.playNow(songs("f").single())
+        settle()
+        assertEquals("f", current)
+        assertEquals("bc", next)
+
+        undo()
+        settle()
+        assertEquals("a", current)
+        assertEquals("bc", next)
+    }
+
+    @Test
     fun addGoesToTheEndAndPlayNextRightAfterTheSong() {
         queue.play(songs("ab"))
         val undoAdd = queue.add(songs("cd"))

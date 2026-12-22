@@ -199,6 +199,17 @@ class PlayQueue(
     fun playNext(songs: List<Song>): Undo =
         insert(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, songs)
 
+    /** Plays one song straight away. The queue carries on after it. */
+    fun playNow(song: Song): Undo {
+        if (player.mediaItemCount == 0) return play(listOf(song))
+        val undo = restorePoint()
+        val at = player.currentMediaItemIndex + 1
+        player.addMediaItem(at, song.toMediaItem())
+        player.seekTo(at, 0)
+        resume()
+        return undo
+    }
+
     private fun insert(at: Int, songs: List<Song>): Undo {
         val items = songs.map { it.toMediaItem() }
         player.addMediaItems(at, items)

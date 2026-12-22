@@ -69,7 +69,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - One "Shuffle all" button for the whole library (David asked for it).
 - Search and settings buttons at the top right (David asked for search).
 - Nothing else.
-- Built in 0.6. Search joins once it exists. "New folders" shows the five that arrived on the phone last, leaving out pinned ones. The date is when the files landed on the phone, not the older date they carry from the computer.
+- Built in 0.6. Search joined in 0.8. "New folders" shows the five that arrived on the phone last, leaving out pinned ones. The date is when the files landed on the phone, not the older date they carry from the computer.
 
 **2 and 3. Folders** (decided)
 - Every folder has a folder icon, never only a cover. David could not tell folders from albums when they had covers.
@@ -114,6 +114,8 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 **Liked songs** (David asked for liking, the place is proposed): like with the heart on now playing, by holding the cover, or from the song's menu. Liked songs show a small filled heart in lists. Likes are saved on the phone only. If a file is moved or renamed, try to match it again by its tags, so a Syncthing tidy-up doesn't lose likes.
 
 **12. Search** (asked for, layout proposed): one box for everything, with results under Folders, Albums, Artists and Songs. Results appear while typing, from the saved library.
+- Built in 0.8. The search button is at the top right on Home, Folders and Library.
+- Choices made there, not yet judged by David: tapping a song plays it straight away and the queue carries on after it, instead of being replaced. Folders, albums and artists show the first few, with "Show all" below. Accents, capitals and apostrophes don't matter, and "acdc" finds AC/DC. Several words narrow it down, also by artist or album. Songs are found by their artist too, after matches in the title. Going back from something that was found leads to the results again.
 
 **13 and 14. Appearance and Custom colours**: see sections 5 and 6.
 
@@ -274,7 +276,7 @@ Goal: David can use it instead of Booming Music for a few days.
 
 **In:** choosing the music folder and scanning it; Folders; Queue with shuffle, consume, repeat, clear, remove and drag; now playing; lyrics from `.lrc`; mini player; swipe to add, play next or remove; the now playing and mini player gestures, except liking; notification and headset controls; the three colour choices in light and dark; remembering the queue.
 
-**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search, choosing tabs, the remaining gestures, and the rest of the appearance settings.
+**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search (built in 0.8), choosing tabs, the remaining gestures, and the rest of the appearance settings.
 
 **Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
 

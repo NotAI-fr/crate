@@ -48,8 +48,9 @@ fun HomeScreen(
     onOpen: (Folder) -> Unit,
     onOpenPlayer: () -> Unit,
     onSettings: () -> Unit,
+    onSearch: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    TabTitle("Home", onSettings)
+    TabTitle("Home", onSettings, onSearch)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (scan is ScanState.Reading || top.songCount == 0) {
             item(key = "scan") {

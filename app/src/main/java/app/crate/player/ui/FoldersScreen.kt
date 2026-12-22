@@ -61,6 +61,7 @@ fun FoldersScreen(
     onSort: (FolderSort) -> Unit,
     /** Null when the settings are reached from another tab. */
     onSettings: (() -> Unit)?,
+    onSearch: () -> Unit,
 ) {
     val folder = trail.last()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -69,6 +70,7 @@ fun FoldersScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Trail(trail.dropLast(1).map { it.name to { onOpen(it) } }, Modifier.weight(1f))
+            SearchButton(onSearch)
             SortMenu("Sort folders and songs", sort, "By name and track", onSort)
             if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
@@ -176,7 +178,13 @@ fun ScanProgress(scan: ScanState, showLooking: Boolean) {
 }
 
 @Composable
-private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen: () -> Unit) {
+fun FolderRow(
+    folder: Folder,
+    actions: SongActions,
+    pins: Pins?,
+    subtitle: String = songs(folder.songCount),
+    onOpen: () -> Unit,
+) {
     val add = { actions.add(folder.allSongs) }
     val pinned = pins != null && folder.path in pins
     val pinLabel = if (pinned) "Unpin from Home" else "Pin to Home"
@@ -187,7 +195,7 @@ private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen:
     ) {
         ItemRow(
             title = folder.name,
-            subtitle = songs(folder.songCount),
+            subtitle = subtitle,
             onClick = onOpen,
             leading = { IconTile(R.drawable.ic_folder_filled) },
         ) {

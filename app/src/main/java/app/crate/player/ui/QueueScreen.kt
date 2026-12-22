@@ -49,10 +49,12 @@ fun QueueScreen(
     announce: Announce,
     onOpenPlayer: () -> Unit,
     onSettings: (() -> Unit)?,
+    /** Null when searching is done from another tab. */
+    onSearch: (() -> Unit)?,
 ) {
     val current = state.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TabTitle("Queue", onSettings)
+        TabTitle("Queue", onSettings, onSearch)
         QueueList(state, queue, announce, Modifier.weight(1f)) {
             if (current == null) {
                 item(key = "empty") {

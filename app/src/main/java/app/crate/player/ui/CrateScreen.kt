@@ -26,13 +26,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +53,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +68,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -91,6 +97,7 @@ import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Settings as AppSettings
 import app.crate.player.settings.Tab
+import java.io.Serializable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -162,6 +169,12 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     var section by rememberSaveable { mutableStateOf(Section.AlbumArtists) }
     var artistSort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // Search lies over the tab it was opened from.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val searchText = rememberTextFieldState()
+    var searchedFrom by rememberSaveable { mutableStateOf<SearchedFrom?>(null) }
+    // The folder or Library page that was opened from the results, where going back leads to them again.
+    var fromSearch by rememberSaveable { mutableStateOf<String?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
     val shelves by produceState<Shelves?>(null, songs, roots, sort) {
@@ -238,16 +251,43 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     fun goTo(where: Tab) {
         settingsPage = null
         fromHome = null
+        fromSearch = null
+        searching = false
         tab = where
+    }
+
+    fun openSearch() {
+        searchedFrom = SearchedFrom(tab, openFolder, openInLibrary, fromHome)
+        searchText.clearText()
+        searching = true
+    }
+
+    /** With everything below as it was, so that closing the search leads there. */
+    fun backToSearch() {
+        searchedFrom?.let {
+            goTo(it.tab)
+            openFolder = it.folder
+            openInLibrary = it.libraryPage
+            fromHome = it.fromHome
+        }
+        searching = true
     }
 
     val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
     val inFolder = tab == Tab.Folders && trail.size > 1
     val libraryPage = remember(everyone, myLists, openInLibrary) { LibraryPage.find(openInLibrary, everyone, myLists) }
     val inLibrary = tab == Tab.Library && libraryPage != LibraryPage.Sections
-    BackHandler(enabled = settingsPage != null || inFolder || inLibrary || tab != tabs.first()) {
+    val openedPage = when (tab) {
+        Tab.Folders -> openFolder
+        Tab.Library -> libraryPage.key
+        else -> null
+    }
+    val wasFound = fromSearch != null && fromSearch == openedPage
+    BackHandler(enabled = settingsPage != null || searching || wasFound || inFolder || inLibrary || tab != tabs.first()) {
         when {
             settingsPage != null -> settingsPage = settingsPage?.above
+            searching -> searching = false
+            wasFound -> backToSearch()
             tab == Tab.Folders && fromHome != null && fromHome == openFolder -> goTo(Tab.Home)
             inFolder -> openFolder = trail[trail.size - 2].path
             inLibrary -> openInLibrary = libraryPage.above
@@ -268,6 +308,8 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
             }
         }
     }
+    // The queue has no search button, unless there is no other place for one.
+    val searchOnQueue = tabs.all { it == Tab.Queue }
     val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Library, Tab.Queue).first { it in tabs }
 
     addingToPlaylist?.let { adding ->
@@ -303,13 +345,17 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     // Nobody sees these screens keep up while now playing covers them, only that it takes time.
     val behind = whenQuiet(playback, unseen = player.covers)
 
+    val barsHeight = remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().onSizeChanged { player.height = it.height.toFloat() }) {
         Column(Modifier.fillMaxSize().then(if (player.covers) Modifier.hidden() else Modifier)) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).then(if (searching) Modifier.aboveKeyboard { barsHeight.intValue } else Modifier)) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    Place(tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, libraryPage, settingsPage),
+                    Place(
+                        tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, libraryPage, settingsPage,
+                        if (searching) Searching.Now else if (fromSearch != null) Searching.Before else Searching.No,
+                    ),
                     contentKey = Place::key,
                     transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
                     label = "screen",
@@ -342,7 +388,29 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                 onRescan = library::rescan,
                                 onUp = up,
                             )
-                            null -> {
+                            null -> if (place.searching == Searching.Now) {
+                                SearchScreen(
+                                    text = searchText,
+                                    top = folders,
+                                    artists = everyone,
+                                    playingPath = behind.current?.song?.path,
+                                    scan = scan,
+                                    actions = actions,
+                                    pins = pins,
+                                    onOpenFolder = {
+                                        goTo(Tab.Folders)
+                                        openFolder = it.path
+                                        fromSearch = it.path
+                                    },
+                                    onOpenInLibrary = {
+                                        goTo(Tab.Library)
+                                        openInLibrary = it
+                                        fromSearch = it
+                                    },
+                                    onPlay = actions::playNow,
+                                    onUp = { searching = false },
+                                )
+                            } else {
                                 val openSettings = { settingsPage = SettingsPage.All }.takeIf { place.tab == settingsButton }
                                 when (place.tab) {
                                     Tab.Home -> if (pins != null) {
@@ -366,6 +434,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                             },
                                             onOpenPlayer = ::openPlayer,
                                             onSettings = { settingsPage = SettingsPage.All },
+                                            onSearch = ::openSearch,
                                         )
                                     }
                                     Tab.Folders -> FoldersScreen(
@@ -378,6 +447,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                         onOpen = { openFolder = it.path },
                                         onSort = { sort = it },
                                         onSettings = openSettings,
+                                        onSearch = ::openSearch,
                                     )
                                     Tab.Library -> LibraryScreen(
                                         page = place.libraryPage,
@@ -393,20 +463,21 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                         playlistActions = playlistActions,
                                         onOpen = { openInLibrary = it },
                                         onSettings = openSettings,
+                                        onSearch = ::openSearch,
                                     )
-                                    Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings)
+                                    Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings, (::openSearch).takeIf { searchOnQueue })
                                 }
                             }
                         }
                     }
                 }
                 // Kept clear of the queue's buttons, so Clear can be undone without covering them.
-                val above = if (tab == Tab.Queue && settingsPage == null) QueueButtonsHeight else 0.dp
+                val above = if (tab == Tab.Queue && settingsPage == null && !searching) QueueButtonsHeight else 0.dp
                 if (!player.covers) {
                     SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
                 }
             }
-            Column(Modifier.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
+            Column(Modifier.onSizeChanged { barsHeight.intValue = it.height }.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
                 // Kept while it slides away, when there may be no song any more.
                 val song = behind.current
                 var lastShown by remember { mutableStateOf(song) }
@@ -423,7 +494,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    TabBar(tabs, tab, ::goTo)
+                    TabBar(tabs, tab.takeUnless { searching }, ::goTo)
                 }
             }
         }
@@ -478,11 +549,25 @@ private class Naming(val playlist: Playlist?)
 
 private class Shelves(val top: Folder, val newest: List<Folder>)
 
+/** What was on screen when the search was opened. */
+private data class SearchedFrom(val tab: Tab, val folder: String?, val libraryPage: String?, val fromHome: String?) : Serializable
+
+/** [Before] is for a page that was opened from the results. */
+private enum class Searching { No, Now, Before }
+
 /** What the part above the mini player shows. */
-private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, val libraryPage: LibraryPage, val settings: SettingsPage?) {
+private class Place(
+    val tab: Tab,
+    val position: Int,
+    val trail: List<Folder>,
+    val libraryPage: LibraryPage,
+    val settings: SettingsPage?,
+    val searching: Searching,
+) {
     val key: String
         get() = when {
             settings != null -> "settings ${settings.name}"
+            searching == Searching.Now -> "search"
             tab == Tab.Folders -> trail.last().path ?: "top"
             tab == Tab.Library -> libraryPage.key ?: "library"
             else -> tab.name
@@ -490,6 +575,7 @@ private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, va
 
     fun comesAfter(other: Place) = when {
         settings != other.settings -> (settings?.depth ?: 0) > (other.settings?.depth ?: 0)
+        Searching.Now == searching || Searching.Now == other.searching -> searching > other.searching
         tab != other.tab -> position > other.position
         tab == Tab.Library -> libraryPage.depth > other.libraryPage.depth
         else -> trail.size > other.trail.size
@@ -503,6 +589,17 @@ fun slideTowards(direction: Int): ContentTransform =
 
 /** Not drawn and not read out, but it keeps its place. */
 private fun Modifier.hidden() = drawWithContent {}.clearAndSetSemantics {}
+
+/** Ends where the keyboard begins. The keyboard first covers the bars below this, which are [below] high. */
+@Composable
+private fun Modifier.aboveKeyboard(below: () -> Int): Modifier {
+    val keyboard = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val covered = (keyboard.getBottom(this) - below()).coerceIn(0, constraints.maxHeight)
+        val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight - covered))
+        layout(content.width, constraints.maxHeight) { content.place(0, 0) }
+    }
+}
 
 /** The way down to [path]. When that folder has gone, the nearest one above it that is still there. */
 fun trailTo(top: Folder, path: String?): List<Folder> {
@@ -548,6 +645,18 @@ private class CrateActions(
     override fun play(songs: List<Song>, startAt: Int) = replace("Playing ${songs(songs.size)}") { queue.play(songs, startAt) }
 
     override fun shuffle(songs: List<Song>) = replace("Shuffling ${songs(songs.size)}") { queue.shuffle(songs) }
+
+    fun playNow(song: Song) {
+        val state = queue.state.value
+        when {
+            state?.current == null -> queue.play(listOf(song))
+            state.current?.song?.path == song.path -> if (!state.playing) queue.togglePlaying()
+            else -> announce(
+                if (state.next.isEmpty()) "Playing ${song.title}" else "Playing ${song.title}, then the rest of the queue",
+                queue.playNow(song),
+            )
+        }
+    }
 
     /** Only worth a message when there was a queue to lose. */
     private fun replace(message: String, change: () -> Undo) {

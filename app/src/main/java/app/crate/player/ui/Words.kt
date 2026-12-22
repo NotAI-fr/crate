@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import app.crate.player.library.Album
 import app.crate.player.library.Artist
 import app.crate.player.library.Folder
 import app.crate.player.library.Playlist
@@ -42,6 +43,10 @@ fun describe(folder: Folder): String =
 /** "3 albums, 34 songs". */
 fun describe(artist: Artist): String =
     listOfNotNull(artist.albums.size.takeIf { it > 0 }?.let(::albums), songs(artist.songs.size)).joinToString(", ")
+
+/** "Mara Quill, 2024", leaving out what isn't known. */
+fun describe(album: Album): String =
+    listOfNotNull(album.artist, album.year?.toString()).joinToString(", ").ifEmpty { songs(album.songs.size) }
 
 /** "63 songs, 3 h 41 min". */
 fun describe(playlist: Playlist): String =
