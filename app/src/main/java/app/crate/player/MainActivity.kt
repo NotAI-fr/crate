@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity() {
 private fun TestScreen() {
     Column(
         Modifier
-            .verticalScroll(rememberScrollState())
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
