@@ -1,0 +1,77 @@
+package app.crate.player.library
+
+import java.io.File
+
+private val songTypes = setOf("mp3", "flac", "opus", "ogg", "oga", "m4a", "aac", "wav")
+
+/** What a look through the music folders found. */
+class FoundFiles(
+    val songs: List<File>,
+    /** Folders that couldn't be read just now. Songs known to be in them must not be forgotten. */
+    val unreadable: List<File>,
+)
+
+/** Lists the songs inside [roots], and nowhere else. Only looks at names. */
+fun findSongs(roots: List<File>): FoundFiles {
+    val songs = mutableListOf<File>()
+    val unreadable = mutableListOf<File>()
+    val waiting = ArrayDeque(roots)
+    while (waiting.isNotEmpty()) {
+        val folder = waiting.removeFirst()
+        val children = folder.listFiles()
+        if (children == null) {
+            unreadable += folder
+            continue
+        }
+        for (child in children) {
+            // Dots cover hidden files and Syncthing's temporary files, .stfolder and .stversions.
+            if (child.name.startsWith(".")) continue
+            // Checking the type by name first avoids asking the slow storage about most files.
+            if (child.extension.lowercase() in songTypes && child.isFile) {
+                songs += child
+            } else if (child.isDirectory) {
+                waiting += child
+            }
+        }
+    }
+    return FoundFiles(songs, unreadable)
+}
+
+fun isInside(path: String, folder: String): Boolean = path == folder || path.startsWith("$folder/")
+
+/** Adds [folder] to the chosen folders. A folder inside another one is already covered by it. */
+fun addRoot(roots: List<String>, folder: String): List<String> =
+    if (roots.any { isInside(folder, it) }) roots else roots.filterNot { isInside(it, folder) } + folder
+
+/** Compares names the way people do: "Track 2" before "Track 10", capitals ignored. */
+val naturalOrder: Comparator<String> = Comparator { a, b ->
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        if (a[i].isAsciiDigit() && b[j].isAsciiDigit()) {
+            val startA = i
+            val startB = j
+            while (i < a.length && a[i].isAsciiDigit()) i++
+            while (j < b.length && b[j].isAsciiDigit()) j++
+            val numberA = a.substring(startA, i).trimStart('0')
+            val numberB = b.substring(startB, j).trimStart('0')
+            val order = compareValuesBy(numberA, numberB, { it.length }, { it })
+            if (order != 0) return@Comparator order
+        } else {
+            val order = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
+            if (order != 0) return@Comparator order
+            i++
+            j++
+        }
+    }
+    val rest = (a.length - i).compareTo(b.length - j)
+    if (rest != 0) rest else a.compareTo(b)
+}
+
+private fun Char.isAsciiDigit() = this in '0'..'9'
+
+/** Disc, then track, then file name. Songs without a track number come after those with one. */
+val albumOrder: Comparator<Song> =
+    compareBy<Song> { it.disc ?: 1 }
+        .thenBy { it.track ?: Int.MAX_VALUE }
+        .thenBy(naturalOrder) { it.fileName }
