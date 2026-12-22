@@ -10,6 +10,7 @@ import android.os.Process
 import androidx.annotation.OptIn
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -254,7 +255,7 @@ class NowPlayingTest {
     }
 
     @Test
-    fun swipingDownClosesAndUpOpensTheQueue() {
+    fun swipingDownClosesAndUpSlidesTheQueueInPlace() {
         open()
         screen.onNodeWithText("Mara Quill").performTouchInput { swipeDown(endY = 900f) }
         screen.waitForIdle()
@@ -264,11 +265,58 @@ class NowPlayingTest {
         screen.waitForIdle()
         button("Cover").assertIsDisplayed()
 
+        val queueButton = button("Queue").fetchSemanticsNode().boundsInRoot
         screen.onNodeWithText("Mara Quill").performTouchInput { swipeUp(endY = -900f) }
+        screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
+        save("queue-panel")
+        assertEquals(queueButton, button("Queue").fetchSemanticsNode().boundsInRoot)
+        // Pulling down closes the queue first.
+        screen.onNodeWithText("Last Boat Out").performTouchInput { swipeDown(endY = 700f) }
+        button("Cover").assertIsDisplayed()
+        button("Queue").performClick()
+        screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
+        button("Lyrics").performClick()
+        screen.waitForIdle()
+        assertEquals(queueButton, button("Queue").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun pushingTheMiniPlayerDownStopsAndTheQueueCanCarryOn() {
+        val mini = SemanticsMatcher("mini") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open now playing" }
+        // The tab, not the button on the folder.
+        screen.onNode(hasText("Queue") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        screen.waitForIdle()
+        save("queue")
+        // On the Queue tab as well, in its usual place.
+        screen.onNode(mini).performTouchInput { swipeDown(startY = 10f, endY = 150f) }
+        screen.waitForIdle()
+        assertTrue(queue.state.value!!.stopped)
+        assertEquals(0, screen.onAllNodes(mini).fetchSemanticsNodes().size)
+        save("stopped")
+
+        button("Play").performClick()
+        screen.waitForIdle()
+        screen.onNode(mini).assertIsDisplayed()
+        assertEquals("Harbour Lights", current)
+    }
+
+    @Test
+    fun theMenuOffersWhatHasNoButton() {
+        open()
+        button("More for Harbour Lights").performClick()
+        listOf("Go to folder", "Stop after this song", "Sleep timer", "Song details", "Stop").forEach {
+            screen.onNodeWithText(it).assertIsDisplayed()
+        }
+        save("menu")
+        screen.onNodeWithText("Sleep timer").performClick()
+        screen.onNodeWithText("30 minutes").performClick()
+        screen.waitForIdle()
+        assertTrue(queue.state.value!!.sleepAt != null)
+        button("More for Harbour Lights").performClick()
+        screen.onNodeWithText("Stop").performClick()
         screen.waitForIdle()
         assertTrue(isClosed())
-        screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
-        save("queue")
+        assertTrue(queue.state.value!!.stopped)
     }
 
     @Test

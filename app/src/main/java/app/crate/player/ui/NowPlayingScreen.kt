@@ -1,8 +1,14 @@
 package app.crate.player.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +18,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,10 +39,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -66,10 +75,12 @@ fun NowPlayingScreen(
     state: QueueState,
     current: QueueEntry,
     queue: PlayQueue,
+    queueSheet: Sheet,
     showLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
-    onOpenQueue: () -> Unit,
     onOpenFolder: (String) -> Unit,
+    onStop: () -> Unit,
+    announce: Announce,
     modifier: Modifier = Modifier,
 ) {
     val song = current.song
@@ -90,46 +101,80 @@ fun NowPlayingScreen(
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Backdrop(song.cover)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val art = @Composable { space: Modifier ->
-                if (showLyrics) {
-                    LyricsView(current.id, known != null, known?.lyrics, queue, space) { onShowLyrics(false) }
-                } else {
-                    SwipeThrough(state, current, queue, space.fillMaxWidth()) { entry ->
-                        Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
-                            LargeCover(
-                                entry.song.cover,
-                                Modifier
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .clickable(onClickLabel = "Show the lyrics") { onShowLyrics(true) }
-                                    .semantics { contentDescription = "Cover" },
-                            )
+            // Only this part changes for lyrics and the queue. Everything below it stays put.
+            val upper = @Composable { space: Modifier ->
+                Box(space.fillMaxSize().clipToBounds().onSizeChanged { queueSheet.height = it.height.toFloat() }) {
+                    AnimatedContent(
+                        showLyrics,
+                        if (queueSheet.covers) Modifier.clearAndSetSemantics {} else Modifier,
+                        transitionSpec = { switching },
+                        label = "cover or lyrics",
+                    ) { lyrics ->
+                        if (lyrics) {
+                            LyricsView(current.id, known != null, known?.lyrics, queue) { onShowLyrics(false) }
+                        } else {
+                            SwipeThrough(state, current, queue, Modifier.fillMaxSize()) { entry ->
+                                Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
+                                    LargeCover(
+                                        entry.song.cover,
+                                        Modifier
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .clickable(onClickLabel = "Show the lyrics") { onShowLyrics(true) }
+                                            .semantics { contentDescription = "Cover" },
+                                    )
+                                }
+                            }
                         }
+                    }
+                    if (queueSheet.visible) {
+                        QueuePanel(
+                            state,
+                            queue,
+                            announce,
+                            Modifier.follows(queueSheet).nestedScroll(rememberPullToClose(queueSheet)),
+                        )
                     }
                 }
             }
             val controls = @Composable { space: Modifier ->
                 Column(space.padding(horizontal = 20.dp)) {
-                    if (!showLyrics) Titles(song)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Titles(song, Modifier.weight(1f))
+                        SongMenu(state, song, known?.bits, queue, { onOpenFolder(song.folder) }, onStop)
+                    }
                     ProgressBar(current, state.playing, queue)
                     PlayButtons(state, queue)
-                    Modes(state, queue, showLyrics, onShowLyrics, onOpenQueue)
-                    if (showLyrics) Spacer(Modifier.height(12.dp)) else Info(song, known?.bits) { onOpenFolder(song.folder) }
+                    Modes(
+                        state,
+                        queue,
+                        showLyrics = showLyrics && !queueSheet.isOpen,
+                        onLyrics = {
+                            // From the queue, this always leads to the lyrics.
+                            onShowLyrics(queueSheet.isOpen || !showLyrics)
+                            queueSheet.close()
+                        },
+                        queueOpen = queueSheet.isOpen,
+                        onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
+                    )
+                    Info(song, known?.bits) { onOpenFolder(song.folder) }
                 }
             }
             if (maxWidth > maxHeight) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    art(Modifier.weight(1f))
+                    upper(Modifier.weight(1f))
                     controls(Modifier.weight(1f))
                 }
             } else {
                 Column {
-                    art(Modifier.weight(1f))
+                    upper(Modifier.weight(1f))
                     controls(Modifier)
                 }
             }
         }
     }
 }
+
+private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togetherWith fadeOut(tween(150))
 
 /** The cover, blurred and faded far enough that text on top stays readable. */
 @Composable
@@ -153,17 +198,18 @@ private fun Backdrop(cover: String?) {
 }
 
 @Composable
-private fun Titles(song: Song) {
-    Text(
-        song.title,
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-    song.artist?.let {
+private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
+    Column {
         Text(
-            it,
+            it.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Keeps its line without an artist, so the buttons are in the same place for every song.
+        Text(
+            it.artist.orEmpty(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
@@ -189,12 +235,7 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
                 .clickable(role = Role.Button, onClick = queue::togglePlaying),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painterResource(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play),
-                if (state.playing) "Pause" else "Play",
-                Modifier.size(36.dp),
-                colours.onPrimary,
-            )
+            PlayPauseIcon(state.playing, Modifier.size(36.dp), colours.onPrimary)
         }
         SkipButton(R.drawable.ic_skip_next, "Next song", state.following != null, queue::next)
     }
@@ -210,8 +251,9 @@ private fun Modes(
     state: QueueState,
     queue: PlayQueue,
     showLyrics: Boolean,
-    onShowLyrics: (Boolean) -> Unit,
-    onOpenQueue: () -> Unit,
+    onLyrics: () -> Unit,
+    queueOpen: Boolean,
+    onQueue: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceBetween) {
     ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
     ModeButton(
@@ -226,20 +268,21 @@ private fun Modes(
         queue::cycleRepeat,
     )
     ModeButton(R.drawable.ic_consume, "Consume", state.consume, onClick = queue::toggleConsume)
-    ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics) { onShowLyrics(!showLyrics) }
-    ModeButton(R.drawable.ic_queue, "Open the queue", on = null, onClick = onOpenQueue)
+    ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
+    ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
 }
 
-/** [on] is null for a button that isn't a switch. */
 @Composable
 private fun RowScope.ModeButton(
     @DrawableRes icon: Int,
     description: String,
-    on: Boolean?,
-    spoken: String? = on?.let { if (it) "On" else "Off" },
+    on: Boolean,
+    spoken: String = if (on) "On" else "Off",
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
+    val background by animateColorAsState(colours.primaryContainer.copy(alpha = if (on) 1f else 0f), label = "background")
+    val content by animateColorAsState(if (on) colours.onPrimaryContainer else colours.onSurface, label = "icon")
     Box(
         Modifier
             .weight(1f, fill = false)
@@ -247,17 +290,12 @@ private fun RowScope.ModeButton(
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
-            .then(if (on == true) Modifier.background(colours.primaryContainer) else Modifier)
+            .background(background)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { if (spoken != null) stateDescription = spoken },
+            .semantics { stateDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(icon),
-            description,
-            Modifier.size(24.dp),
-            if (on == true) colours.onPrimaryContainer else colours.onSurface,
-        )
+        Icon(painterResource(icon), description, Modifier.size(24.dp), content)
     }
 }
 
@@ -271,7 +309,6 @@ private fun Info(song: Song, bits: Int?, onOpenFolder: () -> Unit) = Column(
         .padding(8.dp),
 ) {
     for (line in listOf(albumLine(song), fileLine(song, bits))) {
-        if (line.isEmpty()) continue
         Text(
             line,
             Modifier.fillMaxWidth(),

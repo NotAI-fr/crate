@@ -37,20 +37,24 @@ object TagLibReader : TagReader {
             )
         }
 
-    /** The lyrics saved inside a file. Not part of [read], because they are only needed one song at a time. */
-    fun lyrics(file: File): String? = try {
+    /** Every tag as it is written in the file, without the picture. */
+    fun tags(file: File): Map<String, List<String>> = try {
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { open ->
-            TagLib.getMetadata(open.dup().detachFd(), readPictures = false)?.propertyMap.orEmpty().entries
-                .filter { (name, _) -> lyricsTags.any { name.startsWith(it, ignoreCase = true) } }
-                .firstNotNullOfOrNull { (_, values) -> values.firstOrNull(String::isNotBlank) }
+            TagLib.getMetadata(open.dup().detachFd(), readPictures = false)?.propertyMap.orEmpty()
+                .entries.associate { it.key.uppercase() to it.value.toList() }
         }
     } catch (e: IOException) {
-        Log.w("Crate", "Could not read the lyrics inside a file", e)
-        null
+        Log.w("Crate", "Could not read the tags of a file", e)
+        emptyMap()
     }
 
-    private val lyricsTags = listOf("LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS")
+    /** The lyrics saved inside a file. Only needed one song at a time, so the library doesn't keep them. */
+    fun lyrics(file: File): String? = tags(file).entries
+        .filter { isLyrics(it.key) }
+        .firstNotNullOfOrNull { (_, values) -> values.firstOrNull(String::isNotBlank) }
 }
+
+fun isLyrics(tag: String) = tag.startsWith("LYRICS") || tag.startsWith("UNSYNCED")
 
 /** How many bits each FLAC sample has, which TagLib doesn't tell. Null for anything else. */
 fun flacBits(file: File): Int? {

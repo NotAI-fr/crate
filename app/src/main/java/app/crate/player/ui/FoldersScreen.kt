@@ -236,7 +236,7 @@ fun ScanProgress(scan: ScanState, showLooking: Boolean) {
 @Composable
 private fun FolderRow(folder: Folder, actions: SongActions, onOpen: () -> Unit) {
     val add = { actions.add(folder.allSongs) }
-    SwipeRow(right = SwipeAction("Add to queue", R.drawable.ic_queue_add, add)) {
+    SwipeRow(right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add)) {
         ItemRow(
             title = folder.name,
             subtitle = songs(folder.songCount),
@@ -261,8 +261,8 @@ private fun SongRow(number: Int, song: Song, playing: Boolean, actions: SongActi
     val add = { actions.add(listOf(song)) }
     val playNext = { actions.playNext(listOf(song)) }
     SwipeRow(
-        right = SwipeAction("Add to queue", R.drawable.ic_queue_add, add),
-        left = SwipeAction("Play next", R.drawable.ic_play_next, playNext),
+        right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add),
+        left = SwipeAction("Play next", R.drawable.ic_play_next, action = playNext),
     ) {
         ItemRow(
             title = song.title,

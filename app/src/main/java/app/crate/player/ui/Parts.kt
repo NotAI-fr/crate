@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +64,7 @@ import app.crate.player.library.Covers
 import app.crate.player.playback.Undo
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.withSign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +79,13 @@ fun Symbol(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = 
 @Composable
 fun SymbolButton(@DrawableRes icon: Int, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     IconButton(onClick, modifier) { Icon(painterResource(icon), description) }
+
+/** Turns from one into the other. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
+    Crossfade(playing, animationSpec = tween(200), label = "play or pause") {
+        Icon(painterResource(if (it) R.drawable.ic_pause else R.drawable.ic_play), if (it) "Pause" else "Play", modifier, tint)
+    }
 
 @Composable
 fun SectionTitle(text: String) = Text(
@@ -164,7 +174,13 @@ fun MoreMenu(description: String, entries: () -> List<MenuEntry>) {
     }
 }
 
-class SwipeAction(val label: String, @DrawableRes val icon: Int, val action: () -> Unit)
+class SwipeAction(
+    val label: String,
+    @DrawableRes val icon: Int,
+    /** The row leaves the list, so it slides on instead of back. */
+    val takesRowAway: Boolean = false,
+    val action: () -> Unit,
+)
 
 /**
  * Runs an action when the row is dragged far enough and let go, then slides back. Android keeps
@@ -216,8 +232,16 @@ fun SwipeRow(
                         onDragStart = { dragged = 0f },
                         onDragCancel = { slideBack() },
                         onDragEnd = {
-                            if (abs(dragged) >= threshold) action()?.action?.invoke()
-                            slideBack()
+                            val chosen = action().takeIf { abs(dragged) >= threshold }
+                            if (chosen?.takesRowAway == true) {
+                                scope.launch {
+                                    offset.animateTo(size.width.toFloat().withSign(dragged), tween(200))
+                                    chosen.action()
+                                }
+                            } else {
+                                chosen?.action?.invoke()
+                                slideBack()
+                            }
                         },
                     ) { change, amount ->
                         change.consume()

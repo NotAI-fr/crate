@@ -58,6 +58,7 @@ class CrateApp : Application() {
             scope = scope,
             file = File(filesDir, "queue.json"),
             onStarted = { PlaybackService.start(this) },
+            onStopped = PlaybackService::stop,
         )
         scope.launch { queue.restore(library.songs.filterNotNull().first()) }
 

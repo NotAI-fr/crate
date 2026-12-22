@@ -10,6 +10,8 @@ Three labels are used throughout:
 
 The app has no name yet. David is choosing one. The Android package name can't change later without becoming a different app, so settle the name before the first install.
 
+**Changed since:** the app is called Crate. After trying version 0.3 on 22 December 2026, David changed parts of the queue, now playing, lyrics and mini player. Those changes are written into section 4 below and marked "changed 22 December". Where they differ from the pictures, this text wins.
+
 ## 1. What David wants, and why
 
 David plays local music files, not streaming. On the desktop they use rmpc (a terminal player for MPD) and are very happy with it. Android players are the weak spot: in their words the look is "just mid" and the customisation is poor.
@@ -80,18 +82,23 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - One plain list: "Playing now", then "Next songs (31)". No album or shuffle headings inside it.
 - Every song has an X to remove it and a handle to drag it.
 - Shuffle, Consume, Repeat and Clear sit at the bottom, on the same background as the tab bar.
+- The mini player stays in its usual spot here too, below those buttons (changed 22 December: David asked why it was gone and "all the way up there").
 
 **5. Now playing** (decided)
 - Nothing at the top of the screen. Only the title and artist sit between the cover and the progress bar.
 - Below them, close together: progress bar, previous/play/next, then a row of small buttons (shuffle, repeat, consume, favourite, lyrics, queue).
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
+- The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot).
+- Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Album, artist and Add to playlist join once those exist. No share, delete, equaliser or tag editing (agreed 22 December).
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
-- Large text filling the screen, current line in the accent colour, controls at the bottom.
+- Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
 - Build only this one view. Check it again with David once it scrolls on the phone.
 
-**Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top.
+**Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top. Swiping it down stops playback fully: the mini player and the notification go, and the queue and position are kept (asked for 22 December). Until then, the controls on the lock screen and in the notifications keep working, also while paused and after Crate is closed from the recent apps.
+
+**Movement** (asked for 22 December: the lack of animations was "jarring", and David wants "overall fluidity"): screens, folders, songs, lyrics, the queue and button states all move or fade, quickly. David's phone plays animations at double speed, so times in the code look twice as long as they feel.
 
 **7 to 11. Library.** One tab with **two sections at the top: Album artists and Playlists** (decided). A third section for Albums was drawn and David turned it down: albums are reached through their artist.
 - **Album artists:** a list grouped by the **album artist** tag, so guests on single songs don't fill it. If that tag is missing, use the artist tag. The round picture is the cover of their newest album, because the app doesn't go online for photos.
@@ -120,16 +127,17 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 | Now playing cover | Swipe left / right | Next / previous song |
 | Now playing cover | Tap | Switch to lyrics. Tapping the lyrics brings the cover back (**decided**, David asked for it) |
 | Now playing cover | Press and hold | Like, or unlike. Same as the heart button |
-| Now playing | Swipe up / down | Open the queue / close |
+| Now playing | Swipe up / down | Slide the queue up / close the queue, then now playing |
 | Mini player | Swipe left / right | Next / previous song |
 | Mini player | Swipe up | Open now playing |
+| Mini player | Swipe down | Stop fully, keeping the queue (**decided**) |
 | Tab bar | Swipe sideways | Move between tabs |
 
 - Swiping sideways on a page does not change tabs, because it would clash with swiping rows.
 - Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
 - Don't add a double-tap on the cover. The app would have to wait after every tap to see if a second one follows, so lyrics would open late.
 - Because a tap on the lyrics goes back to the cover, tapping a line can't also jump to that part of the song. The lyrics button in the row does the same switch.
-- The Queue tab and the queue opened from now playing are the same screen.
+- The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen.
 
 ### Rejected, so don't bring back
 
@@ -210,7 +218,7 @@ The features are decided. The exact rules are proposed, so confirm them by letti
 - **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again reshuffles what's left.
 - **Consume** removes a song once it finishes or is skipped. Going back past a consumed song is not possible, so "previous" restarts the current one.
 - **Repeat** cycles off, all, one. Decide what repeat all means while consume is on. Suggestion: consume wins.
-- **Single** (stop after this song) is an MPD mode that has no button in the design yet. It could go in a menu.
+- **Single** (stop after this song) is in the three-dot menu on now playing. It works once, then switches itself off.
 - **Clear** empties the queue, with a short undo.
 - **Play on a folder** replaces the queue. **Queue** adds to the end. "Play next" goes in the menu.
 - **Album, then back to the shuffle:** play an album while the current queue waits, then bring that queue back. David chose this for their desktop player. Offered for the phone, no answer yet.

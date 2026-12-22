@@ -5,8 +5,24 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -33,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +67,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +89,7 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -180,44 +201,42 @@ private fun Main(library: Library, queue: PlayQueue) {
     val playback = queueState ?: return
     val actions = remember(queue, announce) { QueueActions(queue, announce) }
 
-    val player = rememberPlayerSheet()
+    val player = rememberSheet()
+    val queueSheet = rememberSheet()
     val current = playback.current
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    // The tab to return to when the queue was opened from now playing.
-    var queueCameFrom by rememberSaveable { mutableStateOf<Tab?>(null) }
     LaunchedEffect(current == null) { if (current == null) player.close() }
 
     fun openPlayer() {
         showLyrics = false
+        queueSheet.closeAtOnce()
         player.open()
     }
 
-    fun openQueue() {
-        if (queueCameFrom == null || tab != Tab.Queue) queueCameFrom = tab
-        tab = Tab.Queue
-        player.leaveUpwards()
+    fun stop() {
+        player.close()
+        announce("Stopped. Your queue is kept", queue.stop())
     }
 
-    fun switchTo(chosen: Tab) {
-        queueCameFrom = null
-        tab = chosen
-    }
-
-    // While now playing is being pushed up, the queue already shows below it.
-    val shownTab = if (player.leavingUpwards) Tab.Queue else tab
+    val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
+    BackHandler(enabled = tab == Tab.Folders && trail.size > 1) { openFolder = trail[trail.size - 2].path }
+    BackHandler(enabled = tab == Tab.Queue) { tab = Tab.Folders }
 
     Box(Modifier.fillMaxSize().onSizeChanged { player.height = it.height.toFloat() }) {
         Column(Modifier.fillMaxSize().then(if (player.covers) Modifier.hidden() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
-                when (shownTab) {
-                    Tab.Folders -> {
-                        val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
-                        BackHandler(enabled = trail.size > 1) { openFolder = trail[trail.size - 2].path }
-                        screens.SaveableStateProvider(trail.last().path ?: "top") {
-                            FoldersScreen(
-                                trail = trail,
+                AnimatedContent(
+                    Place(tab, trail),
+                    contentKey = Place::key,
+                    transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
+                    label = "screen",
+                ) { place ->
+                    screens.SaveableStateProvider(place.key) {
+                        when (place.tab) {
+                            Tab.Folders -> FoldersScreen(
+                                trail = place.trail,
                                 playingPath = current?.song?.path,
                                 sort = sort,
                                 scan = scan,
@@ -226,27 +245,29 @@ private fun Main(library: Library, queue: PlayQueue) {
                                 onSort = { sort = it },
                                 onSettings = { showMusicFolders = true },
                             )
+                            Tab.Queue -> QueueScreen(playback, queue, announce, ::openPlayer)
                         }
-                    }
-                    Tab.Queue -> {
-                        BackHandler {
-                            val before = queueCameFrom
-                            switchTo(before ?: Tab.Folders)
-                            if (before != null && current != null) player.open()
-                        }
-                        screens.SaveableStateProvider("queue") { QueueScreen(playback, queue, announce, ::openPlayer) }
                     }
                 }
                 // Kept clear of the queue's buttons, so Clear can be undone without covering them.
-                val above = if (shownTab == Tab.Queue) QueueButtonsHeight else 0.dp
+                val above = if (tab == Tab.Queue) QueueButtonsHeight else 0.dp
                 if (!player.covers) {
                     SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
                 }
             }
             Column(Modifier.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
-                if (shownTab != Tab.Queue && current != null) MiniPlayer(playback, current, queue, player, ::openPlayer)
+                // Kept while it slides away, when there may be no song any more.
+                var lastShown by remember { mutableStateOf(current) }
+                if (current != null) SideEffect { lastShown = current }
+                AnimatedVisibility(
+                    current != null && !playback.stopped,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    (current ?: lastShown)?.let { MiniPlayer(playback, it, queue, player, ::openPlayer, ::stop) }
+                }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Tab.entries.forEach { TabButton(it, it == shownTab) { switchTo(it) } }
+                    Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
                 }
             }
         }
@@ -256,21 +277,41 @@ private fun Main(library: Library, queue: PlayQueue) {
                 state = playback,
                 current = current,
                 queue = queue,
+                queueSheet = queueSheet,
                 showLyrics = showLyrics,
                 onShowLyrics = { showLyrics = it },
-                onOpenQueue = ::openQueue,
                 onOpenFolder = {
-                    switchTo(Tab.Folders)
+                    tab = Tab.Folders
                     openFolder = it
                     player.close()
                 },
-                modifier = Modifier.sheet(player, onPushedUp = ::openQueue),
+                onStop = ::stop,
+                announce = announce,
+                modifier = Modifier.follows(player).dragsNowPlaying(player, queueSheet),
             )
-            BackHandler(enabled = player.isOpen) { if (showLyrics) showLyrics = false else player.close() }
+            BackHandler(enabled = player.isOpen) {
+                when {
+                    queueSheet.isOpen -> queueSheet.close()
+                    showLyrics -> showLyrics = false
+                    else -> player.close()
+                }
+            }
             if (player.covers) SnackbarHost(snackbars, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
     }
 }
+
+/** What the part above the mini player shows. */
+private class Place(val tab: Tab, val trail: List<Folder>) {
+    val key: String get() = if (tab == Tab.Folders) trail.last().path ?: "top" else tab.name
+
+    fun comesAfter(other: Place) = if (tab != other.tab) tab > other.tab else trail.size > other.trail.size
+}
+
+/** A short slide in the direction of travel. Quick, because it happens all the time. */
+private fun slideTowards(direction: Int): ContentTransform =
+    (slideInHorizontally(tween(300)) { direction * it / 6 } + fadeIn(tween(250, delayMillis = 50))) togetherWith
+        (slideOutHorizontally(tween(300)) { -direction * it / 6 } + fadeOut(tween(150)))
 
 /** Not drawn and not read out, but it keeps its place. */
 private fun Modifier.hidden() = drawWithContent {}.clearAndSetSemantics {}
@@ -307,9 +348,42 @@ private class QueueActions(private val queue: PlayQueue, private val announce: A
 }
 
 @Composable
-private fun MiniPlayer(state: QueueState, current: QueueEntry, queue: PlayQueue, player: PlayerSheet, onOpen: () -> Unit) {
+private fun MiniPlayer(
+    state: QueueState,
+    current: QueueEntry,
+    queue: PlayQueue,
+    player: Sheet,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+) {
     val colours = MaterialTheme.colorScheme
     val position by playedPosition(queue, current.id, everyMs = 500)
+    // Up pulls now playing onto the screen, down pushes the mini player away and stops the music.
+    val pushed = remember { Animatable(0f) }
+    var opening by remember { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
+    val farEnough = with(LocalDensity.current) { 28.dp.toPx() }
+    val upOrDown = Modifier.draggable(
+        rememberDraggableState { amount ->
+            val up = opening ?: (amount < 0).also { opening = it }
+            if (up) {
+                player.drag(amount)
+            } else {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { pushed.snapTo((pushed.value + amount).coerceAtLeast(0f)) }
+            }
+        },
+        Orientation.Vertical,
+        onDragStopped = { velocity ->
+            if (opening == true) {
+                player.letGo(velocity)
+            } else if (velocity > FLING || velocity > -FLING && pushed.value > farEnough) {
+                onStop()
+            } else {
+                scope.launch { pushed.animateTo(0f) }
+            }
+            opening = null
+        },
+    )
     Row(
         Modifier
             .fillMaxWidth()
@@ -317,8 +391,13 @@ private fun MiniPlayer(state: QueueState, current: QueueEntry, queue: PlayQueue,
                 val played = if (current.song.durationMs > 0) position / current.song.durationMs.toFloat() else 0f
                 drawRect(colours.primary, size = Size(size.width * played.coerceIn(0f, 1f), 2.dp.toPx()))
             }
+            .clipToBounds()
             .clickable(onClickLabel = "Open now playing", onClick = onOpen)
-            .pullsUp(player)
+            .then(upOrDown)
+            .graphicsLayer {
+                translationY = pushed.value
+                alpha = 1 - (pushed.value / size.height).coerceIn(0f, 1f)
+            }
             .padding(end = 8.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -346,11 +425,7 @@ private fun MiniPlayer(state: QueueState, current: QueueEntry, queue: PlayQueue,
                 }
             }
         }
-        SymbolButton(
-            if (state.playing) R.drawable.ic_pause else R.drawable.ic_play,
-            if (state.playing) "Pause" else "Play",
-            onClick = queue::togglePlaying,
-        )
+        IconButton(queue::togglePlaying) { PlayPauseIcon(state.playing) }
         SymbolButton(R.drawable.ic_skip_next, "Next song", onClick = queue::next)
     }
 }
@@ -358,6 +433,8 @@ private fun MiniPlayer(state: QueueState, current: QueueEntry, queue: PlayQueue,
 @Composable
 private fun RowScope.TabButton(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
+    val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
+    val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
     Column(
         Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Tab, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -365,13 +442,13 @@ private fun RowScope.TabButton(tab: Tab, selected: Boolean, onClick: () -> Unit)
         Box(
             Modifier
                 .clip(CircleShape)
-                .then(if (selected) Modifier.background(colours.primary) else Modifier)
+                .background(background)
                 .padding(horizontal = 18.dp, vertical = 4.dp),
         ) {
             Symbol(
                 if (selected) tab.selectedIcon else tab.icon,
                 Modifier.size(24.dp),
-                if (selected) colours.onPrimary else colours.onSurface,
+                content,
             )
         }
         Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)

@@ -76,9 +76,24 @@ fun playedPosition(queue: PlayQueue, id: String, everyMs: Long): MutableLongStat
     return position
 }
 
+/** How the current song slides into view, and which one it pushes out. */
+private class Arrival(from: Float, leaving: QueueEntry?) {
+    val offset = Animatable(from)
+
+    /** Kept here, because Consume has already taken it out of the queue. */
+    var leaving by mutableStateOf(leaving)
+
+    /** Which side the leaving song is on: -1 is left. */
+    val leavingSide = -from.compareTo(0f)
+}
+
+/** What was on screen before the song changed. Only read when it does. */
+private class Before(var shown: QueueEntry? = null, var following: String? = null, var preceding: String? = null, var carried: Float = 0f)
+
 /**
  * Shows something about the current song that can be swiped left for the next song and right for the
- * one before. The neighbour slides along next to the finger.
+ * one before. The neighbour slides along next to the finger. A change of song by a button, or
+ * because the song ended, slides the same way.
  */
 @Composable
 fun SwipeThrough(
@@ -89,16 +104,42 @@ fun SwipeThrough(
     content: @Composable (QueueEntry) -> Unit,
 ) {
     var width by remember { mutableFloatStateOf(0f) }
-    // Where the new song starts sliding from after a swipe. A song that changed by itself just appears.
-    val carried = remember { floatArrayOf(0f) }
-    val offset = remember(current.id) { Animatable(carried[0]).also { carried[0] = 0f } }
-    LaunchedEffect(offset) { if (offset.value != 0f) offset.animateTo(0f, settling) }
+    val before = remember { Before() }
+    val arrival = remember(current.id) {
+        val from = when {
+            before.carried != 0f -> before.carried
+            current.id == before.following -> width
+            current.id == before.preceding -> -width
+            else -> 0f
+        }
+        before.carried = 0f
+        Arrival(from, before.shown.takeIf { from != 0f })
+    }
+    SideEffect {
+        before.shown = current
+        before.following = state.following?.id
+        before.preceding = state.preceding?.id
+    }
+    LaunchedEffect(arrival) {
+        if (arrival.offset.value != 0f) arrival.offset.animateTo(0f, settling)
+        arrival.leaving = null
+    }
     val scope = rememberCoroutineScope()
-    val side by remember(offset) { derivedStateOf { offset.value.compareTo(0f) } }
+    val offset = arrival.offset
+    // The side that is coming into view: -1 is left.
+    val side by remember(arrival) { derivedStateOf { -offset.value.compareTo(0f) } }
 
-    fun neighbour(side: Int) = (if (side < 0) state.following else if (side > 0) state.preceding else null)
+    fun neighbour(side: Int): QueueEntry? {
+        val leaving = arrival.leaving
+        val entry = when {
+            side == 0 -> null
+            leaving != null && side == arrival.leavingSide -> leaving
+            side > 0 -> state.following
+            else -> state.preceding
+        }
         // Repeating a queue of one song leads back to itself, which can't be shown twice.
-        ?.takeIf { it.id != current.id }
+        return entry?.takeIf { it.id != current.id }
+    }
 
     Box(
         modifier
@@ -108,17 +149,18 @@ fun SwipeThrough(
                 state = rememberDraggableState { amount ->
                     val moved = offset.value + amount
                     // Moves less when there is nothing on that side.
-                    val target = if (neighbour(moved.compareTo(0f)) == null) offset.value + amount * 0.3f else moved
+                    val target = if (neighbour(-moved.compareTo(0f)) == null) offset.value + amount * 0.3f else moved
                     // At once, because several moves can arrive before the next frame.
                     scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target.coerceIn(-width, width)) }
                 },
                 onDragStopped = { velocity ->
                     val at = offset.value
+                    val direction = at.compareTo(0f)
+                    val target = if (direction < 0) state.following else state.preceding
                     val fast = abs(velocity) > FLING && velocity * at > 0
                     val back = abs(velocity) > FLING && velocity * at < 0
-                    val direction = at.compareTo(0f)
-                    if (direction != 0 && (fast || !back && abs(at) > width * if (neighbour(direction) == null) 0.1f else 0.3f)) {
-                        if (neighbour(direction) != null) carried[0] = at - width.withSign(at)
+                    if (direction != 0 && (fast || !back && abs(at) > width * if (target == null) 0.1f else 0.3f)) {
+                        if (target != null && target.id != current.id) before.carried = at - width.withSign(at)
                         if (direction < 0) queue.next() else queue.previousSong()
                     }
                     // Stays on the same song: slide back. A new song brings its own offset.
@@ -126,7 +168,7 @@ fun SwipeThrough(
                 },
             ),
     ) {
-        for ((entry, place) in listOfNotNull(current to 0, neighbour(side)?.let { it to -side })) {
+        for ((entry, place) in listOfNotNull(current to 0, neighbour(side)?.let { it to side })) {
             // The key lets a cover that slid in stay as it is when it becomes the current one.
             key(entry.id) {
                 Box(Modifier.graphicsLayer { translationX = offset.value + place * size.width }) { content(entry) }
