@@ -1,0 +1,5 @@
+# Code that Android should prepare ahead of time, so that the first swipes are smooth as well.
+Lapp/crate/player/**;
+HSPLapp/crate/player/**;->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/compose/**;->**(**)**

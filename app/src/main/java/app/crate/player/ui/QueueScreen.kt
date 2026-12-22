@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -107,13 +109,13 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenP
  * already on screen there.
  */
 @Composable
-fun QueuePanel(state: QueueState, queue: PlayQueue, announce: Announce, modifier: Modifier = Modifier) {
+fun QueuePanel(state: QueueState, queue: PlayQueue, sheet: Sheet, announce: Announce, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         Row {
             Box(Modifier.weight(1f).alignByBaseline()) { SectionTitle("Next songs (${state.next.size})") }
             TextButton({ announce("Cleared the queue", queue.clear()) }, Modifier.padding(end = 8.dp).alignByBaseline()) { Text("Clear") }
         }
-        QueueList(state, queue, announce, Modifier.weight(1f), faded = true) {
+        QueueList(state, queue, announce, Modifier.weight(1f), sheet) {
             if (state.next.isEmpty()) {
                 item(key = "empty") {
                     Text(
@@ -134,7 +136,7 @@ private fun QueueList(
     queue: PlayQueue,
     announce: Announce,
     modifier: Modifier,
-    faded: Boolean = false,
+    panel: Sheet? = null,
     above: LazyListScope.() -> Unit,
 ) {
     // While a song is being dragged the screen shows its own order. The queue changes on letting go.
@@ -142,6 +144,13 @@ private fun QueueList(
     // The song that was playing can end during a drag, so only what is still upcoming is shown.
     val next = dragOrder?.filter { it in state.next } ?: state.next
     val list = rememberLazyListState()
+    // A list holds on to the song at its top. At the very start it should show what comes first instead.
+    val first = next.firstOrNull()?.id
+    val firstBefore = remember { arrayOf(first) }
+    SideEffect {
+        if (firstBefore[0] != first && !list.canScrollBackward) list.requestScrollToItem(0)
+        firstBefore[0] = first
+    }
     val reorder = rememberReorderableLazyListState(list) { from, to ->
         val order = next.toMutableList()
         val fromIndex = order.indexOfFirst { it.id == from.key }
@@ -152,12 +161,15 @@ private fun QueueList(
         }
     }
 
+    // Opens at the next song every time.
+    if (panel != null) LaunchedEffect(panel.visible) { if (!panel.visible) list.scrollToItem(0) }
+
     fun drop(entry: QueueEntry) {
         val order = dragOrder?.filter { it in state.next }.orEmpty()
         if (entry in order) queue.moveAfter(entry.id, order.getOrNull(order.indexOf(entry) - 1)?.id)
         dragOrder = null
     }
-    val edges = if (!faded) Modifier else Modifier.fadedEdges {
+    val edges = if (panel == null) Modifier else Modifier.fadedEdges {
         if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
     }
     LazyColumn(modifier.fillMaxWidth().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {

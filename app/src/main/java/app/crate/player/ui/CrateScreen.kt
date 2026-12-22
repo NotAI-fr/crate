@@ -223,6 +223,9 @@ private fun Main(library: Library, queue: PlayQueue) {
     BackHandler(enabled = tab == Tab.Folders && trail.size > 1) { openFolder = trail[trail.size - 2].path }
     BackHandler(enabled = tab == Tab.Queue) { tab = Tab.Folders }
 
+    // Nobody sees these screens keep up while now playing covers them, only that it takes time.
+    val behind = whenQuiet(playback, unseen = player.covers)
+
     Box(Modifier.fillMaxSize().onSizeChanged { player.height = it.height.toFloat() }) {
         Column(Modifier.fillMaxSize().then(if (player.covers) Modifier.hidden() else Modifier)) {
             Box(Modifier.weight(1f)) {
@@ -238,7 +241,7 @@ private fun Main(library: Library, queue: PlayQueue) {
                         when (place.tab) {
                             Tab.Folders -> FoldersScreen(
                                 trail = place.trail,
-                                playingPath = current?.song?.path,
+                                playingPath = behind.current?.song?.path,
                                 sort = sort,
                                 scan = scan,
                                 actions = actions,
@@ -246,7 +249,7 @@ private fun Main(library: Library, queue: PlayQueue) {
                                 onSort = { sort = it },
                                 onSettings = { showMusicFolders = true },
                             )
-                            Tab.Queue -> QueueScreen(playback, queue, announce, ::openPlayer)
+                            Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer)
                         }
                     }
                 }
@@ -258,14 +261,15 @@ private fun Main(library: Library, queue: PlayQueue) {
             }
             Column(Modifier.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
                 // Kept while it slides away, when there may be no song any more.
-                var lastShown by remember { mutableStateOf(current) }
-                if (current != null) SideEffect { lastShown = current }
+                val song = behind.current
+                var lastShown by remember { mutableStateOf(song) }
+                if (song != null) SideEffect { lastShown = song }
                 AnimatedVisibility(
-                    current != null && !playback.stopped,
+                    song != null && !behind.stopped,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    (current ?: lastShown)?.let { MiniPlayer(playback, it, queue, player, ::openPlayer, ::stop) }
+                    (song ?: lastShown)?.let { MiniPlayer(behind, it, queue, player, ::openPlayer, ::stop) }
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }

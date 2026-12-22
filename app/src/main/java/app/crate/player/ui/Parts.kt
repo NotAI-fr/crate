@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +80,7 @@ import kotlin.math.roundToInt
 import kotlin.math.withSign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -204,6 +206,20 @@ fun ItemRow(
         }
         trailing()
     }
+}
+
+/**
+ * [value], but while it is [unseen] only once it has stopped changing. That keeps what is out of sight
+ * from taking time away from what moves on screen.
+ */
+@Composable
+fun <T> whenQuiet(value: T, unseen: Boolean): T {
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(value, unseen) {
+        if (unseen) delay(700)
+        shown = value
+    }
+    return if (unseen) shown else value
 }
 
 /**

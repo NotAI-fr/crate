@@ -57,7 +57,7 @@ data class QueueState(
     val sleepAt: Long? = null,
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
-    val next: List<QueueEntry> get() = entries.drop(index + 1)
+    val next: List<QueueEntry> get() = entries.subList((index + 1).coerceAtMost(entries.size), entries.size)
 
     /** Where the next and previous buttons lead. Null when there is nowhere to go. */
     val following: QueueEntry? get() = entries.getOrNull(index + 1) ?: entries.firstOrNull().takeIf { repeat == Repeat.All }
@@ -101,6 +101,9 @@ class PlayQueue(
     private var stopAfterThis = false
     private var sleepAt: Long? = null
     private var sleepTimer: Job? = null
+
+    /** The player's list as last read. Null when that has changed, because reading a long one takes a while. */
+    private var entries: List<QueueEntry>? = null
 
     /** The last song ended and the queue went back to its start, waiting to be played again. */
     private var finished = false
@@ -292,7 +295,9 @@ class PlayQueue(
 
     private inner class Listener : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) publish()
+            if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+            entries = null
+            publish()
         }
 
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
@@ -362,9 +367,7 @@ class PlayQueue(
     private fun publish() {
         if (!restored.isCompleted) return
         _state.value = QueueState(
-            entries = List(player.mediaItemCount) { index ->
-                player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) }
-            },
+            entries = readEntries(),
             index = player.currentMediaItemIndex,
             playing = player.playWhenReady,
             shuffled = shuffled,
@@ -380,6 +383,12 @@ class PlayQueue(
         )
         saveSoon()
     }
+
+    private fun readEntries(): List<QueueEntry> =
+        // Songs that Consume took out just now haven't been reported as a change yet.
+        entries?.takeIf { it.size == player.mediaItemCount }
+            ?: List(player.mediaItemCount) { index -> player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) } }
+                .also { entries = it }
 
     private fun restorePoint(): Undo {
         val items = List(player.mediaItemCount, player::getMediaItemAt)

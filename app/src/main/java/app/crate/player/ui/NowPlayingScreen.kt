@@ -4,12 +4,13 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,16 +36,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +62,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.library.Lyrics
@@ -66,6 +75,7 @@ import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Repeat
 import java.io.File
+import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -99,7 +109,12 @@ fun NowPlayingScreen(
     val covers = LocalCovers.current
     LaunchedEffect(state.following, state.preceding) {
         // Ready before a swipe or the end of the song brings them on screen.
-        listOfNotNull(state.following, state.preceding).forEach { entry -> entry.song.cover?.let { covers?.loadLarge(it) } }
+        listOfNotNull(state.following, state.preceding).forEach { entry ->
+            entry.song.cover?.let {
+                covers?.loadLarge(it)
+                covers?.loadBlurred(it)
+            }
+        }
     }
 
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -140,8 +155,9 @@ fun NowPlayingScreen(
                     // Made as soon as now playing has settled, so it only has to move when it is wanted.
                     if (settled || queueSheet.visible) {
                         QueuePanel(
-                            state,
+                            whenQuiet(state, unseen = !queueSheet.visible),
                             queue,
+                            queueSheet,
                             announce,
                             Modifier
                                 .follows(queueSheet)
@@ -192,25 +208,38 @@ fun NowPlayingScreen(
 
 private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togetherWith fadeOut(tween(150))
 
-/** The cover, blurred and faded far enough that text on top stays readable. */
+/**
+ * The cover, blurred and faded far enough that text on top stays readable. A new one is drawn over the
+ * one before in a single go, because layers of this size are a lot of work for a simple phone.
+ */
 @Composable
 private fun Backdrop(cover: String?) {
     val loader = LocalCovers.current
     val surface = MaterialTheme.colorScheme.surface
-    Crossfade(cover, animationSpec = tween(400), label = "backdrop") { key ->
-        val picture by produceState(key?.let { loader?.readyBlurred(it) }, key) {
-            value = key?.let { loader?.loadBlurred(it) }
-        }
-        picture?.let { bitmap ->
-            Image(
-                remember(bitmap) { bitmap.asImageBitmap() },
-                null,
-                Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            Box(Modifier.fillMaxSize().background(surface.copy(alpha = 0.78f)))
-        }
+    val fade = remember { Animatable(1f) }
+    var below by remember { mutableStateOf<ImageBitmap?>(null) }
+    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it) }?.asImageBitmap()) }
+    LaunchedEffect(cover) {
+        val picture = cover?.let { loader?.loadBlurred(it) }?.asImageBitmap()
+        if (picture?.asAndroidBitmap() === above?.asAndroidBitmap()) return@LaunchedEffect
+        fade.snapTo(0f)
+        below = above
+        above = picture
+        fade.animateTo(1f, tween(400))
+        below = null
     }
+    Canvas(Modifier.fillMaxSize()) {
+        val tint = ColorFilter.tint(surface.copy(alpha = 0.78f), BlendMode.SrcAtop)
+        below?.let { drawFilling(it, 1f, tint) }
+        above.let { if (it != null) drawFilling(it, fade.value, tint) else drawRect(surface, alpha = fade.value) }
+    }
+}
+
+private fun DrawScope.drawFilling(picture: ImageBitmap, alpha: Float, tint: ColorFilter) {
+    val scale = maxOf(size.width / picture.width, size.height / picture.height)
+    val shown = IntSize(ceil(picture.width * scale).toInt(), ceil(picture.height * scale).toInt())
+    val corner = IntOffset(((size.width - shown.width) / 2).toInt(), ((size.height - shown.height) / 2).toInt())
+    drawImage(picture, dstOffset = corner, dstSize = shown, alpha = alpha, colorFilter = tint)
 }
 
 @Composable

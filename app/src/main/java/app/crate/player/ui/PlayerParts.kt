@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -96,8 +97,8 @@ private class Before {
     var following: String? = null
     var preceding: String? = null
 
-    /** Where the new song is already, when a swipe brought it. */
-    var carried: Float? = null
+    /** Where the new song is by now, when a swipe brought it. */
+    var carried: (() -> Float)? = null
 
     /** Changes the song once a swipe has slid all the way, or as soon as the next one starts. */
     var pending: (() -> Unit)? = null
@@ -120,13 +121,12 @@ fun SwipeThrough(
     var width by remember { mutableFloatStateOf(0f) }
     val before = remember { Before() }
     val arrival = remember(current.id) {
-        val from = before.carried ?: when {
+        val from = before.carried?.let { Snapshot.withoutReadObservation(it) } ?: when {
             current.id == before.following -> width
             current.id == before.preceding -> -width
             else -> 0f
         }
         before.carried = null
-        before.pending = null
         Arrival(from, before.shown.takeIf { from != 0f })
     }
     SideEffect {
@@ -144,6 +144,8 @@ fun SwipeThrough(
     }
     val scope = rememberCoroutineScope()
     val offset = arrival.offset
+    // How far the finger went. The cover can be somewhere else, when it was still sliding.
+    val finger = remember { mutableFloatStateOf(0f) }
     // The side that is coming into view: -1 is left.
     val margin = with(LocalDensity.current) { 16.dp.toPx() }
     // Within the empty margin nothing of the neighbour shows, such as during the bounce at the end.
@@ -169,27 +171,36 @@ fun SwipeThrough(
             .draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { amount ->
+                    finger.floatValue += amount
                     val moved = offset.value + amount
                     // Moves less when there is nothing on that side.
                     val target = if (neighbour(-moved.compareTo(0f)) == null) offset.value + amount * 0.3f else moved
                     // At once, because several moves can arrive before the next frame.
                     scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target.coerceIn(-width, width)) }
                 },
-                onDragStarted = { before.pending?.invoke() },
+                onDragStarted = {
+                    finger.floatValue = 0f
+                    before.pending?.invoke()
+                },
                 onDragStopped = { velocity ->
-                    val at = offset.value
-                    val direction = at.compareTo(0f)
-                    val target = if (direction < 0) state.following else state.preceding
-                    val fast = abs(velocity) > FLING && velocity * at > 0
-                    val back = abs(velocity) > FLING && velocity * at < 0
+                    val moved = finger.floatValue
+                    val direction = moved.compareTo(0f)
+                    // What is on screen can be a moment behind the queue when swipes follow each other quickly.
+                    val now = queue.state.value ?: state
+                    val target = if (direction < 0) now.following else now.preceding
+                    val fast = abs(velocity) > FLING && velocity * moved > 0
+                    val back = abs(velocity) > FLING && velocity * moved < 0
                     val change = { if (direction < 0) queue.next() else queue.previousSong() }
-                    val far = direction != 0 && (fast || !back && abs(at) > width * if (target == null) 0.1f else 0.3f)
-                    if (far && target != null && target.id != current.id) {
-                        val end = width.withSign(at)
+                    val far = direction != 0 && (fast || !back && abs(moved) > width * 0.3f)
+                    if (far && target != null && target.id != now.current?.id) {
+                        val end = width.withSign(moved)
                         before.pending = {
                             before.pending = null
-                            before.carried = offset.value - end
-                            change()
+                            // Unless the song ended or a button changed it in the meantime.
+                            if (queue.state.value?.current?.id == now.current?.id) {
+                                before.carried = { offset.value - end }
+                                change()
+                            }
                         }
                         scope.launch {
                             offset.animateTo(end, sliding, velocity)

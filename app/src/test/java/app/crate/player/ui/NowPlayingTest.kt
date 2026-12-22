@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Process
 import androidx.annotation.OptIn
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -324,6 +326,45 @@ class NowPlayingTest {
         screen.waitForIdle()
         assertTrue(isClosed())
         assertTrue(queue.state.value!!.stopped)
+    }
+
+    /** The next swipe can begin while the cover of the last one is still sliding. */
+    @Test
+    fun everyFastSwipeCounts() {
+        queue.play(List(3) { songs }.flatten())
+        open()
+        screen.mainClock.autoAdvance = false
+        val finger = screen.onNode(isRoot())
+        repeat(6) {
+            finger.performTouchInput { down(Offset(centerX + 150, 400f)) }
+            repeat(7) {
+                screen.mainClock.advanceTimeByFrame()
+                finger.performTouchInput { moveBy(Offset(-43f, 0f), delayMillis = 16) }
+            }
+            finger.performTouchInput { up() }
+            screen.mainClock.advanceTimeBy(100)
+        }
+        screen.mainClock.autoAdvance = true
+        screen.waitForIdle()
+        assertEquals(6, queue.state.value!!.index)
+    }
+
+    @Test
+    fun theQueueInNowPlayingOpensAtTheNextSong() {
+        queue.play(List(8) { songs }.flatten(), startAt = 6)
+        open()
+        button("Queue").performClick()
+        screen.waitForIdle()
+        button("Queue").performClick()
+        screen.waitForIdle()
+        queue.previousSong()
+        button("Queue").performClick()
+        screen.waitForIdle()
+        val top = screen.onNodeWithText("Next songs (26)").fetchSemanticsNode().boundsInRoot.bottom
+        // The song that was playing before is the next one again.
+        val first = screen.onAllNodesWithContentDescription("Remove Harbour Lights").onFirst().fetchSemanticsNode().boundsInRoot
+        val second = screen.onAllNodesWithContentDescription("Remove Last Boat Out").onFirst().fetchSemanticsNode().boundsInRoot
+        assertTrue(first.top >= top && first.top < second.top)
     }
 
     @Test
