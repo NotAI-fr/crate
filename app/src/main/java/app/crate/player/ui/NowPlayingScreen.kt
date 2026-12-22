@@ -24,12 +24,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +74,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,6 +84,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -168,7 +177,8 @@ fun NowPlayingScreen(
 
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Backdrop(song.cover.takeIf { blur != Blur.Off }, blur)
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val sideBySide = if (maxWidth > maxHeight) sideBySide(maxWidth, maxHeight) else null
             // Only this part changes for lyrics and the queue. Everything below it stays put.
             val upper = @Composable { space: Modifier ->
                 Box(space.fillMaxSize().clipToBounds().onSizeChanged { queueSheet.height = it.height.toFloat() }) {
@@ -233,8 +243,8 @@ fun NowPlayingScreen(
             // The buttons matter more than these lines, when the screen is too low for both.
             val scale = LocalDensity.current.fontScale
             val info = when {
-                maxWidth <= maxHeight || maxHeight >= 325.dp * scale -> details.info
-                maxHeight >= 300.dp * scale && details.info != InfoLines.Off -> InfoLines.One
+                sideBySide == null || sideBySide.height >= 306.dp * scale -> details.info
+                sideBySide.height >= 284.dp * scale && details.info != InfoLines.Off -> InfoLines.One
                 else -> InfoLines.Off
             }
             val controls = @Composable { space: Modifier ->
@@ -263,13 +273,19 @@ fun NowPlayingScreen(
                 }
             }
             CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
-                if (maxWidth > maxHeight) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        upper(Modifier.weight(1f))
-                        controls(Modifier.weight(1f))
+                if (sideBySide != null) {
+                    // Both parts keep their contents 20 dp away from their own sides.
+                    Row(
+                        Modifier.height(sideBySide.height).align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.width(sideBySide.margin - 20.dp))
+                        upper(Modifier.width(sideBySide.cover + 40.dp))
+                        Spacer(Modifier.width(sideBySide.gap - 40.dp))
+                        controls(Modifier.width(sideBySide.controls + 40.dp))
                     }
                 } else {
-                    Column {
+                    Column(Modifier.safeDrawingPadding()) {
                         upper(Modifier.weight(1f))
                         controls(Modifier)
                     }
@@ -285,6 +301,29 @@ private fun Modifier.dotsAtTheEdge() = layout { measurable, constraints ->
     // The dots are 4 dp wide, in the middle of the button.
     val beside = button.width / 2 - 2.dp.roundToPx()
     layout(button.width - beside, button.height) { button.placeRelative(0, 0) }
+}
+
+/** Where the cover and the buttons go when they are next to each other. */
+private class SideBySide(val margin: Dp, val cover: Dp, val gap: Dp, val controls: Dp, val height: Dp)
+
+/**
+ * Keeps the two in the middle of the whole screen, with as much room before, between and after them. What
+ * the camera and Android's bars take on one side is left free on the other side as well.
+ */
+@Composable
+private fun sideBySide(width: Dp, height: Dp): SideBySide {
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val sides = maxOf(bars.calculateLeftPadding(direction), bars.calculateRightPadding(direction))
+    val free = height - maxOf(bars.calculateTopPadding(), bars.calculateBottomPadding()) * 2
+    val small = width < 600.dp
+    val margin = maxOf(sides, if (small) 24.dp else 48.dp)
+    val gap = if (small) 40.dp else margin
+    val room = width - margin * 2 - gap
+    val cover = minOf(free - 24.dp, room / 2, 600.dp)
+    val controls = minOf(room - cover, 480.dp)
+    val spare = (room - cover - controls) / 3
+    return SideBySide(margin + spare, cover, gap + spare, controls, free)
 }
 
 private val Corners.radius

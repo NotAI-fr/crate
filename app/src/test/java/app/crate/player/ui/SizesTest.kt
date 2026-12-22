@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -18,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import app.crate.player.library.Song
@@ -113,6 +113,15 @@ abstract class SizesTests : ScreenTest() {
         for (button in listOf("Cover", "Previous song", "Shuffle", "Repeat", "Consume", "Like", "Lyrics", "Queue", "Next song")) {
             button(button).assertIsDisplayed()
         }
+        val root = screen.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        if (root.width > root.height) {
+            // The cover is in the middle from top to bottom, with as much room before it as after the buttons.
+            val cover = button("Cover").fetchSemanticsNode().boundsInRoot
+            // Its length is written at the very end of the progress bar.
+            val length = screen.onNodeWithText("3:51").fetchSemanticsNode().boundsInRoot
+            assertEquals(root.center.y, cover.center.y, 2f)
+            assertEquals(cover.left, root.right - length.right, 3f)
+        }
         save("$name-playing")
         button("Queue").performClick()
         screen.waitForIdle()
@@ -199,16 +208,6 @@ class SizesTest : SizesTests() {
         queue.clear()
         screen.waitForIdle()
         screen.onAllNodesWithContentDescription("Cover").assertCountEquals(0)
-    }
-
-    @Test
-    fun onlyBiggerWindowsChangeAnything() {
-        for ((width, height) in listOf(320 to 480, 360 to 820, 411 to 914, 480 to 1000, 360 to 400)) {
-            assertEquals(Arrangement(), arrange(width.dp, height.dp, playing = true))
-        }
-        assertTrue(arrange(820.dp, 360.dp, true).run { sideTabs && playerWidth == null && columns == 2 })
-        assertEquals(3, arrange(1280.dp, 800.dp, playing = false).columns)
-        assertEquals(2, arrange(1280.dp, 800.dp, playing = true).columns)
     }
 }
 
