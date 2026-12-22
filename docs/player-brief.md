@@ -1,0 +1,288 @@
+# Folder-first Android music player: project brief
+
+Written 22 December 2026, at the end of planning. Nothing has been built: there is no code yet. This file and two pictures, `final-design.jpg` (every screen) and `gestures.jpg` (finger movements), are meant to be everything a new project needs.
+
+Three labels are used throughout:
+
+- **Decided**: David said so, or saw it drawn and approved it.
+- **Proposed**: suggested during planning and shown or told to David without objection, or a technical choice David hasn't been asked about. Fine to start with, easy to change.
+- **Untested**: nobody has checked it on the real phone.
+
+The app has no name yet. David is choosing one. The Android package name can't change later without becoming a different app, so settle the name before the first install.
+
+## 1. What David wants, and why
+
+David plays local music files, not streaming. On the desktop they use rmpc (a terminal player for MPD) and are very happy with it. Android players are the weak spot: in their words the look is "just mid" and the customisation is poor.
+
+How they listen, which the app is built around:
+
+1. Queue up a whole folder and shuffle it.
+2. Maybe play one album.
+3. Clear or reshuffle the queue quickly and carry on.
+
+What they asked for:
+
+- Material design with a slight blur, proper Material You colours, and monochrome as a choice.
+- Folders as the main way to browse.
+- Speed.
+- A useful home screen, not "a bunch of weird random tiles".
+- Proper tabs for albums, artists, folders, playlists, queue and now playing.
+- A good lyrics view, mini player and now playing screen.
+- Proper tag support, wide format support, and MPD-style play modes, including consume (songs leave the queue once played).
+
+Their current phone player is Booming Music. They use it because it can queue folders and lets them pick the navigation buttons. **Both must be in this app.**
+
+Why build one: several existing players cover parts of this, but none we checked documented all of it, and none documented automatic consume. That came from store pages, docs, reviews and some screenshots. No player was tested on a phone.
+
+## 2. Working with David
+
+- David doesn't code and is new to git. Use plain language and give exact steps for anything they must do.
+- They give quick visual feedback, often as comments on pictures. Show screens early, collect the comments, then redraw once.
+- They got lost when several mock-up versions were around. Keep one current picture.
+- They dislike bloat and prefer the simplest thing that is easy to maintain.
+- Say plainly what was and wasn't tested. Passing tests doesn't mean it works on the phone.
+
+## 3. The phone and the music
+
+| | |
+|---|---|
+| Phone | Redmi A5, Android 15 Go edition |
+| Chip | Unisoc T7250 (slow, entry level) |
+| Memory | 3 GB. The "+1 GB" in its settings is storage used as memory, so plan for 3 |
+| Screen | 6.88 inch, 720 x 1640, up to 120 Hz |
+| Other | microSD slot, headphone jack |
+| How music arrives | Syncthing copies it on, so files appear, change and vanish without the app being told |
+| Files | Mostly MP3, some with poor or missing tags, and FLAC |
+| Lyrics | David has synced lyrics as `.lrc` files on the desktop. **Untested:** whether they are on the phone too |
+
+Not known: the music folder's path, whether it is on the SD card, and how many songs there are.
+
+## 4. Screens
+
+`final-design.jpg` shows all of these. The songs and covers in it are made up. **David approved the layouts of screens 1 to 6. Search and Shuffle all on Home were added afterwards because they asked for them. Screens 7 to 12 were drawn last, after David asked about albums, artists and search, and David then reduced Library to two sections. The picture shows that version. 13 and 14 have small wording changes they asked for, and 15 (choosing tabs) is newly drawn.**
+
+**1. Home** (decided)
+- "Carry on listening": the last queue, with a play button.
+- "Pinned folders" and "New folders" (recently added), each row with shuffle and play.
+- One "Shuffle all" button for the whole library (David asked for it).
+- Search and settings buttons at the top right (David asked for search).
+- Nothing else.
+
+**2 and 3. Folders** (decided)
+- Every folder has a folder icon, never only a cover. David could not tell folders from albums when they had covers.
+- Subfolders come first under "Folders (36)". Loose songs follow under "Songs in this folder (2)", with numbers and lengths.
+- The path is shown as buttons at the top (Music > Released). Tapping one goes up to it.
+- Shuffle, Play and Queue buttons act on the whole folder, including subfolders (proposed).
+- Every folder row has a visible add-to-queue button and a three-dot menu.
+- The playing song is highlighted.
+
+**4. Queue** (decided)
+- One plain list: "Playing now", then "Next songs (31)". No album or shuffle headings inside it.
+- Every song has an X to remove it and a handle to drag it.
+- Shuffle, Consume, Repeat and Clear sit at the bottom, on the same background as the tab bar.
+
+**5. Now playing** (decided)
+- Nothing at the top of the screen. Only the title and artist sit between the cover and the progress bar.
+- Below them, close together: progress bar, previous/play/next, then a row of small buttons (shuffle, repeat, consume, favourite, lyrics, queue).
+- Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
+- Swipe down to close.
+
+**6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
+- Large text filling the screen, current line in the accent colour, controls at the bottom.
+- Build only this one view. Check it again with David once it scrolls on the phone.
+
+**Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top.
+
+**7 to 11. Library.** One tab with **two sections at the top: Album artists and Playlists** (decided). A third section for Albums was drawn and David turned it down: albums are reached through their artist.
+- **Album artists:** a list grouped by the **album artist** tag, so guests on single songs don't fill it. If that tag is missing, use the artist tag. The round picture is the cover of their newest album, because the app doesn't go online for photos.
+- **One artist** (David liked this view): Shuffle, Play and Queue for everything, their albums newest first, then all their songs. Albums they only guest on could go in an "Appears on" section later.
+- **One album** (opened from the artist, search or now playing): cover, artist, year, song count, length and format, then Shuffle, Play, Queue and the numbered songs.
+- **Playlists:** "Liked songs" always comes first, then the user's own playlists and "New playlist". David said this section is good.
+
+**Liked songs** (David asked for liking, the place is proposed): like with the heart on now playing, by holding the cover, or from the song's menu. Liked songs show a small filled heart in lists. Likes are saved on the phone only. If a file is moved or renamed, try to match it again by its tags, so a Syncthing tidy-up doesn't lose likes.
+
+**12. Search** (asked for, layout proposed): one box for everything, with results under Folders, Albums, Artists and Songs. Results appear while typing, from the saved library.
+
+**13 and 14. Appearance and Custom colours**: see sections 5 and 6.
+
+**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed).
+
+### Gestures
+
+David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo".
+
+| Where | Gesture | What it does |
+|---|---|---|
+| Folder or song row | Swipe right | Add to the end of the queue (**decided**). Artist, album and playlist rows do the same |
+| Folder row | Swipe left | Pin to Home, or unpin (**decided**) |
+| Song row | Swipe left | Play next |
+| Queue row | Swipe either way | Remove from the queue |
+| Now playing cover | Swipe left / right | Next / previous song |
+| Now playing cover | Tap | Switch to lyrics. Tapping the lyrics brings the cover back (**decided**, David asked for it) |
+| Now playing cover | Press and hold | Like, or unlike. Same as the heart button |
+| Now playing | Swipe up / down | Open the queue / close |
+| Mini player | Swipe left / right | Next / previous song |
+| Mini player | Swipe up | Open now playing |
+| Tab bar | Swipe sideways | Move between tabs |
+
+- Swiping sideways on a page does not change tabs, because it would clash with swiping rows.
+- Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
+- Don't add a double-tap on the cover. The app would have to wait after every tap to see if a second one follows, so lyrics would open late.
+- Because a tap on the lyrics goes back to the cover, tapping a line can't also jump to that part of the song. The lyrics button in the row does the same switch.
+- The Queue tab and the queue opened from now playing are the same screen.
+
+### Rejected, so don't bring back
+
+- A queue split under album and shuffle headings.
+- A progress bar floating alone in the middle of the screen.
+- Buttons or info at the top of now playing, or controls above the progress bar.
+- The mini player as a rounded card in a lighter shade.
+- Swiping as the only visible way to queue a folder. David was confused by a picture of a half-swiped row. Swipes are back as shortcuts, but the button stays, and normal screens must never be drawn mid-swipe.
+- A now playing screen with big, spread-out song details.
+- Three other lyrics views: text over the cover, small centred text, and two lines under the title.
+- Plain grey bars and buttons in the coloured themes. Use tinted ones.
+- Catppuccin and Gruvbox themes in the app ("nobody uses those").
+- Blue-tinted greys in monochrome, and black buttons as the light default.
+- The word "cool" in the monochrome description, and "Two colours" as a theme name.
+- A home screen of mixes, recaps or suggestions.
+- An Albums section inside Library.
+
+Complaints about other players to avoid: a hidden queue, a back button that doesn't go back, slow animations, and artist or album names you can't tap. On now playing, the title, artist and info lines should lead to the artist, album and folder (proposed).
+
+## 5. Colours
+
+Three choices, each in light and dark (decided):
+
+| Name in the app | Text under it | What it does |
+|---|---|---|
+| Material You | Follows your wallpaper | Android's wallpaper colours |
+| Custom | Pick your own colours | The user picks two colours |
+| Monochrome | Black and white | Neutral greys only |
+
+**Custom:** the main colour is for the play button, progress bar and highlights. The second is for bars, folder icons and softer buttons. Any colour can be picked, with a live preview, a swap button and saved pairs. If a colour would be hard to read, darken or lighten it until it is readable.
+
+The mock-ups worked it out like this, where "mix A with 7% B" is a straight RGB mix:
+
+| Role | Dark | Light |
+|---|---|---|
+| Surface | #0C0D10 with 7% second | #FBFBFD with 5% second |
+| Primary | main, mixed towards white until contrast with the surface is 6 | main, mixed towards black until contrast is 5.2 |
+| On primary | primary with 82% black | white |
+| Primary container | second with 50% #0C0D10 | second with 66% white |
+| On primary container | second with 82% white | second with 76% black |
+
+**Strength slider** (idea decided, defaults set at the end of planning and David has been told):
+- In Material You and Custom it sets how much colour spreads into the bars and background. Default medium, which is what the picture shows. Low and high were described but never drawn.
+- In Monochrome it sets how bold the black and white are. **Default high in dark, medium in light.**
+- Light and dark each remember their own strength.
+
+Monochrome values. Every grey must be a true grey (equal red, green and blue):
+
+| Role | Dark low | Dark medium | Dark high | Light low | Light medium | Light high |
+|---|---|---|---|---|---|---|
+| Primary | #C9C9C9 | #F2F2F2 | **#FFFFFF** | #666666 | **#454545** | #000000 |
+| On primary | #1E1E1E | #121212 | **#0A0A0A** | #FFFFFF | **#FFFFFF** | #FFFFFF |
+| Primary container | #505050 | #424242 | **#333333** | #CACACA | **#D6D6D6** | #D2D2D2 |
+| On primary container | #E4E4E4 | #FFFFFF | **#FFFFFF** | #2B2B2B | **#2A2A2A** | #000000 |
+| Surface | #262626 | #141414 | **#090909** | #E9E9E9 | **#F5F5F5** | #FFFFFF |
+| Highest surface | #4A4A4A | #353535 | **#2A2A2A** | #C6C6C6 | **#CDCDCD** | #CFCFCF |
+| Text | #D6D6D6 | #E4E4E4 | **#F4F4F4** | #333333 | **#262626** | #0A0A0A |
+| Dim text | #ABABAB | #A0A0A0 | **#A6A6A6** | #5A5A5A | **#5C5C5C** | #575757 |
+
+In all themes, bars are the surface with 42% primary container, and soft buttons are the surface with 62%.
+
+By calculation, normal and dim text reach a contrast of at least 4.5 in all six monochrome versions. The weakest pair is the accent on a soft button in light low, at 3.9, so use normal text colour there.
+
+## 6. Appearance settings
+
+David asked for "a good amount" of these. The list is proposed. It was shown to them and they raised no objection beyond names and colours.
+
+- **Overall:** colours, light/dark/follow phone, pure black background, strength, cover blur.
+- **Now playing:** cover corner rounding, wavy or straight progress bar, info at the bottom (off, one line, two lines).
+- **Lists:** row size, covers in the queue on or off.
+- **Lyrics:** text size, left or centred.
+- **Bottom bar:** tab names on or off, choose and reorder tabs.
+
+## 7. How playback should behave
+
+The features are decided. The exact rules are proposed, so confirm them by letting David try them.
+
+- **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again reshuffles what's left.
+- **Consume** removes a song once it finishes or is skipped. Going back past a consumed song is not possible, so "previous" restarts the current one.
+- **Repeat** cycles off, all, one. Decide what repeat all means while consume is on. Suggestion: consume wins.
+- **Single** (stop after this song) is an MPD mode that has no button in the design yet. It could go in a menu.
+- **Clear** empties the queue, with a short undo.
+- **Play on a folder** replaces the queue. **Queue** adds to the end. "Play next" goes in the menu.
+- **Album, then back to the shuffle:** play an album while the current queue waits, then bring that queue back. David chose this for their desktop player. Offered for the phone, no answer yet.
+- The queue, position and modes survive the app being closed or the phone restarting.
+- Library order follows disc and track numbers, then a natural file name order.
+
+## 8. Technical plan (proposed)
+
+**Basics:** a native Android app in its own repository. Kotlin, Jetpack Compose with Material 3, and Google's Media3 for playback. Media3's latest stable version was [1.11.1](https://developer.android.com/jetpack/androidx/releases/media3) when checked. Look up current versions when starting.
+
+**Playback:** Media3 ExoPlayer inside a `MediaSessionService`, which gives the notification, lock screen, headset and Bluetooth controls. Keep one source of truth for the queue. Consume isn't built into the player as a mode, so the app removes items itself.
+
+**Formats:** MP3, FLAC, Opus, OGG, M4A/AAC and WAV first, using [what Media3 supports](https://developer.android.com/media/media3/exoplayer/supported-formats). Add its FFmpeg extension only if David has files that need it, since it makes builds harder.
+
+**Reading files and `.lrc`:** this shapes the whole app, so settle it first.
+- The normal music permission covers audio files. Google's docs say [other files, such as text, need a different route](https://developer.android.com/training/data-storage/shared/media), so expect `.lrc` files not to be readable with it.
+- Option A: ["All files access"](https://developer.android.com/training/data-storage/manage-all-files). Direct file paths, simple and works with `.lrc`. Google Play restricts it, which only matters if the app is ever published there.
+- Option B: the user picks the music folder in Android's folder picker. Less access, but it may be slow for large folders.
+- Suggestion: A, as this is a personal app. Explain to David what the permission means.
+
+**Library:** scan the chosen folder and keep the results in a small on-device database (Room). On opening, show the saved library at once, then rescan in the background and only re-read files whose size or date changed. Ignore Syncthing's temporary files and its `.stfolder` and `.stversions` folders.
+
+**Tags:** needs title, artist, album, album artist, several artists, disc, track number and total, year, embedded cover and lyrics. TagLib is the usual library for this. One ready-made Android version is [io.github.kyant0:taglib](https://central.sonatype.com/artifact/io.github.kyant0/taglib) (Apache 2.0). It was found but not tried. When tags are missing, use the file name as the title and the folder as the album.
+
+**Covers and blur:** embedded cover first, then an image in the folder such as `cover.jpg`. Make small thumbnails once and save them. For the blur, make one small blurred picture per song and stretch it. Never blur live on this phone.
+
+**Lyrics:** a `.lrc` next to the song with the same name first, then embedded lyrics. Unsynced lyrics show as plain scrolling text. No internet lookups in the first version.
+
+**Speed on 3 GB:** lists load only what's on screen, no heavy work while scrolling, small images. Judge speed on release builds on the Redmi, because debug builds of Compose apps are much slower.
+
+**Privacy:** no accounts, ads or tracking. The first version doesn't need internet permission.
+
+### Building and installing
+
+- **Cloud builds need one setting.** Android's build tools and Google's libraries download from `dl.google.com`. The cloud environment used for planning blocked that address (`maven.google.com` redirects to it). It has to be added to the allowed sites of whichever environment builds the app. Building through GitHub Actions is another route.
+- **Signing key.** Make one key early and keep it safe, never in the repository. If it is lost, updates can't install over the old app.
+- **Installing.** Google is introducing [developer verification](https://android-developers.googleblog.com/2026/03/android-developer-verification.html?hl=en), which will affect apps installed outside the store. It describes a free account for hobbyists (up to 20 devices) and a one-time "advanced flow" with a one-day wait. Installing by USB cable with ADB was also reported as still allowed. Check what currently applies in David's country before giving them steps.
+
+## 9. First version
+
+Goal: David can use it instead of Booming Music for a few days.
+
+**In:** choosing the music folder and scanning it; Folders; Queue with shuffle, consume, repeat, clear, remove and drag; now playing; lyrics from `.lrc`; mini player; swipe to add, play next or remove; the now playing and mini player gestures, except liking; notification and headset controls; the three colour choices in light and dark; remembering the queue.
+
+**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search, choosing tabs, the remaining gestures, and the rest of the appearance settings.
+
+**Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
+
+Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue. The heart on now playing stays hidden until liked songs exist.
+
+### Suggested order
+
+1. An almost empty app that builds and installs on the Redmi. This proves the build, signing and install steps.
+2. On that same build, check the unknowns in section 10.
+3. Scanning and the Folders screen with David's real music.
+4. Playback, queue and modes.
+5. Now playing, mini player and lyrics.
+6. Colours, then a few days of real use.
+
+## 10. Still untested
+
+1. Whether the Redmi A5 gives its wallpaper colours to apps. Searching found no clear answer. If it doesn't, work them out from the wallpaper, or from the cover.
+2. Whether `.lrc` files are on the phone, and where the music folder is.
+3. How fast scanning and scrolling are with David's real library.
+4. Whether the phone's battery saving stops playback in the background.
+5. How the lyrics feel when they scroll.
+6. How the colours look on the phone's own screen. They were only judged on a computer.
+7. Whether the swipes feel right and don't clash with Android's back gesture.
+8. Whether the chosen tag library reads all of David's files properly.
+
+## 11. Questions for David
+
+1. What is the app called?
+2. Is anything annoying about Booming Music that this should fix? Asked before, no answer yet.
+3. Should "album, then back to the shuffle" be in it?
