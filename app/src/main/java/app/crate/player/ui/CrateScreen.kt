@@ -146,6 +146,7 @@ private fun AskForAccess() {
             "To play your music and read the lyrics files next to it, Crate needs access to files on this " +
                 "phone. You choose the folders next, and Crate only looks inside those. It has no internet access.",
         )
+        Text("On the next screen, turn on the switch for Crate, then come back here.")
         Button({
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${context.packageName}".toUri()),
