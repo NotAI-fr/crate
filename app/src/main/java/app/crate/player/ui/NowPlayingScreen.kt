@@ -10,8 +10,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,6 +78,8 @@ fun NowPlayingScreen(
     current: QueueEntry,
     queue: PlayQueue,
     queueSheet: Sheet,
+    /** Nothing is moving, so there is time to prepare things. */
+    settled: Boolean,
     showLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -106,7 +110,14 @@ fun NowPlayingScreen(
                 Box(space.fillMaxSize().clipToBounds().onSizeChanged { queueSheet.height = it.height.toFloat() }) {
                     AnimatedContent(
                         showLyrics,
-                        if (queueSheet.covers) Modifier.clearAndSetSemantics {} else Modifier,
+                        // Makes way for the queue as that comes up.
+                        Modifier
+                            .graphicsLayer {
+                                alpha = (1 - queueSheet.shown * 1.4f).coerceIn(0f, 1f)
+                                scaleX = 1 - queueSheet.shown * 0.1f
+                                scaleY = scaleX
+                            }
+                            .then(if (queueSheet.covers) Modifier.clearAndSetSemantics {} else Modifier),
                         transitionSpec = { switching },
                         label = "cover or lyrics",
                     ) { lyrics ->
@@ -126,12 +137,17 @@ fun NowPlayingScreen(
                             }
                         }
                     }
-                    if (queueSheet.visible) {
+                    // Made as soon as now playing has settled, so it only has to move when it is wanted.
+                    if (settled || queueSheet.visible) {
                         QueuePanel(
                             state,
                             queue,
                             announce,
-                            Modifier.follows(queueSheet).nestedScroll(rememberPullToClose(queueSheet)),
+                            Modifier
+                                .follows(queueSheet)
+                                .graphicsLayer { alpha = queueSheet.shown }
+                                .then(if (queueSheet.visible) Modifier else Modifier.clearAndSetSemantics {})
+                                .nestedScroll(rememberPullToClose(queueSheet)),
                         )
                     }
                 }
@@ -227,12 +243,14 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SkipButton(R.drawable.ic_skip_previous, "Previous song", enabled = true, queue::previous)
+        val touches = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .size(width = 116.dp, height = 68.dp)
+                .bouncy(touches)
                 .clip(CircleShape)
                 .background(colours.primary)
-                .clickable(role = Role.Button, onClick = queue::togglePlaying),
+                .clickable(touches, LocalIndication.current, role = Role.Button, onClick = queue::togglePlaying),
             contentAlignment = Alignment.Center,
         ) {
             PlayPauseIcon(state.playing, Modifier.size(36.dp), colours.onPrimary)
@@ -243,7 +261,7 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
 
 @Composable
 private fun SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(64.dp), enabled) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
+    BouncyButton(Modifier.size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
 
 /** The heart belongs between consume and lyrics. It comes once liked songs exist. */
 @Composable
@@ -283,15 +301,17 @@ private fun RowScope.ModeButton(
     val colours = MaterialTheme.colorScheme
     val background by animateColorAsState(colours.primaryContainer.copy(alpha = if (on) 1f else 0f), label = "background")
     val content by animateColorAsState(if (on) colours.onPrimaryContainer else colours.onSurface, label = "icon")
+    val touches = remember { MutableInteractionSource() }
     Box(
         Modifier
             .weight(1f, fill = false)
             .widthIn(max = 56.dp)
             .fillMaxWidth()
             .height(48.dp)
+            .bouncy(touches)
             .clip(RoundedCornerShape(16.dp))
             .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(touches, LocalIndication.current, role = Role.Button, onClick = onClick)
             .semantics { stateDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {

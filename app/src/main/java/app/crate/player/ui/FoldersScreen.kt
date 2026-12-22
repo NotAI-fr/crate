@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -133,18 +131,13 @@ private fun Trail(above: List<Folder>, modifier: Modifier, onOpen: (Folder) -> U
 @Composable
 private fun SortMenu(sort: FolderSort, onSort: (FolderSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        SymbolButton(R.drawable.ic_sort, "Sort") { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+    SymbolButton(R.drawable.ic_sort, "Sort") { open = true }
+    if (open) {
+        BottomSheet({ open = false }, header = { SectionTitle("Sort folders and songs") }) { close ->
             FolderSort.entries.forEach { choice ->
-                DropdownMenuItem(
-                    text = { Text(if (choice == FolderSort.Name) "By name and track" else "Newest first") },
-                    trailingIcon = { if (choice == sort) Symbol(R.drawable.ic_check) },
-                    onClick = {
-                        open = false
-                        onSort(choice)
-                    },
-                )
+                SheetRow(if (choice == FolderSort.Name) "By name and track" else "Newest first", icon = null, choice == sort) {
+                    close { onSort(choice) }
+                }
             }
         }
     }
@@ -244,7 +237,10 @@ private fun FolderRow(folder: Folder, actions: SongActions, onOpen: () -> Unit) 
             leading = { IconTile(R.drawable.ic_folder_filled) },
         ) {
             SymbolButton(R.drawable.ic_queue_add, "Add ${folder.name} to the queue", onClick = add)
-            MoreMenu("More for ${folder.name}") {
+            MoreMenu(
+                "More for ${folder.name}",
+                { SheetHeader(folder.name, describe(folder)) { IconTile(R.drawable.ic_folder_filled) } },
+            ) {
                 listOf(
                     MenuEntry("Shuffle", R.drawable.ic_shuffle) { actions.shuffle(folder.allSongs) },
                     MenuEntry("Play", R.drawable.ic_play) { actions.play(folder.allSongs) },
@@ -292,7 +288,7 @@ private fun SongRow(number: Int, song: Song, playing: Boolean, actions: SongActi
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            MoreMenu("More for ${song.title}") {
+            MoreMenu("More for ${song.title}", { SongHeader(song) }) {
                 listOf(
                     MenuEntry("Play next", R.drawable.ic_play_next, playNext),
                     MenuEntry("Add to queue", R.drawable.ic_queue_add, add),

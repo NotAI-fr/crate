@@ -2,18 +2,15 @@ package app.crate.player.ui
 
 import android.os.SystemClock
 import android.text.format.Formatter
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,88 +30,71 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private enum class Page { Menu, SleepTimer, Details }
+
 /**
  * The three dots next to the title on now playing. Only for things without a button on the screen.
  * Album, artist and "Add to playlist" join once those exist.
  */
 @Composable
 fun SongMenu(state: QueueState, song: Song, bits: Int?, queue: PlayQueue, onOpenFolder: () -> Unit, onStop: () -> Unit) {
-    var choosingTime by remember { mutableStateOf(false) }
-    var showingDetails by remember { mutableStateOf(false) }
-    MoreMenu("More for ${song.title}") {
-        listOf(
-            MenuEntry("Go to folder", R.drawable.ic_folder, onOpenFolder),
-            MenuEntry(
-                if (state.stopAfterThis) "Don't stop after this song" else "Stop after this song",
-                R.drawable.ic_stop_after,
-                queue::toggleStopAfterThis,
-            ),
-            MenuEntry(state.sleepAt?.let { "Sleep timer, ${minutesLeft(it)} min left" } ?: "Sleep timer", R.drawable.ic_sleep) {
-                choosingTime = true
-            },
-            MenuEntry("Song details", R.drawable.ic_info) { showingDetails = true },
-            MenuEntry("Stop", R.drawable.ic_stop, onStop),
-        )
+    var page by remember { mutableStateOf<Page?>(null) }
+    SymbolButton(R.drawable.ic_more, "More for ${song.title}") { page = Page.Menu }
+    if (page == null) return
+    BottomSheet({ page = null }, header = { SongHeader(song) }) { close ->
+        Column(Modifier.animateContentSize()) {
+            when (page) {
+                Page.Menu -> {
+                    SheetRow("Go to folder", R.drawable.ic_folder) { close(onOpenFolder) }
+                    SheetRow("Stop after this song", R.drawable.ic_stop_after, state.stopAfterThis) {
+                        close(queue::toggleStopAfterThis)
+                    }
+                    SheetRow(
+                        state.sleepAt?.let { "Sleep timer, ${minutesLeft(it)} min left" } ?: "Sleep timer",
+                        R.drawable.ic_sleep,
+                    ) { page = Page.SleepTimer }
+                    SheetRow("Song details", R.drawable.ic_info) { page = Page.Details }
+                    SheetRow("Stop", R.drawable.ic_stop) { close(onStop) }
+                }
+                Page.SleepTimer -> {
+                    SectionTitle("Pause the music in")
+                    for (minutes in listOf(15, 30, 45, 60, 90)) {
+                        SheetRow("$minutes minutes", icon = null) { close { queue.setSleepTimer(minutes) } }
+                    }
+                    if (state.sleepAt != null) {
+                        SheetRow("Turn the timer off", icon = null) { close { queue.setSleepTimer(null) } }
+                    }
+                }
+                Page.Details -> SongDetails(song, bits)
+                null -> Unit
+            }
+        }
     }
-    if (choosingTime) {
-        SleepTimer(state.sleepAt != null, onChoose = queue::setSleepTimer) { choosingTime = false }
-    }
-    if (showingDetails) SongDetails(song, bits) { showingDetails = false }
 }
 
 private fun minutesLeft(end: Long) = ((end - SystemClock.elapsedRealtime() + 59_999) / 60_000).coerceAtLeast(1)
 
 @Composable
-private fun SleepTimer(running: Boolean, onChoose: (Int?) -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    confirmButton = { TextButton(onClose) { Text("Cancel") } },
-    title = { Text("Pause the music in") },
-    text = {
-        Column {
-            val choices = listOf(15, 30, 45, 60, 90).map { "$it minutes" to it } +
-                if (running) listOf("Turn the timer off" to null) else emptyList()
-            for ((label, minutes) in choices) {
-                Text(
-                    label,
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onChoose(minutes)
-                            onClose()
-                        }
-                        .padding(vertical = 14.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
-    },
-)
-
-@Composable
-private fun SongDetails(song: Song, bits: Int?, onClose: () -> Unit) {
+private fun SongDetails(song: Song, bits: Int?) {
     val context = LocalContext.current
     val tags by produceState(emptyMap<String, List<String>>(), song.path) {
         value = withContext(Dispatchers.IO) { TagLibReader.tags(File(song.path)) }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClose) { Text("Close") } },
-        title = { Text("Song details") },
-        text = {
-            SelectionContainer {
-                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                    Detail("File", song.path)
-                    Detail("Format", fileLine(song, bits))
-                    Detail("Size", Formatter.formatFileSize(context, song.size))
-                    if (song.durationMs > 0) Detail("Length", songLength(song.durationMs))
-                    // Named as they are in the file, so they can be compared with a tag editor.
-                    tags.filterKeys { !isLyrics(it) }.toSortedMap().forEach { (name, values) ->
-                        Detail(name.lowercase().replaceFirstChar(Char::uppercase), values.joinToString(", "))
-                    }
-                }
+    SelectionContainer {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Arrangement.spacedBy(12.dp),
+        ) {
+            Detail("File", song.path)
+            Detail("Format", fileLine(song, bits))
+            Detail("Size", Formatter.formatFileSize(context, song.size))
+            if (song.durationMs > 0) Detail("Length", songLength(song.durationMs))
+            // Named as they are in the file, so they can be compared with a tag editor.
+            tags.filterKeys { !isLyrics(it) }.toSortedMap().forEach { (name, values) ->
+                Detail(name.lowercase().replaceFirstChar(Char::uppercase), values.joinToString(", "))
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

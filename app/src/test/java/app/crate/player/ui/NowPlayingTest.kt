@@ -3,6 +3,7 @@ package app.crate.player.ui
 import android.app.AppOpsManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -61,6 +64,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowEnvironment
 
 /** Goes through the real screens with made-up songs, on a screen the size of the Redmi A5's. */
@@ -89,6 +93,8 @@ class NowPlayingTest {
         shadowOf(context.getSystemService(AppOpsManager::class.java)).setMode(
             "android:manage_external_storage", Process.myUid(), context.packageName, AppOpsManager.MODE_ALLOWED,
         )
+        // The simulated phone crashes when its first picture files are opened by several threads at once.
+        BitmapFactory.decodeFile(temp.newFile().path)
         val folder = temp.newFolder("Music", "Night Ferry")
         val covers = Covers(temp.newFolder("covers"))
         songs = listOf("Cast Off", "Low Water", "Harbour Lights", "Last Boat Out").mapIndexed { index, title ->
@@ -160,9 +166,10 @@ class NowPlayingTest {
     private fun save(name: String) {
         screen.waitForIdle()
         val folder = System.getenv("SCREENS") ?: return
-        File(folder, "$name.png").outputStream().use {
-            screen.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
+        val picture = screen.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+        // A sheet is a window of its own on top.
+        ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.draw(Canvas(picture))
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun button(name: String) = screen.onNodeWithContentDescription(name)

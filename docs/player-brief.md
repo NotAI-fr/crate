@@ -10,7 +10,7 @@ Three labels are used throughout:
 
 The app has no name yet. David is choosing one. The Android package name can't change later without becoming a different app, so settle the name before the first install.
 
-**Changed since:** the app is called Crate. After trying version 0.3 on 22 December 2026, David changed parts of the queue, now playing, lyrics and mini player. Those changes are written into section 4 below and marked "changed 22 December". Where they differ from the pictures, this text wins.
+**Changed since:** the app is called Crate. After trying versions 0.3 and 0.4 on 22 December 2026, David changed parts of the queue, now playing, lyrics and mini player. Those changes are written into section 4 below and marked "changed 22 December". Where they differ from the pictures, this text wins.
 
 ## 1. What David wants, and why
 
@@ -89,16 +89,19 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - Below them, close together: progress bar, previous/play/next, then a row of small buttons (shuffle, repeat, consume, favourite, lyrics, queue).
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
-- The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot).
+- The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot). It sits straight on now playing's own background, with the same rows and heading as the Queue tab and no panel shape or colour of its own (0.4's panel looked "out of place").
 - Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Album, artist and Add to playlist join once those exist. No share, delete, equaliser or tag editing (agreed 22 December).
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
 - Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
+- Moving to the next line is a slow, soft glide. 0.4 was "a lil too stiff and fast". A setting for this comes with the appearance settings.
 - Build only this one view. Check it again with David once it scrolls on the phone.
 
 **Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top. Swiping it down stops playback fully: the mini player and the notification go, and the queue and position are kept (asked for 22 December). Until then, the controls on the lock screen and in the notifications keep working, also while paused and after Crate is closed from the recent apps.
 
-**Movement** (asked for 22 December: the lack of animations was "jarring", and David wants "overall fluidity"): screens, folders, songs, lyrics, the queue and button states all move or fade, quickly. David's phone plays animations at double speed, so times in the code look twice as long as they feel.
+**Menus** (changed 22 December: the first ones popped out "at a weird spot with a weird shape and color"): every three-dot menu, and Sort, is a sheet that slides up from the bottom in the colour of the tab bar, with the song or folder it is about at the top.
+
+**Movement** (asked for 22 December: the lack of animations was "jarring", and David wants "overall fluidity"): screens, folders, songs, lyrics, the queue and button states all move or fade, quickly. Play, pause and skip spring back with a small bounce when pressed. David's phone plays animations at double speed, so times in the code look twice as long as they feel.
 
 **7 to 11. Library.** One tab with **two sections at the top: Album artists and Playlists** (decided). A third section for Albums was drawn and David turned it down: albums are reached through their artist.
 - **Album artists:** a list grouped by the **album artist** tag, so guests on single songs don't fill it. If that tag is missing, use the artist tag. The round picture is the cover of their newest album, because the app doesn't go online for photos.
@@ -208,7 +211,7 @@ David asked for "a good amount" of these. The list is proposed. It was shown to 
 - **Overall:** colours, light/dark/follow phone, pure black background, strength, cover blur.
 - **Now playing:** cover corner rounding, wavy or straight progress bar, info at the bottom (off, one line, two lines).
 - **Lists:** row size, covers in the queue on or off.
-- **Lyrics:** text size, left or centred.
+- **Lyrics:** text size, left or centred, and how fast and soft they scroll (asked for 22 December).
 - **Bottom bar:** tab names on or off, choose and reorder tabs.
 
 ## 7. How playback should behave

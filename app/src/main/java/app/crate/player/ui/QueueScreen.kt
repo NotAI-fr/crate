@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,37 +102,25 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenP
     }
 }
 
-/** The queue inside now playing. The song that is playing and the modes are already on screen there. */
+/**
+ * The queue inside now playing, straight on its background. The song that is playing and the modes are
+ * already on screen there.
+ */
 @Composable
 fun QueuePanel(state: QueueState, queue: PlayQueue, announce: Announce, modifier: Modifier = Modifier) {
-    val colours = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colours.surface),
-    ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 10.dp)
-                .size(width = 32.dp, height = 4.dp)
-                .background(colours.onSurfaceVariant.copy(alpha = 0.5f), CircleShape),
-        )
-        Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Next songs (${state.next.size})",
-                Modifier.weight(1f),
-                color = colours.primary,
-                style = MaterialTheme.typography.labelLarge,
-            )
-            TextButton({ announce("Cleared the queue", queue.clear()) }) { Text("Clear") }
+    Column(modifier.fillMaxSize()) {
+        Row {
+            Box(Modifier.weight(1f).alignByBaseline()) { SectionTitle("Next songs (${state.next.size})") }
+            TextButton({ announce("Cleared the queue", queue.clear()) }, Modifier.padding(end = 8.dp).alignByBaseline()) { Text("Clear") }
         }
-        QueueList(state, queue, announce, Modifier.weight(1f)) {
+        QueueList(state, queue, announce, Modifier.weight(1f), faded = true) {
             if (state.next.isEmpty()) {
                 item(key = "empty") {
-                    Text("Nothing after this song.", Modifier.padding(horizontal = 20.dp), color = colours.onSurfaceVariant)
+                    Text(
+                        "Nothing after this song.",
+                        Modifier.padding(20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -147,6 +134,7 @@ private fun QueueList(
     queue: PlayQueue,
     announce: Announce,
     modifier: Modifier,
+    faded: Boolean = false,
     above: LazyListScope.() -> Unit,
 ) {
     // While a song is being dragged the screen shows its own order. The queue changes on letting go.
@@ -169,7 +157,10 @@ private fun QueueList(
         if (entry in order) queue.moveAfter(entry.id, order.getOrNull(order.indexOf(entry) - 1)?.id)
         dragOrder = null
     }
-    LazyColumn(modifier.fillMaxWidth(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+    val edges = if (!faded) Modifier else Modifier.fadedEdges {
+        if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
+    }
+    LazyColumn(modifier.fillMaxWidth().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
         above()
         items(next, key = { it.id }, contentType = { "song" }) { entry ->
             ReorderableItem(reorder, entry.id) {

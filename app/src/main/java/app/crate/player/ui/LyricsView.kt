@@ -1,7 +1,11 @@
 package app.crate.player.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -27,11 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
@@ -118,7 +118,14 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
             }
         }
         LaunchedEffect(line, reading) {
-            if (lyrics.synced && !reading) list.animateScrollToItem(line.coerceAtLeast(0), if (line > 0) -restingPx else 0)
+            if (!lyrics.synced || reading) return@LaunchedEffect
+            val target = list.layoutInfo.visibleItemsInfo.find { it.index == line }
+            if (target != null) {
+                list.animateScrollBy((target.offset - restingPx).toFloat(), glide())
+            } else {
+                // Too far for a glide, such as after a jump in the song.
+                list.animateScrollToItem(line.coerceAtLeast(0), if (line > 0) -restingPx else 0)
+            }
         }
 
         val colours = MaterialTheme.colorScheme
@@ -145,11 +152,21 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
                         lyrics.synced -> colours.onSurface.copy(alpha = 0.5f)
                         else -> colours.onSurface
                     },
+                    animationSpec = glide(),
                     label = "line",
                 )
+                val size by animateFloatAsState(if (current || !lyrics.synced) 1f else 0.95f, glide(), label = "size")
                 Text(
                     item.text,
-                    Modifier.fillMaxWidth().padding(vertical = if (lyrics.synced) 9.dp else 3.dp).semantics { selected = current },
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (lyrics.synced) 9.dp else 3.dp)
+                        .graphicsLayer {
+                            scaleX = size
+                            scaleY = size
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .semantics { selected = current },
                     color = colour,
                     style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 31.sp),
                     // The same weight for every line, or lines would wrap differently once they are sung.
@@ -185,15 +202,10 @@ private fun Modifier.tapWhileScrolling(enabled: () -> Boolean, onTap: () -> Unit
     }
 }
 
-private fun Modifier.fadedEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val edge = 28.dp.toPx() / size.height
-        drawRect(
-            Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
-    }
+/** How the lyrics move on to the next line: a soft start and a long, gentle stop. */
+private fun <T> glide() = tween<T>(GLIDE_MS, easing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f))
 
+// On a phone set to faster animations, such as David's, this takes half as long.
+private const val GLIDE_MS = 1500
 private const val LOOK_MS = 250L
 private const val READING_MS = 4000L

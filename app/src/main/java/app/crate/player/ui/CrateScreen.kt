@@ -39,7 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -278,6 +279,7 @@ private fun Main(library: Library, queue: PlayQueue) {
                 current = current,
                 queue = queue,
                 queueSheet = queueSheet,
+                settled = player.covers,
                 showLyrics = showLyrics,
                 onShowLyrics = { showLyrics = it },
                 onOpenFolder = {
@@ -425,8 +427,8 @@ private fun MiniPlayer(
                 }
             }
         }
-        IconButton(queue::togglePlaying) { PlayPauseIcon(state.playing) }
-        SymbolButton(R.drawable.ic_skip_next, "Next song", onClick = queue::next)
+        BouncyButton(onClick = queue::togglePlaying) { PlayPauseIcon(state.playing) }
+        BouncyButton(onClick = queue::next) { Icon(painterResource(R.drawable.ic_skip_next), "Next song") }
     }
 }
 

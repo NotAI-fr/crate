@@ -41,6 +41,8 @@ class Sheet(open: MutableState<Boolean>, private val scope: CoroutineScope) {
     /** Nothing behind it can be seen. */
     val covers by derivedStateOf { place.value == OPEN }
 
+    /** From 0, out of sight, to 1, all the way up. */
+    val shown: Float get() = place.value
     val offset: Float get() = (OPEN - place.value) * height
 
     fun open() = settle(true, OPEN)

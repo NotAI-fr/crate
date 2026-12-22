@@ -1,7 +1,6 @@
 package app.crate.player.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -33,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -58,6 +60,7 @@ import kotlin.math.sin
 import kotlin.math.withSign
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How far the song is, looked up every so often while the app is on screen. */
@@ -83,17 +86,28 @@ private class Arrival(from: Float, leaving: QueueEntry?) {
     /** Kept here, because Consume has already taken it out of the queue. */
     var leaving by mutableStateOf(leaving)
 
-    /** Which side the leaving song is on: -1 is left. */
+    /** Which side the leaving song is on: -1 is left, 1 is right. */
     val leavingSide = -from.compareTo(0f)
 }
 
 /** What was on screen before the song changed. Only read when it does. */
-private class Before(var shown: QueueEntry? = null, var following: String? = null, var preceding: String? = null, var carried: Float = 0f)
+private class Before {
+    var shown: QueueEntry? = null
+    var following: String? = null
+    var preceding: String? = null
+
+    /** Where the new song is already, when a swipe brought it. */
+    var carried: Float? = null
+
+    /** Changes the song once a swipe has slid all the way, or as soon as the next one starts. */
+    var pending: (() -> Unit)? = null
+}
 
 /**
  * Shows something about the current song that can be swiped left for the next song and right for the
- * one before. The neighbour slides along next to the finger. A change of song by a button, or
- * because the song ended, slides the same way.
+ * one before. The neighbours wait outside the edges, so nothing has to be made during the swipe, and
+ * the song only changes once the slide is over, because that work would make it stutter. A change of
+ * song by a button, or because the song ended, slides the same way.
  */
 @Composable
 fun SwipeThrough(
@@ -106,13 +120,13 @@ fun SwipeThrough(
     var width by remember { mutableFloatStateOf(0f) }
     val before = remember { Before() }
     val arrival = remember(current.id) {
-        val from = when {
-            before.carried != 0f -> before.carried
+        val from = before.carried ?: when {
             current.id == before.following -> width
             current.id == before.preceding -> -width
             else -> 0f
         }
-        before.carried = 0f
+        before.carried = null
+        before.pending = null
         Arrival(from, before.shown.takeIf { from != 0f })
     }
     SideEffect {
@@ -122,12 +136,20 @@ fun SwipeThrough(
     }
     LaunchedEffect(arrival) {
         if (arrival.offset.value != 0f) arrival.offset.animateTo(0f, settling)
+    }
+    LaunchedEffect(arrival) {
+        // Also when a finger took over before the slide was done.
+        snapshotFlow { arrival.offset.value == 0f && !arrival.offset.isRunning }.first { it }
         arrival.leaving = null
     }
     val scope = rememberCoroutineScope()
     val offset = arrival.offset
     // The side that is coming into view: -1 is left.
-    val side by remember(arrival) { derivedStateOf { -offset.value.compareTo(0f) } }
+    val margin = with(LocalDensity.current) { 16.dp.toPx() }
+    // Within the empty margin nothing of the neighbour shows, such as during the bounce at the end.
+    val side by remember(arrival, margin) {
+        derivedStateOf { if (abs(offset.value) < margin) 0 else -offset.value.compareTo(0f) }
+    }
 
     fun neighbour(side: Int): QueueEntry? {
         val leaving = arrival.leaving
@@ -153,31 +175,54 @@ fun SwipeThrough(
                     // At once, because several moves can arrive before the next frame.
                     scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target.coerceIn(-width, width)) }
                 },
+                onDragStarted = { before.pending?.invoke() },
                 onDragStopped = { velocity ->
                     val at = offset.value
                     val direction = at.compareTo(0f)
                     val target = if (direction < 0) state.following else state.preceding
                     val fast = abs(velocity) > FLING && velocity * at > 0
                     val back = abs(velocity) > FLING && velocity * at < 0
-                    if (direction != 0 && (fast || !back && abs(at) > width * if (target == null) 0.1f else 0.3f)) {
-                        if (target != null && target.id != current.id) before.carried = at - width.withSign(at)
-                        if (direction < 0) queue.next() else queue.previousSong()
+                    val change = { if (direction < 0) queue.next() else queue.previousSong() }
+                    val far = direction != 0 && (fast || !back && abs(at) > width * if (target == null) 0.1f else 0.3f)
+                    if (far && target != null && target.id != current.id) {
+                        val end = width.withSign(at)
+                        before.pending = {
+                            before.pending = null
+                            before.carried = offset.value - end
+                            change()
+                        }
+                        scope.launch {
+                            offset.animateTo(end, sliding, velocity)
+                            before.pending?.invoke()
+                        }
+                    } else {
+                        if (far) change()
+                        scope.launch { offset.animateTo(0f, settling) }
                     }
-                    // Stays on the same song: slide back. A new song brings its own offset.
-                    scope.launch { offset.animateTo(0f, settling) }
                 },
             ),
     ) {
-        for ((entry, place) in listOfNotNull(current to 0, neighbour(side)?.let { it to side })) {
+        val first = if (side == 0) 1 else side
+        val places = listOfNotNull(current to 0, neighbour(first)?.let { it to first }, neighbour(-first)?.let { it to -first })
+        // With two songs on repeat, the same one is on both sides. It shows where it is needed.
+        for ((entry, place) in places.distinctBy { it.first.id }) {
             // The key lets a cover that slid in stay as it is when it becomes the current one.
             key(entry.id) {
-                Box(Modifier.graphicsLayer { translationX = offset.value + place * size.width }) { content(entry) }
+                Box(
+                    Modifier
+                        .graphicsLayer { translationX = offset.value + place * size.width }
+                        .then(if (place == 0) Modifier else Modifier.clearAndSetSemantics {}),
+                ) { content(entry) }
             }
         }
     }
 }
 
-private val settling = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+/** Ends without a bounce or a long tail, because the song changes right after. */
+private val sliding = spring(stiffness = 350f, visibilityThreshold = 1f)
+
+/** Overshoots by a hair, like the buttons. */
+private val settling = spring<Float>(dampingRatio = 0.75f, stiffness = 300f)
 const val FLING = 900f
 
 @OptIn(ExperimentalMaterial3Api::class)
