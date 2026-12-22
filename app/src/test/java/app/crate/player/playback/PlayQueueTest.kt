@@ -187,6 +187,65 @@ class PlayQueueTest {
     }
 
     @Test
+    fun consumedSongsCanStillBeSeenAndPlayedAgain() {
+        fun played() = state.played.joinToString("") { it.song.title }
+        queue.toggleConsume()
+        queue.play(songs("abcd"))
+        settle()
+        finishSong()
+        finishSong()
+        assertEquals("ab", played())
+        assertEquals("c", current)
+        assertEquals(0, state.index)
+
+        queue.playAgain(state.played[0].id)
+        settle()
+        assertEquals("a", current)
+        assertEquals("d", next)
+        assertEquals("bc", played())
+
+        // The very last song is still there to play again, also after a restart.
+        finishSong()
+        finishSong()
+        assertTrue(state.entries.isEmpty())
+        assertEquals("bcad", played())
+        queue.save()
+        val file = File(temp.root, "queue.json")
+        RobolectricUtil.runMainLooperUntil { file.exists() && file.readText().contains("d.mp3") && file.readText().contains("\"songs\":[]") }
+        queue.player.release()
+        queue = newQueue()
+        settle()
+        assertEquals("bcad", played())
+        queue.playAgain(state.played[3].id)
+        settle()
+        assertEquals("d", current)
+        assertEquals("bca", played())
+
+        val undo = queue.clear()
+        settle()
+        assertEquals("", played())
+        undo()
+        settle()
+        assertEquals("d", current)
+        assertEquals("bca", played())
+
+        queue.play(songs("ef"))
+        settle()
+        assertEquals("", played())
+    }
+
+    @Test
+    fun playedSongsThatStayInTheQueueArePlayedAgainInPlace() {
+        queue.play(songs("abcd"), startAt = 2)
+        settle()
+        assertEquals("ab", state.played.joinToString("") { it.song.title })
+        queue.playAgain(state.played[1].id)
+        settle()
+        assertEquals("b", current)
+        assertEquals("cd", next)
+    }
+
+    @Test
     fun shuffleCanStillBeTurnedOffAfterARestart() {
         queue.play(songs("abcdefgh"), startAt = 1)
         queue.toggleShuffle()

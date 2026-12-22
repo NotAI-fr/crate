@@ -43,6 +43,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -92,6 +94,7 @@ import app.crate.player.settings.InfoLines
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -119,13 +122,32 @@ fun NowPlayingScreen(
     modifier: Modifier = Modifier,
 ) {
     val song = current.song
-    // Null while it is being read.
-    val extras by produceState<Pair<String, SongExtras>?>(null, song.path) {
-        value = song.path to withContext(Dispatchers.IO) {
-            File(song.path).let { SongExtras(findLyrics(it), flacBits(it)) }
+    // The song itself only changes once its cover has slid in. What is written about it doesn't wait for that.
+    var swipedTo by remember { mutableStateOf<QueueEntry?>(null) }
+    val coming = swipedTo?.takeIf { it.id != current.id }
+    LaunchedEffect(current.id) { if (swipedTo?.id == current.id) swipedTo = null }
+    val written = (coming ?: current).song
+
+    // Read for the neighbours as well, so that it is there when they are swiped to.
+    val extras = remember { HashMap<String, SongExtras>() }
+    var readings by remember { mutableIntStateOf(0) }
+    LaunchedEffect(song.path, state.following?.song?.path, state.preceding?.song?.path) {
+        suspend fun read(path: String) {
+            if (path !in extras) extras[path] = withContext(Dispatchers.IO) { File(path).let { SongExtras(findLyrics(it), flacBits(it)) } }
         }
+        if (song.path !in extras) {
+            read(song.path)
+            readings++
+        }
+        val neighbours = listOfNotNull(state.following, state.preceding).map { it.song.path }
+        // Not while a cover may still be sliding.
+        delay(500)
+        neighbours.forEach { read(it) }
+        extras.keys.retainAll(neighbours.toSet() + song.path)
     }
-    val known = extras?.takeIf { it.first == song.path }?.second
+    // Null while it is being read.
+    fun extrasOf(song: Song) = readings.let { extras[song.path] }
+    val known = extrasOf(song)
 
     val beat = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
@@ -166,7 +188,7 @@ fun NowPlayingScreen(
                         if (lyrics) {
                             LyricsView(current.id, known != null, known?.lyrics, queue, Modifier.centred()) { onShowLyrics(false) }
                         } else {
-                            SwipeThrough(state, current, queue, Modifier.fillMaxSize()) { entry ->
+                            SwipeThrough(state, current, queue, Modifier.fillMaxSize(), { swipedTo = it }) { entry ->
                                 Box(Modifier.fillMaxSize().centred().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
                                     LargeCover(
                                         entry.song.cover,
@@ -218,10 +240,10 @@ fun NowPlayingScreen(
             val controls = @Composable { space: Modifier ->
                 Column(space.centred().padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Titles(song, links.artist, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop)
+                        Titles(written, links.artist, Modifier.weight(1f))
+                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge())
                     }
-                    ProgressBar(current, state.playing, queue)
+                    ProgressBar(current, state.playing, queue, coming)
                     PlayButtons(state, queue)
                     Modes(
                         state,
@@ -237,7 +259,7 @@ fun NowPlayingScreen(
                         queueOpen = queueSheet.isOpen,
                         onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
                     )
-                    Info(info, song, known?.bits, links)
+                    Info(info, written, extrasOf(written)?.bits, links)
                 }
             }
             CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
@@ -255,6 +277,14 @@ fun NowPlayingScreen(
             }
         }
     }
+}
+
+/** Lines the dots themselves up with the end of the progress bar, instead of the wide button around them. */
+private fun Modifier.dotsAtTheEdge() = layout { measurable, constraints ->
+    val button = measurable.measure(constraints)
+    // The dots are 4 dp wide, in the middle of the button.
+    val beside = button.width / 2 - 2.dp.roundToPx()
+    layout(button.width - beside, button.height) { button.placeRelative(0, 0) }
 }
 
 private val Corners.radius
@@ -324,7 +354,7 @@ private fun DrawScope.drawFilling(picture: ImageBitmap, alpha: Float, tint: Colo
 }
 
 @Composable
-private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
+private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) = Crossfade(song, modifier, tween(200), "titles") {
     Column {
         Text(
             it.title,

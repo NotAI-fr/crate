@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -601,6 +602,8 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                             .width(arrangement.playerWidth ?: 360.dp)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(28.dp))
+                            // Shows where it ends when a song has no cover.
+                            .border(1.dp, MaterialTheme.colorScheme.soft, RoundedCornerShape(28.dp))
                             .dragsQueue(sideQueue),
                     )
                 }

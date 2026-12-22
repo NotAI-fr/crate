@@ -83,6 +83,8 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 **4. Queue** (decided)
 - One plain list: "Playing now", then "Next songs (31)". No album or shuffle headings inside it.
 - Every song has an X to remove it and a handle to drag it.
+- **Two panes** (asked for 22 December, approved from a mockup): the upcoming songs, and above those the songs already played, dimmed, oldest first. A thin line with a small heading in the middle sits between them and stays in sight from both: "Played (8)" at the top of the upcoming songs, "Up next (10)" at the bottom of the played ones. Pulling a list past its end stretches a little, then snaps over with the same motion as a swiped cover. The line stays straight: the mockup's bending line and stronger bounces were rejected ("omg are they jiggly"). Tapping the line switches too, and tapping a played song plays it again.
+- Songs that Consume took out are remembered for the played pane (up to 500), until the queue is cleared or replaced. They are not part of the queue.
 - Shuffle, Consume, Repeat and Clear sit at the bottom as a slim row of icons, the same as on now playing and straight on the list's background (changed 22 December: David picked this from pictures over the old taller bar, and over moving the mini player above it).
 - The mini player stays in its usual spot here too, below those buttons (changed 22 December: David asked why it was gone and "all the way up there").
 
@@ -92,8 +94,9 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - Small buttons that are on get a see-through fill in the cover's own colour, so the blurred cover shines through, with clear gaps between them (changed 22 December: the flat gray looked "weird" on the blurred background, and neighbours touched).
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
+- When the cover is swiped, the title, artist, info lines and song length change as soon as the finger lets go, together with the cover (asked for 22 December).
 - The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot). It sits straight on now playing's own background, with the same rows and heading as the Queue tab and no panel shape or colour of its own (0.4's panel looked "out of place").
-- Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Go to album, Go to artist and Add to playlist joined in 0.7. No share, delete, equaliser or tag editing (agreed 22 December).
+- Three dots at the right edge of the title's row, in line with the end of the progress bar (changed 22 December), only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Go to album, Go to artist and Add to playlist joined in 0.7. No share, delete, equaliser or tag editing (agreed 22 December).
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
 - Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
@@ -143,6 +146,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 | Folder row | Swipe left | Pin to Home, or unpin (**decided**) |
 | Song row | Swipe left | Play next |
 | Queue row | Swipe either way | Remove from the queue |
+| Queue | Pull down at the top / up at the bottom | Switch to the played songs / back to the upcoming ones |
 | Now playing cover | Swipe left / right | Next / previous song |
 | Now playing cover | Tap | Switch to lyrics. Tapping the lyrics brings the cover back (**decided**, David asked for it) |
 | Now playing cover | Press and hold | Like, or unlike. Same as the heart button |
@@ -156,7 +160,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 - Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
 - Don't add a double-tap on the cover. The app would have to wait after every tap to see if a second one follows, so lyrics would open late.
 - Because a tap on the lyrics goes back to the cover, tapping a line can't also jump to that part of the song. The lyrics button in the row does the same switch.
-- The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen.
+- The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen. Pulling its list down leads to the played songs, so the queue closes by swiping down on the title or buttons, with the queue button, or by pulling the played songs down at their top. Without played songs, pulling the list down closes it.
 
 ### Rejected, so don't bring back
 

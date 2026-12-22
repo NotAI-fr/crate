@@ -302,7 +302,7 @@ fun <T> whenQuiet(value: T, unseen: Boolean): T {
  * For a list straight on a picture, where a hard edge would show. [scrolled] is how far the list is
  * from its start, so that its first line isn't faded while it is at rest.
  */
-fun Modifier.fadedEdges(scrolled: () -> Float = { Float.MAX_VALUE }) = this
+fun Modifier.fadedEdges(atEnd: Boolean = true, scrolled: () -> Float = { Float.MAX_VALUE }) = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -313,7 +313,7 @@ fun Modifier.fadedEdges(scrolled: () -> Float = { Float.MAX_VALUE }) = this
                 0f to if (top > 0f) Color.Transparent else Color.Black,
                 top to Color.Black,
                 1 - edge to Color.Black,
-                1f to Color.Transparent,
+                1f to if (atEnd) Color.Transparent else Color.Black,
             ),
             blendMode = BlendMode.DstIn,
         )
