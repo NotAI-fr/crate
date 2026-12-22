@@ -91,7 +91,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
 - The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot). It sits straight on now playing's own background, with the same rows and heading as the Queue tab and no panel shape or colour of its own (0.4's panel looked "out of place").
-- Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Album, artist and Add to playlist join once those exist. No share, delete, equaliser or tag editing (agreed 22 December).
+- Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Go to album, Go to artist and Add to playlist joined in 0.7. No share, delete, equaliser or tag editing (agreed 22 December).
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
 - Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
@@ -109,6 +109,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - **One artist** (David liked this view): Shuffle, Play and Queue for everything, their albums newest first, then all their songs. Albums they only guest on could go in an "Appears on" section later.
 - **One album** (opened from the artist, search or now playing): cover, artist, year, song count, length and format, then Shuffle, Play, Queue and the numbered songs.
 - **Playlists:** "Liked songs" always comes first, then the user's own playlists and "New playlist". David said this section is good.
+- Built in 0.7. Choices made there, not yet judged by David: songs without any artist are together under "No artist" at the end of the list. A missing album artist is taken from the other songs of the same record, and "feat." guests are left off. A missing album tag means the folder, unless that folder holds songs by several people. Playlists can be renamed, deleted and reordered by dragging, and a song is in a playlist only once.
 
 **Liked songs** (David asked for liking, the place is proposed): like with the heart on now playing, by holding the cover, or from the song's menu. Liked songs show a small filled heart in lists. Likes are saved on the phone only. If a file is moved or renamed, try to match it again by its tags, so a Syncthing tidy-up doesn't lose likes.
 
@@ -116,7 +117,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **13 and 14. Appearance and Custom colours**: see sections 5 and 6.
 
-**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
+**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue, and Library since 0.7. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
 
 ### Gestures
 
@@ -277,7 +278,7 @@ Goal: David can use it instead of Booming Music for a few days.
 
 **Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
 
-Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue. The heart on now playing stays hidden until liked songs exist.
+Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue.
 
 ### Suggested order
 

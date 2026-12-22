@@ -61,7 +61,7 @@ data class Behaviour(
 )
 
 /** What the bottom bar can lead to. */
-enum class Tab { Home, Folders, Queue }
+enum class Tab { Home, Folders, Library, Queue }
 
 /** What the user chose, kept on the phone. */
 class Settings(private val saved: SharedPreferences) {

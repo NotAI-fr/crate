@@ -30,14 +30,24 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Where the song that is playing leads. No album or artist when its tags don't name them. */
+class SongLinks(val folder: () -> Unit, val album: (() -> Unit)?, val artist: (() -> Unit)?)
+
 private enum class Page { Menu, SleepTimer, Details }
 
 /**
  * The three dots next to the title on now playing. Only for things without a button on the screen.
- * Album, artist and "Add to playlist" join once those exist.
  */
 @Composable
-fun SongMenu(state: QueueState, song: Song, bits: Int?, queue: PlayQueue, onOpenFolder: () -> Unit, onStop: () -> Unit) {
+fun SongMenu(
+    state: QueueState,
+    song: Song,
+    bits: Int?,
+    queue: PlayQueue,
+    links: SongLinks,
+    onAddToPlaylist: () -> Unit,
+    onStop: () -> Unit,
+) {
     var page by remember { mutableStateOf<Page?>(null) }
     SymbolButton(R.drawable.ic_more, "More for ${song.title}") { page = Page.Menu }
     if (page == null) return
@@ -45,7 +55,10 @@ fun SongMenu(state: QueueState, song: Song, bits: Int?, queue: PlayQueue, onOpen
         Column(Modifier.animateContentSize()) {
             when (page) {
                 Page.Menu -> {
-                    SheetRow("Go to folder", R.drawable.ic_folder) { close(onOpenFolder) }
+                    SheetRow("Add to playlist", R.drawable.ic_playlist_add) { close(onAddToPlaylist) }
+                    SheetRow("Go to folder", R.drawable.ic_folder) { close(links.folder) }
+                    links.album?.let { SheetRow("Go to album", R.drawable.ic_album) { close(it) } }
+                    links.artist?.let { SheetRow("Go to artist", R.drawable.ic_artist) { close(it) } }
                     SheetRow("Stop after this song", R.drawable.ic_stop_after, state.stopAfterThis) {
                         close(queue::toggleStopAfterThis)
                     }

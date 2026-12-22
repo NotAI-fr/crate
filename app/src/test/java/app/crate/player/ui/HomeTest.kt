@@ -133,9 +133,12 @@ class HomeTest : ScreenTest() {
         swipe(-200f)
         screen.onNodeWithText("Folders (3)").assertIsDisplayed()
         swipe(-200f)
+        screen.onNodeWithText("Album artists").assertIsDisplayed()
+        swipe(-200f)
         screen.onNodeWithText("Playing now").assertIsDisplayed()
         swipe(-200f)
         screen.onNodeWithText("Playing now").assertIsDisplayed()
+        swipe(200f)
         swipe(200f)
         screen.onNodeWithText("Folders (3)").assertIsDisplayed()
     }
@@ -147,14 +150,16 @@ class HomeTest : ScreenTest() {
         save("bottom-bar")
         button("Drag Queue").performTouchInput { down(center); repeat(20) { moveBy(Offset(0f, -8f), 30) }; advanceEventTime(300); up() }
         screen.waitForIdle()
-        assertEquals(listOf(Tab.Home, Tab.Queue, Tab.Folders), settings.tabs.value)
+        assertEquals(listOf(Tab.Home, Tab.Folders, Tab.Queue, Tab.Library), settings.tabs.value)
         assertEquals(settings.tabs.value, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).tabs.value)
 
         button("Hide Home").performClick()
         screen.waitForIdle()
         save("bottom-bar-hidden")
-        assertEquals(listOf(Tab.Queue, Tab.Folders), settings.tabs.value)
+        assertEquals(listOf(Tab.Folders, Tab.Queue, Tab.Library), settings.tabs.value)
         button("Hide Folders").performClick()
+        screen.waitForIdle()
+        button("Hide Library").performClick()
         screen.waitForIdle()
         // The last one stays.
         screen.onAllNodesWithContentDescription("Hide Queue").assertCountEquals(0)

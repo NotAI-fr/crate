@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,11 +74,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.crate.player.R
+import app.crate.player.library.Artists
 import app.crate.player.library.Covers
 import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
 import app.crate.player.library.Library
+import app.crate.player.library.Playlist
+import app.crate.player.library.Playlists
 import app.crate.player.library.Song
+import app.crate.player.library.buildArtists
 import app.crate.player.library.buildFolders
 import app.crate.player.library.newestFolders
 import app.crate.player.playback.PlayQueue
@@ -94,7 +99,7 @@ import kotlinx.coroutines.withContext
 private const val NEW_FOLDERS = 5
 
 @Composable
-fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: AppSettings) {
+fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers: Covers, settings: AppSettings) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -109,7 +114,7 @@ fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: Ap
             when {
                 !allowed -> AskForAccess()
                 roots.isEmpty() -> FolderPicker(onPick = library::addRoot, onCancel = null)
-                else -> Main(library, queue, settings)
+                else -> Main(library, playlists, queue, settings)
             }
         }
     }
@@ -136,7 +141,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
+private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, settings: AppSettings) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val scan by library.scan.collectAsState()
@@ -153,6 +158,9 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     // The folder that was opened from Home, where going back leads to Home again.
     var fromHome by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FolderSort.Name) }
+    var openInLibrary by rememberSaveable { mutableStateOf<String?>(null) }
+    var section by rememberSaveable { mutableStateOf(Section.AlbumArtists) }
+    var artistSort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
@@ -163,6 +171,13 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
             Shelves(top, newestFolders(top))
         }
     }
+
+    val artists by produceState<Artists?>(null, songs) {
+        val known = songs ?: return@produceState
+        value = withContext(Dispatchers.Default) { buildArtists(known.values) }
+    }
+    val lists by playlists.all.collectAsState()
+    val liked = playlists.liked.collectAsState(emptySet())
 
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -190,11 +205,18 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
         )
     }
 
-    // Both are back within moments of opening the app.
+    // These are back within moments of opening the app.
     val folders = shelves?.top ?: return
     val newest = shelves?.newest.orEmpty()
     val playback = queueState ?: return
-    val actions = remember(queue, announce) { QueueActions(queue, announce) }
+    val everyone = artists ?: return
+    val myLists = lists ?: return
+    var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
+    val actions = remember(queue, announce) {
+        CrateActions(queue, playlists, liked, announce) { if (it.isNotEmpty()) addingToPlaylist = it }
+    }
+    var naming by remember { mutableStateOf<Naming?>(null) }
+    val playlistActions = remember(playlists, announce) { EditPlaylists(playlists, announce) { naming = it } }
 
     val player = rememberSheet()
     val queueSheet = rememberSheet()
@@ -221,11 +243,14 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
 
     val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
     val inFolder = tab == Tab.Folders && trail.size > 1
-    BackHandler(enabled = settingsPage != null || inFolder || tab != tabs.first()) {
+    val libraryPage = remember(everyone, myLists, openInLibrary) { LibraryPage.find(openInLibrary, everyone, myLists) }
+    val inLibrary = tab == Tab.Library && libraryPage != LibraryPage.Sections
+    BackHandler(enabled = settingsPage != null || inFolder || inLibrary || tab != tabs.first()) {
         when {
             settingsPage != null -> settingsPage = settingsPage?.above
             tab == Tab.Folders && fromHome != null && fromHome == openFolder -> goTo(Tab.Home)
             inFolder -> openFolder = trail[trail.size - 2].path
+            inLibrary -> openInLibrary = libraryPage.above
             else -> goTo(tabs.first())
         }
     }
@@ -243,7 +268,37 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
             }
         }
     }
-    val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Queue).first { it in tabs }
+    val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Library, Tab.Queue).first { it in tabs }
+
+    addingToPlaylist?.let { adding ->
+        AddToPlaylistSheet(
+            adding,
+            myLists.own,
+            onClosed = { addingToPlaylist = null },
+            onAdd = { playlist ->
+                val new = playlists.countNew(playlist.id, adding)
+                when {
+                    new == 0 -> announce("Already in ${playlist.name}", null)
+                    adding.size == 1 -> announce("Added to ${playlist.name}", playlists.add(playlist.id, adding))
+                    else -> announce("Added ${songs(new)} to ${playlist.name}", playlists.add(playlist.id, adding))
+                }
+            },
+            onCreate = { name ->
+                val id = playlists.create(name, adding)
+                announce("Added to $name") { playlists.delete(id) }
+            },
+        )
+    }
+    naming?.let { asked ->
+        NameSheet(asked.playlist?.name, onClosed = { naming = null }) { name ->
+            val playlist = asked.playlist
+            if (playlist == null) {
+                openInLibrary = LibraryPage.keyOf(playlists.create(name))
+            } else if (name != playlist.name) {
+                announce("Renamed to $name", playlists.rename(playlist.id, name))
+            }
+        }
+    }
 
     // Nobody sees these screens keep up while now playing covers them, only that it takes time.
     val behind = whenQuiet(playback, unseen = player.covers)
@@ -254,7 +309,7 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    Place(tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, settingsPage),
+                    Place(tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, libraryPage, settingsPage),
                     contentKey = Place::key,
                     transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
                     label = "screen",
@@ -324,6 +379,21 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                         onSort = { sort = it },
                                         onSettings = openSettings,
                                     )
+                                    Tab.Library -> LibraryScreen(
+                                        page = place.libraryPage,
+                                        section = section,
+                                        onSection = { section = it },
+                                        artists = everyone,
+                                        playlists = myLists,
+                                        playingPath = behind.current?.song?.path,
+                                        scan = scan,
+                                        sort = artistSort,
+                                        onSort = { artistSort = it },
+                                        actions = actions,
+                                        playlistActions = playlistActions,
+                                        onOpen = { openInLibrary = it },
+                                        onSettings = openSettings,
+                                    )
                                     Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings)
                                 }
                             }
@@ -367,10 +437,25 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                 settled = player.covers,
                 showLyrics = showLyrics,
                 onShowLyrics = { showLyrics = it },
-                onOpenFolder = {
-                    goTo(Tab.Folders)
-                    openFolder = it
-                    player.close()
+                liked = actions.isLiked(current.song),
+                // Without a message, because the heart on the screen says it.
+                onLike = { playlists.toggleLiked(current.song) },
+                onAddToPlaylist = { actions.addToPlaylist(listOf(current.song)) },
+                links = remember(current.song, everyone) {
+                    fun open(page: String): () -> Unit = {
+                        goTo(Tab.Library)
+                        openInLibrary = page
+                        player.close()
+                    }
+                    SongLinks(
+                        folder = {
+                            goTo(Tab.Folders)
+                            openFolder = current.song.folder
+                            player.close()
+                        },
+                        album = everyone.albumOf(current.song)?.let { open(LibraryPage.keyOf(it)) },
+                        artist = everyone.artistOf(current.song)?.takeIf { it.name != null }?.let { open(LibraryPage.keyOf(it)) },
+                    )
                 },
                 onStop = ::stop,
                 announce = announce,
@@ -388,26 +473,31 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     }
 }
 
+/** A name is being asked for: for [playlist], or for a new one when that is null. */
+private class Naming(val playlist: Playlist?)
+
 private class Shelves(val top: Folder, val newest: List<Folder>)
 
 /** What the part above the mini player shows. */
-private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, val settings: SettingsPage?) {
+private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, val libraryPage: LibraryPage, val settings: SettingsPage?) {
     val key: String
         get() = when {
             settings != null -> "settings ${settings.name}"
             tab == Tab.Folders -> trail.last().path ?: "top"
+            tab == Tab.Library -> libraryPage.key ?: "library"
             else -> tab.name
         }
 
     fun comesAfter(other: Place) = when {
         settings != other.settings -> (settings?.depth ?: 0) > (other.settings?.depth ?: 0)
         tab != other.tab -> position > other.position
+        tab == Tab.Library -> libraryPage.depth > other.libraryPage.depth
         else -> trail.size > other.trail.size
     }
 }
 
 /** A short slide in the direction of travel. Quick, because it happens all the time. */
-private fun slideTowards(direction: Int): ContentTransform =
+fun slideTowards(direction: Int): ContentTransform =
     (slideInHorizontally(tween(300)) { direction * it / 6 } + fadeIn(tween(250, delayMillis = 50))) togetherWith
         (slideOutHorizontally(tween(300)) { -direction * it / 6 } + fadeOut(tween(150)))
 
@@ -424,8 +514,37 @@ fun trailTo(top: Folder, path: String?): List<Folder> {
     return listOf(top)
 }
 
-/** Changes the queue and says so, with a way back. */
-private class QueueActions(private val queue: PlayQueue, private val announce: Announce) : SongActions {
+/** Changes playlists and says so, with a way back. */
+private class EditPlaylists(
+    private val playlists: Playlists,
+    private val announce: Announce,
+    private val askName: (Naming) -> Unit,
+) : PlaylistActions {
+    override fun create() = askName(Naming(null))
+    override fun rename(playlist: Playlist) = askName(Naming(playlist))
+    override fun delete(playlist: Playlist) = announce("Deleted ${playlist.name}", playlists.delete(playlist.id))
+    override fun remove(playlist: Playlist, song: Song) =
+        announce("Removed from ${playlist.name}", playlists.remove(playlist.id, song))
+    override fun move(playlist: Playlist, song: Song, above: Song?) = playlists.moveAfter(playlist.id, song, above)
+}
+
+/** Changes the queue or the liked songs and says so, with a way back. */
+private class CrateActions(
+    private val queue: PlayQueue,
+    private val playlists: Playlists,
+    private val liked: State<Set<String>>,
+    private val announce: Announce,
+    private val askPlaylist: (List<Song>) -> Unit,
+) : SongActions {
+    override fun isLiked(song: Song) = song.path in liked.value
+
+    override fun toggleLiked(song: Song) {
+        val wasLiked = isLiked(song)
+        announce(if (wasLiked) "Removed from Liked songs" else "Added to Liked songs", playlists.toggleLiked(song))
+    }
+
+    override fun addToPlaylist(songs: List<Song>) = askPlaylist(songs)
+
     override fun play(songs: List<Song>, startAt: Int) = replace("Playing ${songs(songs.size)}") { queue.play(songs, startAt) }
 
     override fun shuffle(songs: List<Song>) = replace("Shuffling ${songs(songs.size)}") { queue.shuffle(songs) }

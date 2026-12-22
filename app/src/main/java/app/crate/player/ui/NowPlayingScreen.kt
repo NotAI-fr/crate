@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +36,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +80,7 @@ import app.crate.player.playback.Repeat
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What is only read from the file while its song is on now playing. */
@@ -92,7 +96,10 @@ fun NowPlayingScreen(
     settled: Boolean,
     showLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
-    onOpenFolder: (String) -> Unit,
+    liked: Boolean,
+    onLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    links: SongLinks,
     onStop: () -> Unit,
     announce: Announce,
     modifier: Modifier = Modifier,
@@ -105,6 +112,9 @@ fun NowPlayingScreen(
         }
     }
     val known = extras?.takeIf { it.first == song.path }?.second
+
+    val beat = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
 
     val covers = LocalCovers.current
     LaunchedEffect(state.following, state.preceding) {
@@ -145,13 +155,24 @@ fun NowPlayingScreen(
                                         entry.song.cover,
                                         Modifier
                                             .clip(RoundedCornerShape(24.dp))
-                                            .clickable(onClickLabel = "Show the lyrics") { onShowLyrics(true) }
+                                            .combinedClickable(
+                                                onClickLabel = "Show the lyrics",
+                                                onLongClickLabel = if (liked) "Unlike" else "Like",
+                                                onLongClick = {
+                                                    onLike()
+                                                    scope.launch {
+                                                        beat.snapTo(0f)
+                                                        beat.animateTo(1f, tween(1400))
+                                                    }
+                                                },
+                                            ) { onShowLyrics(true) }
                                             .semantics { contentDescription = "Cover" },
                                     )
                                 }
                             }
                         }
                     }
+                    HeldHeart(liked, { beat.value }, Modifier.align(Alignment.Center))
                     // Made as soon as now playing has settled, so it only has to move when it is wanted.
                     if (settled || queueSheet.visible) {
                         QueuePanel(
@@ -171,14 +192,16 @@ fun NowPlayingScreen(
             val controls = @Composable { space: Modifier ->
                 Column(space.padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Titles(song, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, { onOpenFolder(song.folder) }, onStop)
+                        Titles(song, links.artist, Modifier.weight(1f))
+                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onStop)
                     }
                     ProgressBar(current, state.playing, queue)
                     PlayButtons(state, queue)
                     Modes(
                         state,
                         queue,
+                        liked = liked,
+                        onLike = onLike,
                         showLyrics = showLyrics && !queueSheet.isOpen,
                         onLyrics = {
                             // From the queue, this always leads to the lyrics.
@@ -188,7 +211,7 @@ fun NowPlayingScreen(
                         queueOpen = queueSheet.isOpen,
                         onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
                     )
-                    Info(song, known?.bits) { onOpenFolder(song.folder) }
+                    Info(song, known?.bits, links)
                 }
             }
             if (maxWidth > maxHeight) {
@@ -204,6 +227,26 @@ fun NowPlayingScreen(
             }
         }
     }
+}
+
+/** Shows for a moment what holding the cover did. [beat] runs from 0 to 1. */
+@Composable
+private fun HeldHeart(liked: Boolean, beat: () -> Float, modifier: Modifier) {
+    val showing by remember { derivedStateOf { beat() < 1f } }
+    if (!showing) return
+    val colours = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .graphicsLayer {
+                val grown = (beat() * 5).coerceAtMost(1f)
+                alpha = grown.coerceAtMost((1 - beat()) * 4)
+                scaleX = 0.6f + 0.4f * grown
+                scaleY = scaleX
+            }
+            .size(112.dp)
+            .background(colours.primary, CircleShape),
+        Alignment.Center,
+    ) { Symbol(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, Modifier.size(56.dp), colours.onPrimary) }
 }
 
 private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togetherWith fadeOut(tween(150))
@@ -245,7 +288,7 @@ private fun DrawScope.drawFilling(picture: ImageBitmap, alpha: Float, tint: Colo
 }
 
 @Composable
-private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
+private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
     Column {
         Text(
             it.title,
@@ -257,6 +300,11 @@ private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, t
         // Keeps its line without an artist, so the buttons are in the same place for every song.
         Text(
             it.artist.orEmpty(),
+            if (onOpenArtist != null && it.artist != null) {
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Show this artist", onClick = onOpenArtist)
+            } else {
+                Modifier
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
@@ -294,11 +342,12 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
 private fun SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
     BouncyButton(Modifier.size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
 
-/** The heart belongs between consume and lyrics. It comes once liked songs exist. */
 @Composable
 private fun Modes(
     state: QueueState,
     queue: PlayQueue,
+    liked: Boolean,
+    onLike: () -> Unit,
     showLyrics: Boolean,
     onLyrics: () -> Unit,
     queueOpen: Boolean,
@@ -307,6 +356,7 @@ private fun Modes(
     ShuffleButton(state, queue)
     RepeatButton(state, queue)
     ConsumeButton(state, queue)
+    ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
     ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
     ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
 }
@@ -363,23 +413,24 @@ fun RowScope.ModeButton(
 }
 
 @Composable
-private fun Info(song: Song, bits: Int?, onOpenFolder: () -> Unit) = Column(
-    Modifier
-        .fillMaxWidth()
-        .padding(vertical = 4.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .clickable(onClickLabel = "Open its folder", onClick = onOpenFolder)
-        .padding(8.dp),
-) {
-    for (line in listOf(albumLine(song), fileLine(song, bits))) {
-        Text(
-            line,
-            Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+private fun Info(song: Song, bits: Int?, links: SongLinks) = Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    InfoLine(albumLine(song), if (links.album != null) "Show this album" else "Open its folder", links.album ?: links.folder)
+    InfoLine(fileLine(song, bits), "Open its folder", links.folder)
+}
+
+@Composable
+private fun InfoLine(line: String, leadsTo: String, onOpen: () -> Unit) {
+    Text(
+        line,
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = leadsTo, onClick = onOpen)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

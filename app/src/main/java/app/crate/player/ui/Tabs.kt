@@ -43,6 +43,7 @@ val Tab.icon: Int
     get() = when (this) {
         Tab.Home -> R.drawable.ic_home
         Tab.Folders -> R.drawable.ic_folder
+        Tab.Library -> R.drawable.ic_library
         Tab.Queue -> R.drawable.ic_queue
     }
 
@@ -51,6 +52,7 @@ val Tab.selectedIcon: Int
     get() = when (this) {
         Tab.Home -> R.drawable.ic_home_filled
         Tab.Folders -> R.drawable.ic_folder_filled
+        Tab.Library -> R.drawable.ic_library_filled
         Tab.Queue -> R.drawable.ic_queue
     }
 
@@ -109,10 +111,11 @@ private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: 
 
 /** The top of a tab. [onSettings] is null when the settings are reached from another tab. */
 @Composable
-fun TabTitle(title: String, onSettings: (() -> Unit)?) = Row(
+fun TabTitle(title: String, onSettings: (() -> Unit)?, buttons: @Composable () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp).height(52.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    buttons()
     if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
 }

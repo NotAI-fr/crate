@@ -1,6 +1,8 @@
 package app.crate.player.ui
 
+import app.crate.player.library.Artist
 import app.crate.player.library.Folder
+import app.crate.player.library.Playlist
 import app.crate.player.library.Song
 import app.crate.player.library.dayOf
 import app.crate.player.playback.QueueState
@@ -10,6 +12,8 @@ import java.time.temporal.ChronoUnit
 fun songs(count: Int) = if (count == 1) "1 song" else "$count songs"
 
 fun folders(count: Int) = if (count == 1) "1 folder" else "$count folders"
+
+fun albums(count: Int) = if (count == 1) "1 album" else "$count albums"
 
 /** The length of one song, like 3:51. */
 fun songLength(ms: Long): String {
@@ -34,6 +38,22 @@ fun describe(folder: Folder): String =
     } else {
         listOfNotNull(songs(folder.songCount), folder.durationMs.takeIf { it > 0 }?.let(::totalLength)).joinToString(", ")
     }
+
+/** "3 albums, 34 songs". */
+fun describe(artist: Artist): String =
+    listOfNotNull(artist.albums.size.takeIf { it > 0 }?.let(::albums), songs(artist.songs.size)).joinToString(", ")
+
+/** "63 songs, 3 h 41 min". */
+fun describe(playlist: Playlist): String =
+    listOfNotNull(songs(playlist.songs.size), playlist.durationMs.takeIf { it > 0 }?.let(::totalLength)).joinToString(", ")
+
+/** "FLAC", or "FLAC and MP3" for an album in both. */
+fun formats(songs: List<Song>): String =
+    songs.map { it.fileName.substringAfterLast('.', "").uppercase() }.distinct().sorted().joinToString(" and ")
+
+/** "Night Ferry, 3:51", for where the artist is known already. */
+fun albumAndLength(song: Song): String =
+    listOfNotNull(song.album, song.durationMs.takeIf { it > 0 }?.let(::songLength)).joinToString(", ")
 
 /** "added yesterday" or, shorter to fit, "3 weeks ago". Goes by the calendar, not the number of hours. */
 fun whenAdded(time: Long, today: LocalDate = LocalDate.now()): String {

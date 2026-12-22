@@ -202,10 +202,13 @@ fun RowScope.BigButton(
 
 /** The square with an icon in front of a row. */
 @Composable
-fun IconTile(@DrawableRes icon: Int, size: Dp = 48.dp) = Box(
-    Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
-    contentAlignment = Alignment.Center,
-) { Symbol(icon, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+fun IconTile(@DrawableRes icon: Int, size: Dp = 48.dp, main: Boolean = false) {
+    val colours = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(size).background(if (main) colours.primary else colours.primaryContainer, RoundedCornerShape(size * 0.29f)),
+        contentAlignment = Alignment.Center,
+    ) { Symbol(icon, Modifier.size(size / 2), if (main) colours.onPrimary else colours.onPrimaryContainer) }
+}
 
 /** A row with something in front, a title, a line below it and buttons at the end. */
 @Composable
@@ -385,9 +388,13 @@ class CoverLoader(private val covers: Covers) {
     private val small = Recent(8 * 1024 * 1024)
     // Room for the song that is playing and the ones on either side.
     private val large = Recent(10 * 1024 * 1024)
+    private val medium = Recent(6 * 1024 * 1024)
     private val blurred = Recent(256 * 1024)
 
     fun ready(key: String): Bitmap? = small[key]
+
+    /** Half as wide as the large cover. Until it is there, the small one. */
+    fun readyMedium(key: String): Bitmap? = medium[key] ?: small[key]
 
     /** The large cover, or the small one until that is there. */
     fun readyLarge(key: String): Bitmap? = large[key] ?: small[key]
@@ -397,6 +404,10 @@ class CoverLoader(private val covers: Covers) {
     suspend fun load(key: String): Bitmap? = load(small, key) { BitmapFactory.decodeFile(covers.small(key).path) }
 
     suspend fun loadLarge(key: String): Bitmap? = load(large, key) { BitmapFactory.decodeFile(covers.large(key).path) }
+
+    suspend fun loadMedium(key: String): Bitmap? = load(medium, key) {
+        BitmapFactory.decodeFile(covers.large(key).path, BitmapFactory.Options().apply { inSampleSize = 2 })
+    }
 
     /** A tiny soft version, made to be stretched over the whole screen. */
     suspend fun loadBlurred(key: String): Bitmap? = load(blurred, key) {
@@ -445,12 +456,22 @@ private fun blur(picture: Bitmap): Bitmap {
 val LocalCovers = compositionLocalOf<CoverLoader?> { null }
 
 @Composable
-fun Cover(key: String?, size: Dp) {
+fun Cover(key: String?, size: Dp, shape: Shape = RoundedCornerShape(size / 5)) {
     val loader = LocalCovers.current
     val picture by produceState(key?.let { loader?.ready(it) }, key) {
         value = key?.let { loader?.load(it) }
     }
-    CoverPicture(picture, RoundedCornerShape(size / 5), Modifier.size(size))
+    CoverPicture(picture, shape, Modifier.size(size))
+}
+
+/** For covers that are bigger than in a list, but don't fill the screen. */
+@Composable
+fun MediumCover(key: String?, size: Dp, shape: Shape = RoundedCornerShape(18.dp)) {
+    val loader = LocalCovers.current
+    val picture by produceState(key?.let { loader?.readyMedium(it) }, key) {
+        value = key?.let { loader?.loadMedium(it) }
+    }
+    CoverPicture(picture, shape, Modifier.size(size))
 }
 
 /** The cover on now playing. Fills the square it is given. */
