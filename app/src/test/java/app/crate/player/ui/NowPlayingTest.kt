@@ -213,13 +213,13 @@ class NowPlayingTest {
         queue.seekTo(16_000)
         button("Cover").performClick()
         screen.waitUntil(10_000) {
-            screen.onAllNodes(hasText("And every light along the bay")).fetchSemanticsNodes().any {
+            screen.onAllNodes(hasText("And every light along the bay"), useUnmergedTree = true).fetchSemanticsNodes().any {
                 it.config.getOrNull(SemanticsProperties.Selected) == true
             }
         }
         screen.mainClock.advanceTimeBy(2000)
         save("lyrics")
-        screen.onNodeWithText("And every light along the bay").performTouchInput { down(center); up() }
+        screen.onNodeWithText("And every light along the bay", useUnmergedTree = true).performTouchInput { down(center); up() }
         button("Cover").assertIsDisplayed()
 
         queue.next()
@@ -231,7 +231,7 @@ class NowPlayingTest {
     fun draggingTheBarMovesTheSong() {
         open()
         screen.onNode(SemanticsMatcher("bar") { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) is ProgressBarRangeInfo })
-            .performTouchInput { down(centerLeft); moveTo(center); moveTo(center.copy(x = width * 0.75f)); up() }
+            .performTouchInput { down(center.copy(x = width * 0.1f)); moveTo(center); moveTo(center.copy(x = width * 0.75f)); up() }
         screen.waitForIdle()
         assertTrue("${queue.positionMs}", queue.positionMs in 160_000..185_000)
     }
