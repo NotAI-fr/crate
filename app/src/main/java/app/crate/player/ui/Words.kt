@@ -28,7 +28,7 @@ fun describe(folder: Folder): String =
     if (folder.folders.isNotEmpty()) {
         "${folders(folder.folders.size)}, ${songs(folder.songCount)} in total"
     } else {
-        "${songs(folder.songCount)}, ${totalLength(folder.durationMs)}"
+        listOfNotNull(songs(folder.songCount), folder.durationMs.takeIf { it > 0 }?.let(::totalLength)).joinToString(", ")
     }
 
 /** "Mara Quill, 3:51", leaving out what isn't known. */

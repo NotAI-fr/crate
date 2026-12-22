@@ -171,11 +171,12 @@ class PlayQueue(
         return { player.addMediaItem(index.coerceAtMost(player.mediaItemCount), item) }
     }
 
-    /** Moves a song to the place now taken by [targetId]. */
-    fun move(id: String, targetId: String) {
+    /** Moves a song to right below [aboveId], or to the top of the upcoming songs. */
+    fun moveAfter(id: String, aboveId: String?) {
         val from = indexOf(id) ?: return
-        val to = indexOf(targetId) ?: return
-        player.moveMediaItem(from, to)
+        val above = if (aboveId == null) player.currentMediaItemIndex else indexOf(aboveId) ?: return
+        val to = if (from > above) above + 1 else above
+        if (to != from) player.moveMediaItem(from, to)
     }
 
     fun clear(): Undo {

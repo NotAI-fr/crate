@@ -42,14 +42,17 @@ import app.crate.player.playback.Repeat
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+val QueueButtonsHeight = 72.dp
+
 @Composable
 fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce) {
     // While a song is being dragged the screen shows its own order. The queue changes on letting go.
     var dragOrder by remember { mutableStateOf<List<QueueEntry>?>(null) }
-    val next = dragOrder ?: state.next
+    // The song that was playing can end during a drag, so only what is still upcoming is shown.
+    val next = dragOrder?.filter { it in state.next } ?: state.next
     val list = rememberLazyListState()
     val reorder = rememberReorderableLazyListState(list) { from, to ->
-        val order = (dragOrder ?: state.next).toMutableList()
+        val order = next.toMutableList()
         val fromIndex = order.indexOfFirst { it.id == from.key }
         val toIndex = order.indexOfFirst { it.id == to.key }
         if (fromIndex >= 0 && toIndex >= 0) {
@@ -61,8 +64,8 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce) {
     fun remove(entry: QueueEntry) = announce("Removed ${entry.song.title}", queue.remove(entry.id))
 
     fun drop(entry: QueueEntry) {
-        val target = dragOrder?.indexOf(entry)?.let(state.next::getOrNull)
-        if (target != null && target.id != entry.id) queue.move(entry.id, target.id)
+        val order = dragOrder?.filter { it in state.next }.orEmpty()
+        if (entry in order) queue.moveAfter(entry.id, order.getOrNull(order.indexOf(entry) - 1)?.id)
         dragOrder = null
     }
 
@@ -128,6 +131,7 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .height(QueueButtonsHeight)
                 .background(MaterialTheme.colorScheme.bar)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

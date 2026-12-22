@@ -237,9 +237,12 @@ class PlayQueueTest {
         settle()
         assertEquals("bcd", next)
 
-        queue.move(state.next[2].id, state.next[0].id)
+        queue.moveAfter(state.next[0].id, state.next[1].id)
         settle()
-        assertEquals("dbc", next)
+        assertEquals("cbd", next)
+        queue.moveAfter(state.next[2].id, null)
+        settle()
+        assertEquals("dcb", next)
 
         val undoClear = queue.clear()
         settle()
@@ -248,7 +251,7 @@ class PlayQueueTest {
         undoClear()
         settle()
         assertEquals("a", current)
-        assertEquals("dbc", next)
+        assertEquals("dcb", next)
         waitUntilPlaying()
     }
 

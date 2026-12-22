@@ -202,7 +202,9 @@ private fun Main(library: Library, queue: PlayQueue) {
                     screens.SaveableStateProvider("queue") { QueueScreen(playback, queue, announce) }
                 }
             }
-            SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+            // Kept clear of the queue's buttons, so Clear can be undone without covering them.
+            val above = if (tab == Tab.Queue) QueueButtonsHeight else 0.dp
+            SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
         }
         Column(Modifier.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
             if (tab != Tab.Queue) MiniPlayer(playback, queue) { tab = Tab.Queue }
