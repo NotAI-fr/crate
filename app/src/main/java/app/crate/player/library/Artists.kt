@@ -14,6 +14,9 @@ class Album(
     val year: Int? = songs.mapNotNull { it.year }.mostCommon()
     val cover: String? = songs.firstNotNullOfOrNull { it.cover }
     val durationMs: Long = songs.sumOf { it.durationMs }
+
+    /** When the first of its songs arrived, so one more song on an old album doesn't make it new. 0 when not known. */
+    val added: Long = songs.map { it.added }.filter { it > 0 }.minOrNull() ?: 0
 }
 
 class Artist(

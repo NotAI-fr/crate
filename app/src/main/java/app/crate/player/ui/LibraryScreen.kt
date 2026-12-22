@@ -322,7 +322,7 @@ private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongAction
         item(key = "albums") {
             SectionTitle("Albums (${artist.albums.size})")
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
-                items(artist.albums, key = { it.key }) { album -> AlbumTile(album) { onOpen(LibraryPage.keyOf(album)) } }
+                items(artist.albums, key = { it.key }) { album -> AlbumTile(album, album.year?.toString().orEmpty()) { onOpen(LibraryPage.keyOf(album)) } }
             }
         }
     }
@@ -333,7 +333,7 @@ private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongAction
 }
 
 @Composable
-private fun AlbumTile(album: Album, onOpen: () -> Unit) = Column(
+fun AlbumTile(album: Album, subtitle: String, onOpen: () -> Unit) = Column(
     Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Show this album", onClick = onOpen).padding(6.dp).width(118.dp),
 ) {
     MediumCover(album.cover, 118.dp)
@@ -346,9 +346,11 @@ private fun AlbumTile(album: Album, onOpen: () -> Unit) = Column(
         overflow = TextOverflow.Ellipsis,
     )
     Text(
-        album.year?.toString().orEmpty(),
+        subtitle,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

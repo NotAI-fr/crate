@@ -65,11 +65,12 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **1. Home** (decided)
 - "Carry on listening": the last queue, with a play button.
-- "Pinned folders" and "New folders" (recently added), each row with shuffle and play.
+- "Pinned folders", each row with shuffle and play.
+- "Recently added songs", and under it "Recently added albums" as a row of covers (changed 22 December: David asked for these instead of the new folders in the picture).
 - One "Shuffle all" button for the whole library (David asked for it).
 - Search and settings buttons at the top right (David asked for search).
 - Nothing else.
-- Built in 0.6. Search joined in 0.8. "New folders" shows the five that arrived on the phone last, leaving out pinned ones. The date is when the files landed on the phone, not the older date they carry from the computer.
+- Built in 0.6. Search joined in 0.8. Five songs and ten albums, the last to arrive first. The date is when the files landed on the phone, not the older date they carry from the computer.
 
 **2 and 3. Folders** (decided)
 - Every folder has a folder icon, never only a cover. David could not tell folders from albums when they had covers.

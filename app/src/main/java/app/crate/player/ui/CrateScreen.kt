@@ -87,10 +87,11 @@ import app.crate.player.library.FolderSort
 import app.crate.player.library.Library
 import app.crate.player.library.Playlist
 import app.crate.player.library.Playlists
+import app.crate.player.library.Recent
 import app.crate.player.library.Song
 import app.crate.player.library.buildArtists
 import app.crate.player.library.buildFolders
-import app.crate.player.library.newestFolders
+import app.crate.player.library.recentlyAdded
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
@@ -103,7 +104,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val NEW_FOLDERS = 5
+private const val RECENT_SONGS = 5
+private const val RECENT_ALBUMS = 10
 
 @Composable
 fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers: Covers, settings: AppSettings) {
@@ -162,7 +164,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     // Shows a folder also when the tab for folders is hidden, because Home and now playing lead there.
     var tab by rememberSaveable { mutableStateOf(tabs.first()) }
     var openFolder by rememberSaveable { mutableStateOf<String?>(null) }
-    // The folder that was opened from Home, where going back leads to Home again.
+    // The folder or album that was opened from Home, where going back leads to Home again.
     var fromHome by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var openInLibrary by rememberSaveable { mutableStateOf<String?>(null) }
@@ -177,17 +179,17 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     var fromSearch by rememberSaveable { mutableStateOf<String?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
-    val shelves by produceState<Shelves?>(null, songs, roots, sort) {
+    val top by produceState<Folder?>(null, songs, roots, sort) {
         val known = songs ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            val top = buildFolders(roots, known.values.toList(), sort)
-            Shelves(top, newestFolders(top))
-        }
+        value = withContext(Dispatchers.Default) { buildFolders(roots, known.values.toList(), sort) }
     }
 
-    val artists by produceState<Artists?>(null, songs) {
+    val shelves by produceState<Shelves?>(null, songs) {
         val known = songs ?: return@produceState
-        value = withContext(Dispatchers.Default) { buildArtists(known.values) }
+        value = withContext(Dispatchers.Default) {
+            val artists = buildArtists(known.values)
+            Shelves(artists, recentlyAdded(known.values, artists, RECENT_SONGS, RECENT_ALBUMS))
+        }
     }
     val lists by playlists.all.collectAsState()
     val liked = playlists.liked.collectAsState(emptySet())
@@ -219,10 +221,10 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     }
 
     // These are back within moments of opening the app.
-    val folders = shelves?.top ?: return
-    val newest = shelves?.newest.orEmpty()
+    val folders = top ?: return
     val playback = queueState ?: return
-    val everyone = artists ?: return
+    val everyone = shelves?.artists ?: return
+    val recent = shelves?.recent ?: return
     val myLists = lists ?: return
     var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
     val actions = remember(queue, announce) {
@@ -290,6 +292,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
             wasFound -> backToSearch()
             tab == Tab.Folders && fromHome != null && fromHome == openFolder -> goTo(Tab.Home)
             inFolder -> openFolder = trail[trail.size - 2].path
+            tab == Tab.Library && fromHome != null && fromHome == openInLibrary -> goTo(Tab.Home)
             inLibrary -> openInLibrary = libraryPage.above
             else -> goTo(tabs.first())
         }
@@ -419,9 +422,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                             pinned = remember(folders, pinned) {
                                                 pinned.mapNotNull { folders.pathTo(it)?.last() }
                                             },
-                                            new = remember(newest, pinned) {
-                                                newest.filter { it.path !in pinned }.take(NEW_FOLDERS)
-                                            },
+                                            recent = recent,
                                             state = behind,
                                             queue = queue,
                                             scan = scan,
@@ -431,6 +432,11 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                                 goTo(Tab.Folders)
                                                 openFolder = it.path
                                                 fromHome = it.path
+                                            },
+                                            onOpenAlbum = {
+                                                goTo(Tab.Library)
+                                                openInLibrary = LibraryPage.keyOf(it)
+                                                fromHome = openInLibrary
                                             },
                                             onOpenPlayer = ::openPlayer,
                                             onSettings = { settingsPage = SettingsPage.All },
@@ -547,7 +553,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
 /** A name is being asked for: for [playlist], or for a new one when that is null. */
 private class Naming(val playlist: Playlist?)
 
-private class Shelves(val top: Folder, val newest: List<Folder>)
+private class Shelves(val artists: Artists, val recent: Recent)
 
 /** What was on screen when the search was opened. */
 private data class SearchedFrom(val tab: Tab, val folder: String?, val libraryPage: String?, val fromHome: String?) : Serializable

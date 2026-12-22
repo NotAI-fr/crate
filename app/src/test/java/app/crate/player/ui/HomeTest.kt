@@ -7,11 +7,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -30,15 +33,19 @@ class HomeTest : ScreenTest() {
 
     override fun moreSongs(music: File): List<Song> {
         val now = System.currentTimeMillis()
-        fun album(path: String, count: Int, daysAgo: Int) = List(count) {
+        fun album(path: String, artist: String, count: Int, daysAgo: Int, vararg titles: String) = List(count) {
             val file = File(music, "$path/$it.mp3").apply { parentFile!!.mkdirs(); writeText("x") }
+            // The first songs have the latest dates of their own.
+            file.setLastModified(now + (if (it < titles.size) 60 - it else -60) * 60_000L)
             Song(
-                file.path, file.length(), file.lastModified(), "Song $it",
-                artist = "Ossia", durationMs = 180_000, added = now - daysAgo * day,
+                file.path, file.length(), file.lastModified(), titles.getOrElse(it) { _ -> "Song $it" },
+                artist = artist, album = path.substringAfterLast('/'), durationMs = 180_000,
+                cover = coverOf(path), added = now - daysAgo * day,
             )
         }
-        return album("Released/Green Room", 9, 1) + album("Released/Half Measures", 11, 0) +
-            album("Released/Plain Text", 8, 40) + album("Leaks", 14, 20)
+        return album("Released/Green Room", "Lena Voss", 9, 1) +
+            album("Released/Half Measures", "Ossia", 11, 0, "Understudy", "Fire Door") +
+            album("Released/Plain Text", "Typeface", 8, 40) + album("Leaks", "Duo Tone", 14, 20)
     }
 
     private fun tab(name: String) =
@@ -53,8 +60,8 @@ class HomeTest : ScreenTest() {
     fun showsWhereToGoOn() {
         screen.onNodeWithText("Night Ferry, 1 left").assertIsDisplayed()
         screen.onNodeWithText("Pinned folders").assertIsDisplayed()
-        screen.onNodeWithText("11 songs, added today").assertIsDisplayed()
-        screen.onNodeWithText("9 songs, added yesterday").assertIsDisplayed()
+        screen.onNodeWithText("Recently added songs").assertIsDisplayed()
+        screen.onAllNodesWithText("Ossia, added today").assertCountEquals(2)
         save("home-no-pins")
 
         tap("Shuffle all 46 songs")
@@ -63,8 +70,8 @@ class HomeTest : ScreenTest() {
         tap("Undo")
         screen.onNodeWithText("Night Ferry, 1 left").assertIsDisplayed()
 
-        button("Play Half Measures").performClick()
-        assertEquals(11, queue.state.value!!.entries.size)
+        tap("Fire Door")
+        assertEquals(5, queue.state.value!!.entries.size)
         queue.clear()
         screen.waitForIdle()
         screen.onAllNodesWithText("Carry on listening").assertCountEquals(0)
@@ -90,8 +97,10 @@ class HomeTest : ScreenTest() {
         screen.mainClock.advanceTimeBy(5000)
         screen.waitForIdle()
         save("home")
-        // Not a second time under the new ones.
-        screen.onAllNodesWithText("Leaks").assertCountEquals(1)
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Recently added albums"))
+        screen.waitForIdle()
+        save("home-albums")
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Carry on listening"))
         for (colours in Colours.entries) for (mode in listOf(Mode.Dark, Mode.Light)) {
             settings.change { copy(colours = colours, mode = mode) }
             screen.mainClock.advanceTimeBy(1000)
@@ -110,6 +119,7 @@ class HomeTest : ScreenTest() {
 
     @Test
     fun goingBackLeadsWhereYouCameFrom() {
+        pinHalfMeasures()
         tap("Half Measures")
         screen.onNodeWithText("Songs in this folder (11)").assertIsDisplayed()
         back()
@@ -122,6 +132,32 @@ class HomeTest : ScreenTest() {
         screen.onNodeWithText("Folders (3)").assertIsDisplayed()
         back()
         screen.onNodeWithText("Carry on listening").assertIsDisplayed()
+    }
+
+    @Test
+    fun albumsOpenFromHomeAndLeadBack() {
+        fun openAlbum() {
+            screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Recently added albums"))
+            tap("Half Measures")
+            screen.onNodeWithText("11 songs").assertIsDisplayed()
+        }
+        openAlbum()
+        back()
+        screen.onNodeWithText("Recently added albums").assertIsDisplayed()
+
+        // By way of the artist, back goes on through the Library.
+        openAlbum()
+        screen.onAllNodesWithText("Ossia").onFirst().performClick()
+        screen.waitForIdle()
+        back()
+        screen.onNodeWithText("Album artists").assertIsDisplayed()
+        back()
+        screen.onNodeWithText("Recently added albums").assertIsDisplayed()
+    }
+
+    private fun pinHalfMeasures() {
+        settings.changePinned { this + File(songs.first().path).parentFile!!.resolveSibling("Released/Half Measures").path }
+        screen.waitForIdle()
     }
 
     @Test
@@ -174,6 +210,7 @@ class HomeTest : ScreenTest() {
         screen.waitForIdle()
         tab("Home").performClick()
         screen.waitForIdle()
+        pinHalfMeasures()
         // Folders open from Home without a tab of their own.
         tap("Half Measures")
         screen.onNodeWithText("Songs in this folder (11)").assertIsDisplayed()
