@@ -262,7 +262,13 @@ class CoverLoader(private val covers: Covers) {
     }
 
     private suspend fun load(recent: Recent, key: String, make: () -> Bitmap?): Bitmap? =
-        recent[key] ?: withContext(Dispatchers.IO) { make()?.also { recent.put(key, it) } }
+        recent[key] ?: withContext(Dispatchers.IO) {
+            make()?.also {
+                // Hands it to the graphics chip now, instead of during the first frame that shows it.
+                it.prepareToDraw()
+                recent.put(key, it)
+            }
+        }
 }
 
 private fun blur(picture: Bitmap): Bitmap {

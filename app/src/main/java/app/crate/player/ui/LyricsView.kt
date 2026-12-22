@@ -2,6 +2,8 @@ package app.crate.player.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +70,7 @@ fun LyricsView(
         contentAlignment = Alignment.Center,
     ) {
         if (lyrics != null) {
-            key(songId) { Lines(lyrics, queue) }
+            key(songId) { Lines(lyrics, queue, onClose) }
         } else if (loaded) {
             Text(
                 "No lyrics for this song",
@@ -78,7 +84,7 @@ fun LyricsView(
 }
 
 @Composable
-private fun Lines(lyrics: Lyrics, queue: PlayQueue) {
+private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
     var line by remember { mutableIntStateOf(if (lyrics.synced) lyrics.lineAt(queue.positionMs) else -1) }
     val owner = LocalLifecycleOwner.current
     if (lyrics.synced) {
@@ -117,7 +123,11 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue) {
 
         val colours = MaterialTheme.colorScheme
         LazyColumn(
-            Modifier.fillMaxSize().fadedEdges(),
+            Modifier
+                .fillMaxSize()
+                // A tap that stops a scroll made by hand is only meant for that.
+                .tapWhileScrolling(enabled = { list.isScrollInProgress && !reading }, onTap)
+                .fadedEdges(),
             list,
             contentPadding = PaddingValues(
                 start = 20.dp,
@@ -145,6 +155,31 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue) {
                     // The same weight for every line, or lines would wrap differently once they are sung.
                     fontWeight = FontWeight.SemiBold,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A list that is scrolling takes every touch as a wish to stop it. These lyrics scroll by themselves,
+ * so a tap has to be noticed before the list gets it. At other times the usual click does the work.
+ */
+@Composable
+private fun Modifier.tapWhileScrolling(enabled: () -> Boolean, onTap: () -> Unit): Modifier {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnTap by rememberUpdatedState(onTap)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!currentEnabled()) return@awaitEachGesture
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val finger = event.changes.singleOrNull() ?: break
+                if ((finger.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (finger.changedToUp()) {
+                    currentOnTap()
+                    break
+                }
             }
         }
     }

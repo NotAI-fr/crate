@@ -228,6 +228,23 @@ class NowPlayingTest {
     }
 
     @Test
+    fun aTapLeavesTheLyricsEvenWhileTheyScroll() {
+        open()
+        queue.seekTo(1_000)
+        button("Lyrics").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasText("And every light along the bay")).fetchSemanticsNodes().isNotEmpty() }
+        screen.waitForIdle()
+        screen.mainClock.autoAdvance = false
+        queue.seekTo(41_000)
+        // Long enough to notice the jump and start scrolling, not long enough to arrive.
+        screen.mainClock.advanceTimeBy(350)
+        screen.onRoot().performTouchInput { down(center); up() }
+        screen.mainClock.autoAdvance = true
+        screen.waitForIdle()
+        button("Cover").assertIsDisplayed()
+    }
+
+    @Test
     fun draggingTheBarMovesTheSong() {
         open()
         screen.onNode(SemanticsMatcher("bar") { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) is ProgressBarRangeInfo })
