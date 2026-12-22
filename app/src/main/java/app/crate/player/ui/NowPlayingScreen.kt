@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,13 +49,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
@@ -191,15 +199,17 @@ fun NowPlayingScreen(
                     Info(song, known?.bits) { onOpenFolder(song.folder) }
                 }
             }
-            if (maxWidth > maxHeight) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    upper(Modifier.weight(1f))
-                    controls(Modifier.weight(1f))
-                }
-            } else {
-                Column {
-                    upper(Modifier.weight(1f))
-                    controls(Modifier)
+            CompositionLocalProvider(LocalGlass provides glassFrom(song.cover)) {
+                if (maxWidth > maxHeight) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        upper(Modifier.weight(1f))
+                        controls(Modifier.weight(1f))
+                    }
+                } else {
+                    Column {
+                        upper(Modifier.weight(1f))
+                        controls(Modifier)
+                    }
                 }
             }
         }
@@ -309,6 +319,23 @@ private fun Modes(
     ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
 }
 
+/** The see-through colour of buttons that are on, on top of a blurred cover. Null anywhere else. */
+private val LocalGlass = compositionLocalOf<State<Color>?> { null }
+
+/** The cover's own colour, light enough to stand out. The blurred cover shines through, like frosted glass. */
+@Composable
+private fun glassFrom(cover: String?): State<Color> {
+    val loader = LocalCovers.current
+    val colours = MaterialTheme.colorScheme
+    val dark = colours.surface.luminance() < 0.5f
+    val plain = colours.onSurface.copy(alpha = 0.16f)
+    val glass by produceState(plain, cover, plain) {
+        val hue = cover?.let { loader?.loadColour(it) }
+        value = hue?.let { (h, s) -> Color.hsl(h, s, if (dark) 0.72f else 0.45f, 0.34f) } ?: plain
+    }
+    return animateColorAsState(glass, tween(400), label = "glass")
+}
+
 @Composable
 fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
     ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
@@ -340,8 +367,10 @@ fun RowScope.ModeButton(
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
-    val background by animateColorAsState(colours.primaryContainer.copy(alpha = if (on) 1f else 0f), label = "background")
-    val content by animateColorAsState(if (on) colours.onPrimaryContainer else colours.onSurface, label = "icon")
+    val glass = LocalGlass.current
+    val solid = colours.primaryContainer
+    val filled = animateFloatAsState(if (on) 1f else 0f, label = "background")
+    val content by animateColorAsState(if (on && glass == null) colours.onPrimaryContainer else colours.onSurface, label = "icon")
     val touches = remember { MutableInteractionSource() }
     Box(
         Modifier
@@ -350,12 +379,20 @@ fun RowScope.ModeButton(
             .fillMaxWidth()
             .height(48.dp)
             .bouncy(touches)
-            .clip(RoundedCornerShape(16.dp))
-            .background(background)
-            .clickable(touches, LocalIndication.current, role = Role.Button, onClick = onClick)
+            .clickable(touches, indication = null, role = Role.Button, onClick = onClick)
             .semantics { if (spoken != null) stateDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
+        // Smaller than what reacts to the finger, so that two next to each other don't touch.
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(15.dp))
+                // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
+                .drawBehind { (glass?.value ?: solid).let { drawRect(it, alpha = it.alpha * filled.value) } }
+                .indication(touches, LocalIndication.current),
+        )
         Icon(painterResource(icon), description, Modifier.size(24.dp), content)
     }
 }
