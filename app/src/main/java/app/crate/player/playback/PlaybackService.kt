@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private lateinit var session: MediaSession
+    private lateinit var covers: CoverBitmaps
 
     override fun onCreate() {
         super.onCreate()
@@ -32,7 +33,10 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, (application as CrateApp).queue.player)
+        val app = application as CrateApp
+        covers = CoverBitmaps(app.covers)
+        session = MediaSession.Builder(this, app.queue.player)
+            .setBitmapLoader(covers)
             .setSessionActivity(openApp)
             .setCallback(Callback())
             .build()
@@ -48,6 +52,7 @@ class PlaybackService : MediaSessionService() {
         app.queue.save()
         // The player belongs to the app and stays usable, only its outside connection ends here.
         session.release()
+        covers.release()
         super.onDestroy()
     }
 

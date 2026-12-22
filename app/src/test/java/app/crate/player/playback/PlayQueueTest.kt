@@ -1,7 +1,6 @@
 package app.crate.player.playback
 
 import android.content.Context
-import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -62,7 +61,7 @@ class PlayQueueTest {
 
     private fun newQueue(): PlayQueue {
         val player = TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build()
-        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"), artwork = { null as Uri? })
+        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"))
         scope.launch { queue.restore(library) }
         RobolectricUtil.runMainLooperUntil { queue.state.value != null }
         return queue
