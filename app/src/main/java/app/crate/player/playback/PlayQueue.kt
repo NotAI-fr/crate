@@ -53,6 +53,10 @@ data class QueueState(
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
     val next: List<QueueEntry> get() = entries.drop(index + 1)
+
+    /** Where the next and previous buttons lead. Null when there is nowhere to go. */
+    val following: QueueEntry? get() = entries.getOrNull(index + 1) ?: entries.firstOrNull().takeIf { repeat == Repeat.All }
+    val preceding: QueueEntry? get() = entries.getOrNull(index - 1) ?: entries.lastOrNull().takeIf { repeat == Repeat.All }
 }
 
 typealias Undo = () -> Unit
@@ -130,6 +134,14 @@ class PlayQueue(
     }
 
     fun next() = player.seekToNextMediaItem()
+
+    /** What a previous button does: back to the start of the song, or the one before when it just started. */
+    fun previous() = player.seekToPrevious()
+
+    /** Straight to the song before. Without one, the song starts again. */
+    fun previousSong() = if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem() else player.seekTo(0)
+
+    fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
     fun jumpTo(id: String) {
         val index = indexOf(id) ?: return

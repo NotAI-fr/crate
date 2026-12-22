@@ -1,0 +1,164 @@
+package app.crate.player.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.crate.player.library.Lyrics
+import app.crate.player.playback.PlayQueue
+import kotlinx.coroutines.delay
+
+/** Large lyrics that follow the song. A tap anywhere calls [onClose]. */
+@Composable
+fun LyricsView(
+    songId: String,
+    loaded: Boolean,
+    lyrics: Lyrics?,
+    queue: PlayQueue,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
+) {
+    Box(
+        modifier.fillMaxSize().clickable(
+            interactionSource = null,
+            indication = null,
+            onClickLabel = "Show the cover",
+            onClick = onClose,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (lyrics != null) {
+            key(songId) { Lines(lyrics, queue) }
+        } else if (loaded) {
+            Text(
+                "No lyrics for this song",
+                Modifier.padding(20.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Lines(lyrics: Lyrics, queue: PlayQueue) {
+    var line by remember { mutableIntStateOf(if (lyrics.synced) lyrics.lineAt(queue.positionMs) else -1) }
+    val owner = LocalLifecycleOwner.current
+    if (lyrics.synced) {
+        LaunchedEffect(lyrics, owner) {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val now = queue.positionMs
+                    line = lyrics.lineAt(now)
+                    // Wakes up right when the next line starts, and often enough to notice a jump.
+                    val untilNext = lyrics.lines.getOrNull(line + 1)?.let { it.startMs - now } ?: LOOK_MS
+                    delay(untilNext.coerceIn(10, LOOK_MS))
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The current line rests a third of the way down, with what comes next below it.
+        val restingPlace = maxHeight * 0.3f
+        val restingPx = with(LocalDensity.current) { restingPlace.roundToPx() }
+        val list = rememberLazyListState(line.coerceAtLeast(0), if (line > 0) -restingPx else 0)
+        val dragged by list.interactionSource.collectIsDraggedAsState()
+        // Scrolling by hand is for reading ahead, so following waits a while after it.
+        var reading by remember { mutableStateOf(false) }
+        LaunchedEffect(dragged) {
+            if (dragged) {
+                reading = true
+            } else if (reading) {
+                delay(READING_MS)
+                reading = false
+            }
+        }
+        LaunchedEffect(line, reading) {
+            if (lyrics.synced && !reading) list.animateScrollToItem(line.coerceAtLeast(0), if (line > 0) -restingPx else 0)
+        }
+
+        val colours = MaterialTheme.colorScheme
+        LazyColumn(
+            Modifier.fillMaxSize().fadedEdges(),
+            list,
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 24.dp,
+                // Lets even the last line reach the resting place.
+                bottom = if (lyrics.synced) maxHeight * 0.6f else 32.dp,
+            ),
+        ) {
+            itemsIndexed(lyrics.lines) { index, item ->
+                val current = index == line
+                val colour by animateColorAsState(
+                    when {
+                        current -> colours.primary
+                        lyrics.synced -> colours.onSurface.copy(alpha = 0.5f)
+                        else -> colours.onSurface
+                    },
+                    label = "line",
+                )
+                Text(
+                    item.text,
+                    Modifier.fillMaxWidth().padding(vertical = if (lyrics.synced) 9.dp else 3.dp).semantics { selected = current },
+                    color = colour,
+                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 31.sp),
+                    // The same weight for every line, or lines would wrap differently once they are sung.
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.fadedEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edge = 28.dp.toPx() / size.height
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+private const val LOOK_MS = 250L
+private const val READING_MS = 4000L

@@ -34,3 +34,18 @@ fun describe(folder: Folder): String =
 /** "Mara Quill, 3:51", leaving out what isn't known. */
 fun artistAndLength(song: Song): String =
     listOfNotNull(song.artist, song.durationMs.takeIf { it > 0 }?.let(::songLength)).joinToString(", ")
+
+/** "Night Ferry, 2024, track 3 of 12", leaving out what isn't known. */
+fun albumLine(song: Song): String = listOfNotNull(
+    song.album,
+    song.year?.toString(),
+    song.track?.let { track -> "track $track" + song.trackTotal?.let { " of $it" }.orEmpty() },
+).joinToString(", ")
+
+/** "FLAC, 1012 kbps, 44.1 kHz, 16-bit", leaving out what isn't known. */
+fun fileLine(song: Song, bits: Int?): String = listOfNotNull(
+    song.fileName.substringAfterLast('.', "").uppercase().ifEmpty { null },
+    song.bitrate?.let { "$it kbps" },
+    song.sampleRate?.let { "${(it / 1000.0).toBigDecimal().stripTrailingZeros().toPlainString()} kHz" },
+    bits?.let { "$it-bit" },
+).joinToString(", ")

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -231,17 +234,64 @@ fun SwipeRow(
     }
 }
 
-/** Small covers that were shown lately, so scrolling back doesn't load them again. */
+/** Covers that were shown lately, so showing them again doesn't load them again. */
 class CoverLoader(private val covers: Covers) {
-    private val recent = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    private class Recent(bytes: Int) : LruCache<String, Bitmap>(bytes) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
-    fun ready(key: String): Bitmap? = recent[key]
+    private val small = Recent(8 * 1024 * 1024)
+    // Room for the song that is playing and the ones on either side.
+    private val large = Recent(10 * 1024 * 1024)
+    private val blurred = Recent(256 * 1024)
 
-    suspend fun load(key: String): Bitmap? = ready(key) ?: withContext(Dispatchers.IO) {
-        BitmapFactory.decodeFile(covers.small(key).path)?.also { recent.put(key, it) }
+    fun ready(key: String): Bitmap? = small[key]
+
+    /** The large cover, or the small one until that is there. */
+    fun readyLarge(key: String): Bitmap? = large[key] ?: small[key]
+
+    fun readyBlurred(key: String): Bitmap? = blurred[key]
+
+    suspend fun load(key: String): Bitmap? = load(small, key) { BitmapFactory.decodeFile(covers.small(key).path) }
+
+    suspend fun loadLarge(key: String): Bitmap? = load(large, key) { BitmapFactory.decodeFile(covers.large(key).path) }
+
+    /** A tiny soft version, made to be stretched over the whole screen. */
+    suspend fun loadBlurred(key: String): Bitmap? = load(blurred, key) {
+        BitmapFactory.decodeFile(covers.small(key).path)?.let(::blur)
     }
+
+    private suspend fun load(recent: Recent, key: String, make: () -> Bitmap?): Bitmap? =
+        recent[key] ?: withContext(Dispatchers.IO) { make()?.also { recent.put(key, it) } }
+}
+
+private fun blur(picture: Bitmap): Bitmap {
+    val size = 48
+    var from = IntArray(size * size)
+    var to = IntArray(size * size)
+    Bitmap.createScaledBitmap(picture, size, size, true).getPixels(from, 0, size, 0, 0, size, size)
+    val reach = 6
+    // Averaging each pixel with its neighbours three times over looks like a real blur. Each round
+    // goes along the rows and turns the picture, so two rounds cover both directions.
+    repeat(6) {
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (step in -reach..reach) {
+                    val pixel = from[y * size + (x + step).coerceIn(0, size - 1)]
+                    red += pixel shr 16 and 0xFF
+                    green += pixel shr 8 and 0xFF
+                    blue += pixel and 0xFF
+                }
+                val count = 2 * reach + 1
+                to[x * size + y] = 0xFF shl 24 or (red / count shl 16) or (green / count shl 8) or blue / count
+            }
+        }
+        from = to.also { to = from }
+    }
+    return Bitmap.createBitmap(from, size, size, Bitmap.Config.ARGB_8888)
 }
 
 val LocalCovers = compositionLocalOf<CoverLoader?> { null }
@@ -252,18 +302,27 @@ fun Cover(key: String?, size: Dp) {
     val picture by produceState(key?.let { loader?.ready(it) }, key) {
         value = key?.let { loader?.load(it) }
     }
-    Box(
-        Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size / 5))
-            .background(MaterialTheme.colorScheme.soft),
-        contentAlignment = Alignment.Center,
-    ) {
-        val bitmap = picture
-        if (bitmap != null) {
-            Image(remember(bitmap) { bitmap.asImageBitmap() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        } else {
-            Symbol(R.drawable.ic_note, Modifier.size(size / 2), MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    CoverPicture(picture, RoundedCornerShape(size / 5), Modifier.size(size))
+}
+
+/** The cover on now playing. Fills the square it is given. */
+@Composable
+fun LargeCover(key: String?, modifier: Modifier = Modifier) {
+    val loader = LocalCovers.current
+    val picture by produceState(key?.let { loader?.readyLarge(it) }, key) {
+        value = key?.let { loader?.loadLarge(it) }
+    }
+    CoverPicture(picture, RoundedCornerShape(24.dp), modifier.aspectRatio(1f))
+}
+
+@Composable
+private fun CoverPicture(picture: Bitmap?, shape: Shape, modifier: Modifier) = Box(
+    modifier.clip(shape).background(MaterialTheme.colorScheme.soft),
+    contentAlignment = Alignment.Center,
+) {
+    if (picture != null) {
+        Image(remember(picture) { picture.asImageBitmap() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+    } else {
+        Symbol(R.drawable.ic_note, Modifier.fillMaxSize(0.5f), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

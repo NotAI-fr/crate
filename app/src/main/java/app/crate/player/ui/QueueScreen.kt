@@ -45,7 +45,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 val QueueButtonsHeight = 72.dp
 
 @Composable
-fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce) {
+fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenPlayer: () -> Unit) {
     // While a song is being dragged the screen shows its own order. The queue changes on letting go.
     var dragOrder by remember { mutableStateOf<List<QueueEntry>?>(null) }
     // The song that was playing can end during a drag, so only what is still upcoming is shown.
@@ -94,7 +94,7 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce) {
                             title = current.song.title,
                             subtitle = artistAndLength(current.song),
                             highlighted = true,
-                            onClick = queue::togglePlaying,
+                            onClick = onOpenPlayer,
                             leading = { Cover(current.song.cover, 44.dp) },
                         ) {
                             IconButton(queue::togglePlaying) {
