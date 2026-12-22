@@ -390,7 +390,7 @@ fun RowScope.ModeButton(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .clip(RoundedCornerShape(15.dp))
                 // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
-                .drawBehind { (glass?.value ?: solid).let { drawRect(it, alpha = it.alpha * filled.value) } }
+                .drawBehind { drawRect(glass?.value ?: solid, alpha = filled.value) }
                 .indication(touches, LocalIndication.current),
         )
         Icon(painterResource(icon), description, Modifier.size(24.dp), content)
