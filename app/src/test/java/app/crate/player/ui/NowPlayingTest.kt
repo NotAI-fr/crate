@@ -11,12 +11,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -140,8 +143,18 @@ class NowPlayingTest : ScreenTest() {
         screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
         save("queue-panel")
         assertEquals(queueButton, button("Queue").fetchSemanticsNode().boundsInRoot)
-        // Pulling down closes the queue first.
-        screen.onNodeWithText("Last Boat Out").performTouchInput { swipeDown(endY = 700f) }
+        // Swiping down closes the queue first.
+        screen.onNodeWithText("Mara Quill").performTouchInput { swipeDown(endY = 900f) }
+        screen.waitForIdle()
+        button("Cover").assertIsDisplayed()
+
+        // The list itself can be pulled down for that when it has no played songs above it.
+        queue.play(songs.takeLast(2))
+        button("Queue").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
+        screen.onAllNodesWithText("Last Boat Out").onLast().performTouchInput { swipeDown(endY = 700f) }
+        screen.waitForIdle()
         button("Cover").assertIsDisplayed()
         button("Queue").performClick()
         screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
@@ -210,6 +223,23 @@ class NowPlayingTest : ScreenTest() {
         assertEquals(6, queue.state.value!!.index)
     }
 
+    /** The song itself waits for the slide to end, but its title and details shouldn't. */
+    @Test
+    fun theTitleChangesWhileTheCoverStillSlides() {
+        open()
+        screen.waitForIdle()
+        screen.mainClock.autoAdvance = false
+        button("Cover").performTouchInput { swipeLeft(durationMillis = 100) }
+        repeat(4) { screen.mainClock.advanceTimeByFrame() }
+        assertEquals("Harbour Lights", current)
+        screen.onNodeWithText("Night Ferry, 2024, track 4 of 12").assertExists()
+        assertTrue(screen.onAllNodes(hasText("Last Boat Out")).fetchSemanticsNodes().isNotEmpty())
+        screen.mainClock.autoAdvance = true
+        screen.waitForIdle()
+        assertEquals("Last Boat Out", current)
+        screen.onNodeWithText("Last Boat Out").assertIsDisplayed()
+    }
+
     @Test
     fun theQueueInNowPlayingOpensAtTheNextSong() {
         queue.play(List(8) { songs }.flatten(), startAt = 6)
@@ -226,6 +256,60 @@ class NowPlayingTest : ScreenTest() {
         val first = screen.onAllNodesWithContentDescription("Remove Harbour Lights").onFirst().fetchSemanticsNode().boundsInRoot
         val second = screen.onAllNodesWithContentDescription("Remove Last Boat Out").onFirst().fetchSemanticsNode().boundsInRoot
         assertTrue(first.top >= top && first.top < second.top)
+    }
+
+    @Test
+    fun playedSongsAreInAPaneAboveTheQueue() {
+        // With Consume on they are no longer in the queue itself.
+        queue.toggleConsume()
+        queue.play(List(4) { songs }.flatten())
+        repeat(9) { queue.next(); screen.waitForIdle() }
+        screen.onNode(hasText("Queue") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        screen.mainClock.advanceTimeBy(1000)
+        checkPanes("queue", "Playing now")
+
+        // Playing one again leads back to the upcoming songs.
+        button("Played (9)").performClick()
+        screen.waitForIdle()
+        screen.onAllNodesWithText("Cast Off").onLast().performClick()
+        screen.waitForIdle()
+        assertEquals("Cast Off", current)
+        screen.onNodeWithText("Playing now").assertIsDisplayed()
+
+        open()
+        button("Queue").performClick()
+        screen.mainClock.advanceTimeBy(1000)
+        checkPanes("panel", "Next songs (6)")
+    }
+
+    /** Pulls to the played songs and back again. */
+    private fun checkPanes(picture: String, heading: String) {
+        val line = button("Played (9)").fetchSemanticsNode().boundsInRoot
+        val list = screen.onNodeWithText(heading)
+        save("$picture-next")
+        // A short pull springs back.
+        list.performTouchInput { swipe(center, center + Offset(0f, 60f), durationMillis = 600) }
+        screen.waitForIdle()
+        assertEquals(line, button("Played (9)").fetchSemanticsNode().boundsInRoot)
+
+        list.performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 30f)) } }
+        screen.waitForIdle()
+        save("$picture-pulling")
+        list.performTouchInput { advanceEventTime(200); up() }
+        screen.waitForIdle()
+        val below = screen.onAllNodes(hasContentDescriptionStarting("Up next")).onLast()
+        below.assertIsDisplayed()
+        assertTrue(below.fetchSemanticsNode().boundsInRoot.top > line.bottom)
+        assertEquals(0, screen.onAllNodes(hasText(heading)).fetchSemanticsNodes().size)
+        save("$picture-played")
+
+        screen.onAllNodesWithText("Last Boat Out").onLast().performTouchInput { swipe(center, center - Offset(0f, 320f), durationMillis = 300) }
+        screen.waitForIdle()
+        assertEquals(line, button("Played (9)").fetchSemanticsNode().boundsInRoot)
+    }
+
+    private fun hasContentDescriptionStarting(start: String) = SemanticsMatcher("starts with $start") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith(start) } == true
     }
 
     @Test

@@ -136,7 +136,7 @@ class SearchScreenTest : ScreenTest() {
         tap("Duo Tone, 3:09")
         assertEquals("Two Nights", current)
         assertEquals(before, next)
-        see("Playing Two Nights, then the rest of the queue")
+        see("Playing Two Nights")
         save("search-played")
         tap("Undo")
         assertEquals("Harbour Lights", current)
