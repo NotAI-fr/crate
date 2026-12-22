@@ -12,6 +12,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import app.crate.player.library.Covers
 import app.crate.player.library.Library
+import app.crate.player.library.PlaylistDatabase
+import app.crate.player.library.Playlists
+import app.crate.player.library.ScanState
 import app.crate.player.library.SongDatabase
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.PlaybackService
@@ -21,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Holds the parts that live as long as the app: the library, the covers and the queue. */
@@ -30,6 +34,8 @@ class CrateApp : Application() {
     lateinit var covers: Covers
         private set
     lateinit var library: Library
+        private set
+    lateinit var playlists: Playlists
         private set
     lateinit var queue: PlayQueue
         private set
@@ -48,6 +54,12 @@ class CrateApp : Application() {
             covers = covers,
             settings = saved,
             hasAccess = Environment::isExternalStorageManager,
+        )
+        playlists = Playlists(
+            scope = scope,
+            dao = PlaylistDatabase.open(this).playlists(),
+            songs = library.songs,
+            complete = library.scan.map { it == ScanState.Idle },
         )
         val music = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)

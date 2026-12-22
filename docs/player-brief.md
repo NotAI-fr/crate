@@ -65,11 +65,12 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **1. Home** (decided)
 - "Carry on listening": the last queue, with a play button.
-- "Pinned folders" and "New folders" (recently added), each row with shuffle and play.
+- "Pinned folders", each row with shuffle and play.
+- "Recently added songs", and under it "Recently added albums" as a row of covers (changed 22 December: David asked for these instead of the new folders in the picture).
 - One "Shuffle all" button for the whole library (David asked for it).
 - Search and settings buttons at the top right (David asked for search).
 - Nothing else.
-- Built in 0.6. Search joins once it exists. "New folders" shows the five that arrived on the phone last, leaving out pinned ones. The date is when the files landed on the phone, not the older date they carry from the computer.
+- Built in 0.6. Search joined in 0.8. Five songs and ten albums, the last to arrive first. The date is when the files landed on the phone, not the older date they carry from the computer.
 
 **2 and 3. Folders** (decided)
 - Every folder has a folder icon, never only a cover. David could not tell folders from albums when they had covers.
@@ -82,6 +83,8 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 **4. Queue** (decided)
 - One plain list: "Playing now", then "Next songs (31)". No album or shuffle headings inside it.
 - Every song has an X to remove it and a handle to drag it.
+- **Two panes** (asked for 22 December, approved from a mockup): the upcoming songs, and above those the songs already played, dimmed, oldest first. A thin line with a small heading in the middle sits between them and stays in sight from both: "Played (8)" at the top of the upcoming songs, "Up next (10)" at the bottom of the played ones. Pulling a list past its end stretches a little, then snaps over with the same motion as a swiped cover. The line stays straight: the mockup's bending line and stronger bounces were rejected ("omg are they jiggly"). Tapping the line switches too, and tapping a played song plays it again.
+- Songs that Consume took out are remembered for the played pane (up to 500), until the queue is cleared or replaced. They are not part of the queue.
 - Shuffle, Consume, Repeat and Clear sit at the bottom as a slim row of icons, the same as on now playing and straight on the list's background (changed 22 December: David picked this from pictures over the old taller bar, and over moving the mini player above it).
 - The mini player stays in its usual spot here too, below those buttons (changed 22 December: David asked why it was gone and "all the way up there").
 
@@ -91,12 +94,13 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - Small buttons that are on get a see-through fill in the cover's own colour, so the blurred cover shines through, with clear gaps between them (changed 22 December: the flat gray looked "weird" on the blurred background, and neighbours touched).
 - Two quiet centred lines at the bottom: `Night Ferry, 2024, track 3 of 12` and `FLAC, 1012 kbps, 44.1 kHz, 16-bit`. A missing tag is left out, never shown as "Unknown".
 - Swipe down to close.
+- When the cover is swiped, the title, artist, info lines and song length change as soon as the finger lets go, together with the cover (asked for 22 December).
 - The queue slides up over the cover, inside now playing, instead of leading to the Queue tab. The title and all buttons stay where they are, so the same button closes it again (changed 22 December: leaving for another screen was "jarring", with the finger having to move a lot). It sits straight on now playing's own background, with the same rows and heading as the Queue tab and no panel shape or colour of its own (0.4's panel looked "out of place").
-- Three dots next to the title, only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Album, artist and Add to playlist join once those exist. No share, delete, equaliser or tag editing (agreed 22 December).
+- Three dots at the right edge of the title's row, in line with the end of the progress bar (changed 22 December), only for things without a button on this screen: Go to folder, Stop after this song, Sleep timer, Song details and Stop. Go to album, Go to artist and Add to playlist joined in 0.7. No share, delete, equaliser or tag editing (agreed 22 December).
 
 **6. Lyrics** (decided, but David was lukewarm: "I guess this looks best")
 - Large text in place of the cover, current line in the accent colour. The title, artist, info lines and all buttons stay exactly where they are on now playing (changed 22 December: the lyrics button used to move, and David missed the title).
-- Moving to the next line is a slow, soft glide. 0.4 was "a lil too stiff and fast". A setting for this comes with the appearance settings.
+- Moving to the next line is a slow, soft glide. 0.4 was "a lil too stiff and fast". Since 0.9 there is a setting for it.
 - Build only this one view. Check it again with David once it scrolls on the phone.
 
 **Mini player** (decided): flat, full width, the same shade as the tab bar, with a thin progress line on top. Swiping it down stops playback fully: the mini player and the notification go, and the queue and position are kept (asked for 22 December). Until then, the controls on the lock screen and in the notifications keep working, also while paused and after Crate is closed from the recent apps.
@@ -110,18 +114,21 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - **One artist** (David liked this view): Shuffle, Play and Queue for everything, their albums newest first, then all their songs. Albums they only guest on could go in an "Appears on" section later.
 - **One album** (opened from the artist, search or now playing): cover, artist, year, song count, length and format, then Shuffle, Play, Queue and the numbered songs.
 - **Playlists:** "Liked songs" always comes first, then the user's own playlists and "New playlist". David said this section is good.
+- Built in 0.7. Choices made there, not yet judged by David: songs without any artist are together under "No artist" at the end of the list. A missing album artist is taken from the other songs of the same record, and "feat." guests are left off. A missing album tag means the folder, unless that folder holds songs by several people. Playlists can be renamed, deleted and reordered by dragging, and a song is in a playlist only once.
 
 **Liked songs** (David asked for liking, the place is proposed): like with the heart on now playing, by holding the cover, or from the song's menu. Liked songs show a small filled heart in lists. Likes are saved on the phone only. If a file is moved or renamed, try to match it again by its tags, so a Syncthing tidy-up doesn't lose likes.
 
 **12. Search** (asked for, layout proposed): one box for everything, with results under Folders, Albums, Artists and Songs. Results appear while typing, from the saved library.
+- Built in 0.8. The search button is at the top right on Home, Folders and Library.
+- Choices made there, not yet judged by David: tapping a song plays it straight away and the queue carries on after it, instead of being replaced. Folders, albums and artists show the first few, with "Show all" below. Accents, capitals and apostrophes don't matter, and "acdc" finds AC/DC. Several words narrow it down, also by artist or album. Songs are found by their artist too, after matches in the title. Going back from something that was found leads to the results again.
 
 **13 and 14. Appearance and Custom colours**: see sections 5 and 6.
 
-**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
+**15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue, and Library since 0.7. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
 
 ### Gestures
 
-David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo".
+David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo" (see Messages in section 6).
 
 | Where | Gesture | What it does |
 |---|---|---|
@@ -129,6 +136,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 | Folder row | Swipe left | Pin to Home, or unpin (**decided**) |
 | Song row | Swipe left | Play next |
 | Queue row | Swipe either way | Remove from the queue |
+| Queue | Pull down at the top / up at the bottom | Switch to the played songs / back to the upcoming ones |
 | Now playing cover | Swipe left / right | Next / previous song |
 | Now playing cover | Tap | Switch to lyrics. Tapping the lyrics brings the cover back (**decided**, David asked for it) |
 | Now playing cover | Press and hold | Like, or unlike. Same as the heart button |
@@ -142,7 +150,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 - Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
 - Don't add a double-tap on the cover. The app would have to wait after every tap to see if a second one follows, so lyrics would open late.
 - Because a tap on the lyrics goes back to the cover, tapping a line can't also jump to that part of the song. The lyrics button in the row does the same switch.
-- The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen.
+- The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen. Pulling its list down leads to the played songs, so the queue closes by swiping down on the title or buttons, with the queue button, or by pulling the played songs down at their top. Without played songs, pulling the list down closes it.
 
 ### Rejected, so don't bring back
 
@@ -214,7 +222,7 @@ By calculation, normal and dim text reach a contrast of at least 4.5 in all six 
 
 David asked for "a good amount" of these. The list is proposed. It was shown to them and they raised no objection beyond names and colours.
 
-Built in 0.5: colours, light/dark/follow phone, pure black and strength. The rest is still to come. The Settings screen (gear on Folders) also holds the music folders and two switches David asked for on 22 December: pause when the volume reaches zero (off at first) and pause when headphones or Bluetooth disconnect (on at first).
+Built in 0.5: colours, light/dark/follow phone, pure black and strength. Built in 0.9: everything else in the list below. The Settings screen (gear on Folders) also holds the music folders and two switches David asked for on 22 December: pause when the volume reaches zero (off at first) and pause when headphones or Bluetooth disconnect (on at first).
 
 - **Overall:** colours, light/dark/follow phone, pure black background, strength, cover blur.
 - **Now playing:** cover corner rounding, wavy or straight progress bar, info at the bottom (off, one line, two lines).
@@ -222,11 +230,20 @@ Built in 0.5: colours, light/dark/follow phone, pure black and strength. The res
 - **Lyrics:** text size, left or centred, and how fast and soft they scroll (asked for 22 December).
 - **Bottom bar:** tab names on or off, choose and reorder tabs.
 
+Choices made in 0.9, not yet judged by David. Everything starts as it looked in 0.8:
+- Cover blur is off (plain background), slight, or strong (as before). Off also gives the small buttons the theme's own colour.
+- Cover corners are square, slight, rounded or very round. They only change now playing.
+- One info line is the album line, or the file line when the song has no album.
+- Row size also changes the covers and icons in the rows, but not the text.
+- Lyrics scroll quick, gentle (as before) or very gentle. Very gentle speeds up a little when lines follow each other quickly, so it doesn't fall behind.
+
+**Messages** (asked for 22 December: the bars at the bottom stayed "way too long", in "an annoying spot"): a small pill at the top of the screen, as wide as its text, for 1.5 seconds, or 2.5 with an Undo button. A tap sends it away. One switch in the settings turns them off. Two still show then: a song that can't be played, and Undo after deleting a playlist, because a playlist can't be brought back any other way. The place and the times are proposed.
+
 ## 7. How playback should behave
 
 The features are decided. The exact rules are proposed, so confirm them by letting David try them.
 
-- **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again reshuffles what's left.
+- **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again turns it off and puts the upcoming songs back in their normal order (changed 22 December: David never asked for a second tap to reshuffle).
 - **Consume** removes a song once it finishes or is skipped. Going back past a consumed song is not possible, so "previous" restarts the current one.
 - **Repeat** cycles off, all, one. Decide what repeat all means while consume is on. Suggestion: consume wins.
 - **Single** (stop after this song) is in the three-dot menu on now playing. It works once, then switches itself off.
@@ -274,11 +291,11 @@ Goal: David can use it instead of Booming Music for a few days.
 
 **In:** choosing the music folder and scanning it; Folders; Queue with shuffle, consume, repeat, clear, remove and drag; now playing; lyrics from `.lrc`; mini player; swipe to add, play next or remove; the now playing and mini player gestures, except liking; notification and headset controls; the three colour choices in light and dark; remembering the queue.
 
-**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search, choosing tabs, the remaining gestures, and the rest of the appearance settings.
+**Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search (built in 0.8), choosing tabs, the remaining gestures, and the rest of the appearance settings (built in 0.9).
 
 **Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
 
-Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue. The heart on now playing stays hidden until liked songs exist.
+Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue.
 
 ### Suggested order
 

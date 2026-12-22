@@ -30,6 +30,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.crate.player.library.Covers
 import app.crate.player.library.FileTags
 import app.crate.player.library.Library
+import app.crate.player.library.PlaylistDatabase
+import app.crate.player.library.Playlists
+import app.crate.player.library.ScanState
 import app.crate.player.library.Song
 import app.crate.player.library.SongDatabase
 import app.crate.player.playback.PlayQueue
@@ -42,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -71,6 +75,9 @@ abstract class ScreenTest {
     protected val context: Context = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private lateinit var database: SongDatabase
+    private lateinit var covers: Covers
+    private lateinit var playlistDatabase: PlaylistDatabase
+    protected lateinit var playlists: Playlists
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var songs: List<Song>
@@ -85,7 +92,7 @@ abstract class ScreenTest {
         // The simulated phone crashes when its first picture files are opened by several threads at once.
         BitmapFactory.decodeFile(temp.newFile().path)
         val folder = temp.newFolder("Music", "Night Ferry")
-        val covers = Covers(temp.newFolder("covers"))
+        covers = Covers(temp.newFolder("covers"))
         songs = listOf("Cast Off", "Low Water", "Harbour Lights", "Last Boat Out").mapIndexed { index, title ->
             val file = File(folder, "$title.flac").apply { writeBytes(silence) }
             // The library for reading tags and lyrics inside songs only works on a phone.
@@ -111,6 +118,8 @@ abstract class ScreenTest {
             reader = { FileTags() }, hasAccess = { true },
         )
         library.addRoot(folder.parent!!)
+        playlistDatabase = Room.inMemoryDatabaseBuilder(context, PlaylistDatabase::class.java).allowMainThreadQueries().build()
+        playlists = Playlists(scope, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle })
         val player = TestExoPlayerBuilder(context).build()
         queue = PlayQueue(player, scope, File(temp.root, "queue.json"))
         scope.launch { queue.restore(songs.associateBy { it.path }) }
@@ -124,7 +133,7 @@ abstract class ScreenTest {
             val appearance by settings.appearance.collectAsState()
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
-                CompositionLocalProvider(LocalRippleConfiguration provides null) { CrateScreen(library, queue, covers, settings) }
+                CompositionLocalProvider(LocalRippleConfiguration provides null) { CrateScreen(library, playlists, queue, covers, settings) }
             }
         }
         screen.waitUntil(10_000) {
@@ -140,7 +149,11 @@ abstract class ScreenTest {
         scope.cancel()
         queue.player.release()
         database.close()
+        playlistDatabase.close()
     }
+
+    /** A made-up cover, always the same one for the same name. */
+    protected fun coverOf(name: String?): String? = name?.let { covers.save(temp.root, picture(it.length % 4)) }
 
     /** A quiet WAV file as long as the songs say they are. */
     private val silence: ByteArray by lazy {

@@ -49,25 +49,34 @@ fun QueueScreen(
     announce: Announce,
     onOpenPlayer: () -> Unit,
     onSettings: (() -> Unit)?,
+    /** Null when searching is done from another tab. */
+    onSearch: (() -> Unit)?,
 ) {
     val current = state.current
+    val panes = rememberPanes()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TabTitle("Queue", onSettings)
-        QueueList(state, queue, announce, Modifier.weight(1f)) {
-            if (current == null) {
-                item(key = "empty") {
-                    Text(
-                        "Nothing here yet. Open a folder and tap Shuffle or Play, or add songs with the button next to them.",
-                        Modifier.padding(20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        TabTitle("Queue", onSettings, onSearch)
+        QueuePanes(panes, state.played, state.next.size, active = true, playsAgain(queue, panes), Modifier.weight(1f)) {
+            QueueList(state, queue, announce) {
+                if (current == null) {
+                    item(key = "empty") {
+                        Text(
+                            if (state.played.isEmpty()) {
+                                "Nothing here yet. Open a folder and tap Shuffle or Play, or add songs with the button next to them."
+                            } else {
+                                "That was the last song. Pull down to play one again, or open a folder for something else."
+                            },
+                            Modifier.padding(20.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    item(key = "playing now") { SectionTitle(if (state.stopped) "Carry on with" else "Playing now") }
+                    item(key = "current") {
+                        key(current.id) { CurrentRow(state, current, queue, announce, onOpenPlayer) }
+                    }
+                    if (state.next.isNotEmpty()) item(key = "next") { SectionTitle("Next songs (${state.next.size})") }
                 }
-            } else {
-                item(key = "playing now") { SectionTitle(if (state.stopped) "Carry on with" else "Playing now") }
-                item(key = "current") {
-                    key(current.id) { CurrentRow(state, current, queue, announce, onOpenPlayer) }
-                }
-                if (state.next.isNotEmpty()) item(key = "next") { SectionTitle("Next songs (${state.next.size})") }
             }
         }
         // The same buttons as on now playing.
@@ -80,7 +89,7 @@ fun QueueScreen(
             ConsumeButton(state, queue)
             RepeatButton(state, queue)
             ModeButton(R.drawable.ic_clear, "Clear", on = false, spoken = null) {
-                if (state.entries.isNotEmpty()) announce("Cleared the queue", queue.clear())
+                if (state.entries.isNotEmpty() || state.played.isNotEmpty()) announce("Cleared the queue", queue.clear())
             }
         }
     }
@@ -92,23 +101,33 @@ fun QueueScreen(
  */
 @Composable
 fun QueuePanel(state: QueueState, queue: PlayQueue, sheet: Sheet, announce: Announce, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize()) {
-        Row {
-            Box(Modifier.weight(1f).alignByBaseline()) { SectionTitle("Next songs (${state.next.size})") }
-            TextButton({ announce("Cleared the queue", queue.clear()) }, Modifier.padding(end = 8.dp).alignByBaseline()) { Text("Clear") }
-        }
-        QueueList(state, queue, announce, Modifier.weight(1f), sheet) {
-            if (state.next.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        "Nothing after this song.",
-                        Modifier.padding(20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    val panes = rememberPanes()
+    // Opens at the upcoming songs every time.
+    LaunchedEffect(sheet.visible) { if (!sheet.visible) panes.reset() }
+    QueuePanes(panes, state.played, state.next.size, active = sheet.isOpen, playsAgain(queue, panes), modifier.fillMaxSize()) {
+        Column {
+            Row {
+                Box(Modifier.weight(1f).alignByBaseline()) { SectionTitle("Next songs (${state.next.size})") }
+                TextButton({ announce("Cleared the queue", queue.clear()) }, Modifier.padding(end = 8.dp).alignByBaseline()) { Text("Clear") }
+            }
+            QueueList(state, queue, announce, Modifier.weight(1f), sheet) {
+                if (state.next.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            "Nothing after this song.",
+                            Modifier.padding(20.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+private fun playsAgain(queue: PlayQueue, panes: Panes) = { entry: QueueEntry ->
+    queue.playAgain(entry.id)
+    panes.show(played = false)
 }
 
 /** The upcoming songs, below whatever [above] puts there. */
@@ -117,7 +136,7 @@ private fun QueueList(
     state: QueueState,
     queue: PlayQueue,
     announce: Announce,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     panel: Sheet? = null,
     above: LazyListScope.() -> Unit,
 ) {
@@ -154,7 +173,7 @@ private fun QueueList(
     val edges = Modifier.fadedEdges {
         if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
     }
-    LazyColumn(modifier.fillMaxWidth().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(modifier.fillMaxSize().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
         above()
         items(next, key = { it.id }, contentType = { "song" }) { entry ->
             ReorderableItem(reorder, entry.id) {
@@ -163,7 +182,7 @@ private fun QueueList(
                         title = entry.song.title,
                         subtitle = artistAndLength(entry.song),
                         onClick = { queue.jumpTo(entry.id) },
-                        leading = { Cover(entry.song.cover, 44.dp) },
+                        leading = queueCover(entry),
                     ) {
                         SymbolButton(R.drawable.ic_close, "Remove ${entry.song.title}") { remove(entry, queue, announce) }
                         IconButton(
@@ -191,7 +210,7 @@ private fun CurrentRow(
             subtitle = artistAndLength(current.song),
             highlighted = true,
             onClick = onOpenPlayer,
-            leading = { Cover(current.song.cover, 44.dp) },
+            leading = queueCover(current),
         ) {
             IconButton(queue::togglePlaying) {
                 Icon(
@@ -203,6 +222,11 @@ private fun CurrentRow(
         }
     }
 }
+
+/** Null when the user wants plain text rows. */
+@Composable
+fun queueCover(entry: QueueEntry): (@Composable () -> Unit)? =
+    if (LocalDetails.current.queueCovers) ({ Cover(entry.song.cover, 44.dp) }) else null
 
 private fun remove(entry: QueueEntry, queue: PlayQueue, announce: Announce) =
     announce("Removed ${entry.song.title}", queue.remove(entry.id))

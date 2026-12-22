@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.crate.player.settings.ColourPair
 import app.crate.player.settings.Colours
 import app.crate.player.settings.Mode
@@ -129,6 +130,32 @@ class SettingsScreensTest : ScreenTest() {
         assertTrue(settings.behaviour.value.pauseAtZeroVolume)
         assertFalse(settings.behaviour.value.pauseOnDisconnect)
         assertEquals(settings.behaviour.value, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).behaviour.value)
+    }
+
+    @Test
+    fun messagesAreShortAndCanBeSwitchedOff() {
+        val pushDown = {
+            screen.onNode(SemanticsMatcher("mini") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open now playing"
+            }).performTouchInput { swipeDown(startY = 10f, endY = 150f) }
+            screen.waitForIdle()
+        }
+        pushDown()
+        screen.onNodeWithText("Stopped").assertIsDisplayed()
+        save("message")
+        screen.mainClock.advanceTimeBy(3000)
+        screen.onNodeWithText("Stopped").assertDoesNotExist()
+
+        queue.togglePlaying()
+        screen.waitForIdle()
+        button("Settings").performClick()
+        tap("Pop-up messages")
+        save("messages-off")
+        assertFalse(settings.behaviour.value.messages)
+        assertFalse(Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).behaviour.value.messages)
+        pushDown()
+        assertTrue(queue.state.value!!.stopped)
+        screen.onNodeWithText("Stopped").assertDoesNotExist()
     }
 
     /** Pictures of the main screens in every look. They only show that nothing crashes. */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +41,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -82,9 +87,14 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Repeat
+import app.crate.player.settings.Blur
+import app.crate.player.settings.Corners
+import app.crate.player.settings.InfoLines
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What is only read from the file while its song is on now playing. */
@@ -100,33 +110,61 @@ fun NowPlayingScreen(
     settled: Boolean,
     showLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
-    onOpenFolder: (String) -> Unit,
+    liked: Boolean,
+    onLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    links: SongLinks,
     onStop: () -> Unit,
     announce: Announce,
     modifier: Modifier = Modifier,
 ) {
     val song = current.song
-    // Null while it is being read.
-    val extras by produceState<Pair<String, SongExtras>?>(null, song.path) {
-        value = song.path to withContext(Dispatchers.IO) {
-            File(song.path).let { SongExtras(findLyrics(it), flacBits(it)) }
+    // The song itself only changes once its cover has slid in. What is written about it doesn't wait for that.
+    var swipedTo by remember { mutableStateOf<QueueEntry?>(null) }
+    val coming = swipedTo?.takeIf { it.id != current.id }
+    LaunchedEffect(current.id) { if (swipedTo?.id == current.id) swipedTo = null }
+    val written = (coming ?: current).song
+
+    // Read for the neighbours as well, so that it is there when they are swiped to.
+    val extras = remember { HashMap<String, SongExtras>() }
+    var readings by remember { mutableIntStateOf(0) }
+    LaunchedEffect(song.path, state.following?.song?.path, state.preceding?.song?.path) {
+        suspend fun read(path: String) {
+            if (path !in extras) extras[path] = withContext(Dispatchers.IO) { File(path).let { SongExtras(findLyrics(it), flacBits(it)) } }
         }
+        if (song.path !in extras) {
+            read(song.path)
+            readings++
+        }
+        val neighbours = listOfNotNull(state.following, state.preceding).map { it.song.path }
+        // Not while a cover may still be sliding.
+        delay(500)
+        neighbours.forEach { read(it) }
+        extras.keys.retainAll(neighbours.toSet() + song.path)
     }
-    val known = extras?.takeIf { it.first == song.path }?.second
+    // Null while it is being read.
+    fun extrasOf(song: Song) = readings.let { extras[song.path] }
+    val known = extrasOf(song)
+
+    val beat = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
 
     val covers = LocalCovers.current
-    LaunchedEffect(state.following, state.preceding) {
+    val details = LocalDetails.current
+    val blur = details.blur
+    val coverShape = RoundedCornerShape(details.corners.radius)
+    LaunchedEffect(state.following, state.preceding, blur) {
         // Ready before a swipe or the end of the song brings them on screen.
         listOfNotNull(state.following, state.preceding).forEach { entry ->
             entry.song.cover?.let {
                 covers?.loadLarge(it)
-                covers?.loadBlurred(it)
+                if (blur != Blur.Off) covers?.loadBlurred(it, blur)
             }
         }
     }
 
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Backdrop(song.cover)
+        Backdrop(song.cover.takeIf { blur != Blur.Off }, blur)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Only this part changes for lyrics and the queue. Everything below it stays put.
             val upper = @Composable { space: Modifier ->
@@ -147,19 +185,31 @@ fun NowPlayingScreen(
                         if (lyrics) {
                             LyricsView(current.id, known != null, known?.lyrics, queue) { onShowLyrics(false) }
                         } else {
-                            SwipeThrough(state, current, queue, Modifier.fillMaxSize()) { entry ->
+                            SwipeThrough(state, current, queue, Modifier.fillMaxSize(), { swipedTo = it }) { entry ->
                                 Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
                                     LargeCover(
                                         entry.song.cover,
+                                        coverShape,
                                         Modifier
-                                            .clip(RoundedCornerShape(24.dp))
-                                            .clickable(onClickLabel = "Show the lyrics") { onShowLyrics(true) }
+                                            .clip(coverShape)
+                                            .combinedClickable(
+                                                onClickLabel = "Show the lyrics",
+                                                onLongClickLabel = if (liked) "Unlike" else "Like",
+                                                onLongClick = {
+                                                    onLike()
+                                                    scope.launch {
+                                                        beat.snapTo(0f)
+                                                        beat.animateTo(1f, tween(1400))
+                                                    }
+                                                },
+                                            ) { onShowLyrics(true) }
                                             .semantics { contentDescription = "Cover" },
                                     )
                                 }
                             }
                         }
                     }
+                    HeldHeart(liked, { beat.value }, Modifier.align(Alignment.Center))
                     // Made as soon as now playing has settled, so it only has to move when it is wanted.
                     if (settled || queueSheet.visible) {
                         QueuePanel(
@@ -179,14 +229,16 @@ fun NowPlayingScreen(
             val controls = @Composable { space: Modifier ->
                 Column(space.padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Titles(song, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, { onOpenFolder(song.folder) }, onStop)
+                        Titles(written, links.artist, Modifier.weight(1f))
+                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onStop, Modifier.dotsAtTheEdge())
                     }
-                    ProgressBar(current, state.playing, queue)
+                    ProgressBar(current, state.playing, queue, coming)
                     PlayButtons(state, queue)
                     Modes(
                         state,
                         queue,
+                        liked = liked,
+                        onLike = onLike,
                         showLyrics = showLyrics && !queueSheet.isOpen,
                         onLyrics = {
                             // From the queue, this always leads to the lyrics.
@@ -196,10 +248,10 @@ fun NowPlayingScreen(
                         queueOpen = queueSheet.isOpen,
                         onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
                     )
-                    Info(song, known?.bits) { onOpenFolder(song.folder) }
+                    Info(details.info, written, extrasOf(written)?.bits, links)
                 }
             }
-            CompositionLocalProvider(LocalGlass provides glassFrom(song.cover)) {
+            CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
                 if (maxWidth > maxHeight) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         upper(Modifier.weight(1f))
@@ -216,6 +268,42 @@ fun NowPlayingScreen(
     }
 }
 
+/** Lines the dots themselves up with the end of the progress bar, instead of the wide button around them. */
+private fun Modifier.dotsAtTheEdge() = layout { measurable, constraints ->
+    val button = measurable.measure(constraints)
+    // The dots are 4 dp wide, in the middle of the button.
+    val beside = button.width / 2 - 2.dp.roundToPx()
+    layout(button.width - beside, button.height) { button.placeRelative(0, 0) }
+}
+
+private val Corners.radius
+    get() = when (this) {
+        Corners.Square -> 0.dp
+        Corners.Slight -> 10.dp
+        Corners.Rounded -> 24.dp
+        Corners.Round -> 48.dp
+    }
+
+/** Shows for a moment what holding the cover did. [beat] runs from 0 to 1. */
+@Composable
+private fun HeldHeart(liked: Boolean, beat: () -> Float, modifier: Modifier) {
+    val showing by remember { derivedStateOf { beat() < 1f } }
+    if (!showing) return
+    val colours = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .graphicsLayer {
+                val grown = (beat() * 5).coerceAtMost(1f)
+                alpha = grown.coerceAtMost((1 - beat()) * 4)
+                scaleX = 0.6f + 0.4f * grown
+                scaleY = scaleX
+            }
+            .size(112.dp)
+            .background(colours.primary, CircleShape),
+        Alignment.Center,
+    ) { Symbol(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, Modifier.size(56.dp), colours.onPrimary) }
+}
+
 private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togetherWith fadeOut(tween(150))
 
 /**
@@ -223,16 +311,16 @@ private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togeth
  * one before in a single go, because layers of this size are a lot of work for a simple phone.
  */
 @Composable
-private fun Backdrop(cover: String?) {
+private fun Backdrop(cover: String?, blur: Blur) {
     val loader = LocalCovers.current
     val colours = MaterialTheme.colorScheme
     val surface = colours.surface
     val strength = remember(colours) { colours.fadeOverCover() }
     val fade = remember { Animatable(1f) }
     var below by remember { mutableStateOf<ImageBitmap?>(null) }
-    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it) }?.asImageBitmap()) }
-    LaunchedEffect(cover) {
-        val picture = cover?.let { loader?.loadBlurred(it) }?.asImageBitmap()
+    var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it, blur) }?.asImageBitmap()) }
+    LaunchedEffect(cover, blur) {
+        val picture = cover?.let { loader?.loadBlurred(it, blur) }?.asImageBitmap()
         if (picture?.asAndroidBitmap() === above?.asAndroidBitmap()) return@LaunchedEffect
         fade.snapTo(0f)
         below = above
@@ -255,7 +343,7 @@ private fun DrawScope.drawFilling(picture: ImageBitmap, alpha: Float, tint: Colo
 }
 
 @Composable
-private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, tween(300), "titles") {
+private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) = Crossfade(song, modifier, tween(200), "titles") {
     Column {
         Text(
             it.title,
@@ -267,6 +355,11 @@ private fun Titles(song: Song, modifier: Modifier) = Crossfade(song, modifier, t
         // Keeps its line without an artist, so the buttons are in the same place for every song.
         Text(
             it.artist.orEmpty(),
+            if (onOpenArtist != null && it.artist != null) {
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Show this artist", onClick = onOpenArtist)
+            } else {
+                Modifier
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
@@ -304,11 +397,12 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
 private fun SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
     BouncyButton(Modifier.size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
 
-/** The heart belongs between consume and lyrics. It comes once liked songs exist. */
 @Composable
 private fun Modes(
     state: QueueState,
     queue: PlayQueue,
+    liked: Boolean,
+    onLike: () -> Unit,
     showLyrics: Boolean,
     onLyrics: () -> Unit,
     queueOpen: Boolean,
@@ -317,6 +411,7 @@ private fun Modes(
     ShuffleButton(state, queue)
     RepeatButton(state, queue)
     ConsumeButton(state, queue)
+    ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
     ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
     ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
 }
@@ -326,13 +421,13 @@ private val LocalGlass = compositionLocalOf<State<Color>?> { null }
 
 /** The cover's own colour, light enough to stand out. The blurred cover shines through, like frosted glass. */
 @Composable
-private fun glassFrom(cover: String?): State<Color> {
+private fun glassFrom(cover: String?, blur: Blur): State<Color> {
     val loader = LocalCovers.current
     val colours = MaterialTheme.colorScheme
     val dark = colours.surface.luminance() < 0.5f
     val plain = colours.onSurface.copy(alpha = 0.16f)
-    val glass by produceState(plain, cover, plain) {
-        val hue = cover?.let { loader?.loadColour(it) }
+    val glass by produceState(plain, cover, plain, blur) {
+        val hue = cover?.let { loader?.loadColour(it, blur) }
         value = hue?.let { (h, s) -> Color.hsl(h, s, if (dark) 0.72f else 0.45f, 0.34f) } ?: plain
     }
     return animateColorAsState(glass, tween(400), label = "glass")
@@ -340,7 +435,7 @@ private fun glassFrom(cover: String?): State<Color> {
 
 @Composable
 fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
-    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
+    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::toggleShuffle)
 
 @Composable
 fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
@@ -400,23 +495,30 @@ fun RowScope.ModeButton(
 }
 
 @Composable
-private fun Info(song: Song, bits: Int?, onOpenFolder: () -> Unit) = Column(
-    Modifier
-        .fillMaxWidth()
-        .padding(vertical = 4.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .clickable(onClickLabel = "Open its folder", onClick = onOpenFolder)
-        .padding(8.dp),
+private fun Info(lines: InfoLines, song: Song, bits: Int?, links: SongLinks) = Column(
+    Modifier.fillMaxWidth().padding(vertical = 4.dp),
 ) {
-    for (line in listOf(albumLine(song), fileLine(song, bits))) {
-        Text(
-            line,
-            Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    if (lines == InfoLines.Off) return@Column
+    val about = albumLine(song)
+    // A single line is more use with something in it.
+    val first = if (lines == InfoLines.One && about.isEmpty()) fileLine(song, bits) else about
+    InfoLine(first, if (links.album != null) "Show this album" else "Open its folder", links.album ?: links.folder)
+    if (lines == InfoLines.Two) InfoLine(fileLine(song, bits), "Open its folder", links.folder)
+}
+
+@Composable
+private fun InfoLine(line: String, leadsTo: String, onOpen: () -> Unit) {
+    Text(
+        line,
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = leadsTo, onClick = onOpen)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

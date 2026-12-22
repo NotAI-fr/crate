@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.library.Album
 import app.crate.player.library.Folder
+import app.crate.player.library.Recent
 import app.crate.player.library.ScanState
 import app.crate.player.library.sharedFolder
 import app.crate.player.playback.PlayQueue
@@ -39,17 +43,19 @@ import app.crate.player.playback.QueueState
 fun HomeScreen(
     top: Folder,
     pinned: List<Folder>,
-    new: List<Folder>,
+    recent: Recent,
     state: QueueState,
     queue: PlayQueue,
     scan: ScanState,
     actions: SongActions,
     pins: Pins,
     onOpen: (Folder) -> Unit,
+    onOpenAlbum: (Album) -> Unit,
     onOpenPlayer: () -> Unit,
     onSettings: () -> Unit,
+    onSearch: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    TabTitle("Home", onSettings)
+    TabTitle("Home", onSettings, onSearch)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (scan is ScanState.Reading || top.songCount == 0) {
             item(key = "scan") {
@@ -84,18 +90,31 @@ fun HomeScreen(
                 }
             }
             items(pinned, key = { "pinned ${it.path}" }, contentType = { "folder" }) { folder ->
-                HomeFolder(
-                    folder, songs(folder.songCount), Modifier.animateItem(), actions,
-                    SwipeAction("Unpin", R.drawable.ic_unpin, takesRowAway = true) { pins.toggle(folder) },
-                ) { onOpen(folder) }
+                PinnedFolder(folder, Modifier.animateItem(), actions, pins) { onOpen(folder) }
             }
-            if (new.isNotEmpty()) {
-                item(key = "new") { Box(Modifier.animateItem()) { SectionTitle("New folders") } }
-                items(new, key = { "new ${it.path}" }, contentType = { "folder" }) { folder ->
-                    HomeFolder(
-                        folder, "${songs(folder.songCount)}, ${whenAdded(folder.added)}", Modifier.animateItem(), actions,
-                        SwipeAction("Pin to Home", R.drawable.ic_pin, takesRowAway = true) { pins.toggle(folder) },
-                    ) { onOpen(folder) }
+            if (recent.songs.isNotEmpty()) {
+                item(key = "songs") { Box(Modifier.animateItem()) { SectionTitle("Recently added songs") } }
+                itemsIndexed(recent.songs, key = { _, song -> "song ${song.path}" }, contentType = { _, _ -> "song" }) { index, song ->
+                    SongRow(
+                        song,
+                        listOfNotNull(song.artist, whenAdded(song.added)).joinToString(", "),
+                        song.path == state.current?.song?.path,
+                        actions,
+                        { actions.play(recent.songs, index) },
+                        Modifier.animateItem(),
+                    )
+                }
+            }
+            if (recent.albums.isNotEmpty()) {
+                item(key = "albums") {
+                    Column(Modifier.animateItem()) {
+                        SectionTitle("Recently added albums")
+                        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
+                            items(recent.albums, key = { it.key }) { album ->
+                                AlbumTile(album, album.artist.orEmpty()) { onOpenAlbum(album) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -149,19 +168,12 @@ private fun CarryOn(state: QueueState, current: QueueEntry, top: Folder, queue: 
 }
 
 @Composable
-private fun HomeFolder(
-    folder: Folder,
-    subtitle: String,
-    modifier: Modifier,
-    actions: SongActions,
-    left: SwipeAction,
-    onOpen: () -> Unit,
-) = SwipeRow(
+private fun PinnedFolder(folder: Folder, modifier: Modifier, actions: SongActions, pins: Pins, onOpen: () -> Unit) = SwipeRow(
     modifier,
     right = SwipeAction("Add to queue", R.drawable.ic_queue_add) { actions.add(folder.allSongs) },
-    left = left,
+    left = SwipeAction("Unpin", R.drawable.ic_unpin, takesRowAway = true) { pins.toggle(folder) },
 ) {
-    ItemRow(folder.name, subtitle, onClick = onOpen, leading = { IconTile(R.drawable.ic_folder_filled) }) {
+    ItemRow(folder.name, songs(folder.songCount), onClick = onOpen, leading = { IconTile(R.drawable.ic_folder_filled) }) {
         SymbolButton(R.drawable.ic_shuffle, "Shuffle ${folder.name}") { actions.shuffle(folder.allSongs) }
         SymbolButton(R.drawable.ic_play, "Play ${folder.name}") { actions.play(folder.allSongs) }
     }

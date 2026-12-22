@@ -41,6 +41,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -66,16 +67,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.library.Covers
 import app.crate.player.playback.Undo
+import app.crate.player.settings.Blur
+import app.crate.player.settings.RowSize
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.withSign
@@ -202,10 +207,27 @@ fun RowScope.BigButton(
 
 /** The square with an icon in front of a row. */
 @Composable
-fun IconTile(@DrawableRes icon: Int, size: Dp = 48.dp) = Box(
-    Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
-    contentAlignment = Alignment.Center,
-) { Symbol(icon, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+fun IconTile(@DrawableRes icon: Int, size: Dp = 48.dp, main: Boolean = false) {
+    val colours = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(size).background(if (main) colours.primary else colours.primaryContainer, RoundedCornerShape(size * 0.29f)),
+        contentAlignment = Alignment.Center,
+    ) { Symbol(icon, Modifier.size(size / 2), if (main) colours.onPrimary else colours.onPrimaryContainer) }
+}
+
+private val RowSize.scale
+    get() = when (this) {
+        RowSize.Compact -> 0.8f
+        RowSize.Normal -> 1f
+        RowSize.Large -> 1.25f
+    }
+
+private val RowSize.margin
+    get() = when (this) {
+        RowSize.Compact -> 0.dp
+        RowSize.Normal -> 6.dp
+        RowSize.Large -> 8.dp
+    }
 
 /** A row with something in front, a title, a line below it and buttons at the end. */
 @Composable
@@ -215,11 +237,12 @@ fun ItemRow(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)?,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colours = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
+    val size = LocalDetails.current.rows
     Row(
         modifier
             .fillMaxWidth()
@@ -227,12 +250,17 @@ fun ItemRow(
             .clip(shape)
             .then(if (highlighted) Modifier.background(colours.soft) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 60.dp)
-            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            .heightIn(min = 60.dp * size.scale)
+            .padding(start = 12.dp, top = size.margin, bottom = size.margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
-        Spacer(Modifier.width(14.dp))
+        if (leading != null) {
+            // Makes covers and icons as big as the rows, whatever they are. Text keeps its size.
+            val density = LocalDensity.current
+            val scaled = remember(density, size) { Density(density.density * size.scale, density.fontScale / size.scale) }
+            CompositionLocalProvider(LocalDensity provides scaled, content = leading)
+            Spacer(Modifier.width(14.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -274,7 +302,7 @@ fun <T> whenQuiet(value: T, unseen: Boolean): T {
  * For a list straight on a picture, where a hard edge would show. [scrolled] is how far the list is
  * from its start, so that its first line isn't faded while it is at rest.
  */
-fun Modifier.fadedEdges(scrolled: () -> Float = { Float.MAX_VALUE }) = this
+fun Modifier.fadedEdges(atEnd: Boolean = true, scrolled: () -> Float = { Float.MAX_VALUE }) = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -285,7 +313,7 @@ fun Modifier.fadedEdges(scrolled: () -> Float = { Float.MAX_VALUE }) = this
                 0f to if (top > 0f) Color.Transparent else Color.Black,
                 top to Color.Black,
                 1 - edge to Color.Black,
-                1f to Color.Transparent,
+                1f to if (atEnd) Color.Transparent else Color.Black,
             ),
             blendMode = BlendMode.DstIn,
         )
@@ -385,27 +413,35 @@ class CoverLoader(private val covers: Covers) {
     private val small = Recent(8 * 1024 * 1024)
     // Room for the song that is playing and the ones on either side.
     private val large = Recent(10 * 1024 * 1024)
-    private val blurred = Recent(256 * 1024)
+    private val medium = Recent(6 * 1024 * 1024)
+    private val blurred = Recent(256 * 1024) // By cover and how blurred it is.
 
     fun ready(key: String): Bitmap? = small[key]
+
+    /** Half as wide as the large cover. Until it is there, the small one. */
+    fun readyMedium(key: String): Bitmap? = medium[key] ?: small[key]
 
     /** The large cover, or the small one until that is there. */
     fun readyLarge(key: String): Bitmap? = large[key] ?: small[key]
 
-    fun readyBlurred(key: String): Bitmap? = blurred[key]
+    fun readyBlurred(key: String, blur: Blur): Bitmap? = blurred["$key $blur"]
 
     suspend fun load(key: String): Bitmap? = load(small, key) { BitmapFactory.decodeFile(covers.small(key).path) }
 
     suspend fun loadLarge(key: String): Bitmap? = load(large, key) { BitmapFactory.decodeFile(covers.large(key).path) }
 
+    suspend fun loadMedium(key: String): Bitmap? = load(medium, key) {
+        BitmapFactory.decodeFile(covers.large(key).path, BitmapFactory.Options().apply { inSampleSize = 2 })
+    }
+
     /** A tiny soft version, made to be stretched over the whole screen. */
-    suspend fun loadBlurred(key: String): Bitmap? = load(blurred, key) {
-        BitmapFactory.decodeFile(covers.small(key).path)?.let(::blur)
+    suspend fun loadBlurred(key: String, blur: Blur): Bitmap? = load(blurred, "$key $blur") {
+        BitmapFactory.decodeFile(covers.small(key).path)?.let { blurred(it, blur.reach) }
     }
 
     /** The hue and saturation of the cover as a whole. */
-    suspend fun loadColour(key: String): Pair<Float, Float>? {
-        val picture = loadBlurred(key) ?: return null
+    suspend fun loadColour(key: String, blur: Blur): Pair<Float, Float>? {
+        val picture = loadBlurred(key, blur) ?: return null
         return withContext(Dispatchers.Default) {
             val pixels = IntArray(picture.width * picture.height)
             picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
@@ -425,12 +461,19 @@ class CoverLoader(private val covers: Covers) {
         }
 }
 
-private fun blur(picture: Bitmap): Bitmap {
+/** How far the colours run into each other, in pixels of the tiny picture. */
+private val Blur.reach
+    get() = when (this) {
+        Blur.Off -> 0
+        Blur.Slight -> 2
+        Blur.Strong -> 6
+    }
+
+private fun blurred(picture: Bitmap, reach: Int): Bitmap {
     val size = 48
     var from = IntArray(size * size)
     var to = IntArray(size * size)
     Bitmap.createScaledBitmap(picture, size, size, true).getPixels(from, 0, size, 0, 0, size, size)
-    val reach = 6
     // Averaging each pixel with its neighbours three times over looks like a real blur. Each round
     // goes along the rows and turns the picture, so two rounds cover both directions.
     repeat(6) {
@@ -457,22 +500,32 @@ private fun blur(picture: Bitmap): Bitmap {
 val LocalCovers = compositionLocalOf<CoverLoader?> { null }
 
 @Composable
-fun Cover(key: String?, size: Dp) {
+fun Cover(key: String?, size: Dp, shape: Shape = RoundedCornerShape(size / 5)) {
     val loader = LocalCovers.current
     val picture by produceState(key?.let { loader?.ready(it) }, key) {
         value = key?.let { loader?.load(it) }
     }
-    CoverPicture(picture, RoundedCornerShape(size / 5), Modifier.size(size))
+    CoverPicture(picture, shape, Modifier.size(size))
+}
+
+/** For covers that are bigger than in a list, but don't fill the screen. */
+@Composable
+fun MediumCover(key: String?, size: Dp, shape: Shape = RoundedCornerShape(18.dp)) {
+    val loader = LocalCovers.current
+    val picture by produceState(key?.let { loader?.readyMedium(it) }, key) {
+        value = key?.let { loader?.loadMedium(it) }
+    }
+    CoverPicture(picture, shape, Modifier.size(size))
 }
 
 /** The cover on now playing. Fills the square it is given. */
 @Composable
-fun LargeCover(key: String?, modifier: Modifier = Modifier) {
+fun LargeCover(key: String?, shape: Shape, modifier: Modifier = Modifier) {
     val loader = LocalCovers.current
     val picture by produceState(key?.let { loader?.readyLarge(it) }, key) {
         value = key?.let { loader?.loadLarge(it) }
     }
-    CoverPicture(picture, RoundedCornerShape(24.dp), modifier.aspectRatio(1f))
+    CoverPicture(picture, shape, modifier.aspectRatio(1f))
 }
 
 @Composable

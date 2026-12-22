@@ -21,6 +21,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.SideEffect
@@ -58,6 +59,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
+import app.crate.player.settings.BarShape
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -119,8 +121,11 @@ fun SwipeThrough(
     current: QueueEntry,
     queue: PlayQueue,
     modifier: Modifier = Modifier,
+    /** Hears which song a swipe is bringing as soon as the finger lets go, or null when it won't come after all. */
+    onComing: (QueueEntry?) -> Unit = {},
     content: @Composable (QueueEntry) -> Unit,
 ) {
+    DisposableEffect(Unit) { onDispose { onComing(null) } }
     var width by remember { mutableFloatStateOf(0f) }
     val before = remember { Before() }
     val arrival = remember(current.id) {
@@ -203,8 +208,11 @@ fun SwipeThrough(
                             if (queue.state.value?.current?.id == now.current?.id) {
                                 before.carried = { offset.value - end }
                                 change()
+                            } else {
+                                onComing(null)
                             }
                         }
+                        onComing(target)
                         scope.launch {
                             offset.animateTo(end, sliding, velocity)
                             before.pending?.invoke()
@@ -236,7 +244,7 @@ fun SwipeThrough(
 private val sliding = spring(stiffness = 350f, visibilityThreshold = 1f)
 
 /** Overshoots by a hair, like the buttons. */
-private val settling = spring<Float>(dampingRatio = 0.75f, stiffness = 300f)
+val settling = spring<Float>(dampingRatio = 0.75f, stiffness = 300f)
 const val FLING = 900f
 
 private val GRIP = 10.dp
@@ -258,12 +266,18 @@ fun GraspableThumb() = Spacer(Modifier.size(width = GRIP * 2, height = 24.dp))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
-    val length = current.song.durationMs
+fun ProgressBar(
+    current: QueueEntry,
+    playing: Boolean,
+    queue: PlayQueue,
+    /** The song a swipe is bringing. The bar already shows its start. */
+    coming: QueueEntry? = null,
+) {
+    val length = (coming ?: current).song.durationMs
     var position by playedPosition(queue, current.id, everyMs = 250)
     // Where the finger is holding the bar. The song only jumps when it lets go.
     var held by remember(current.id) { mutableStateOf<Float?>(null) }
-    val shown = held?.let { (it * length).toLong() } ?: position
+    val shown = held?.let { (it * length).toLong() } ?: if (coming != null) 0 else position
     val fraction = if (length > 0) (shown / length.toFloat()).coerceIn(0f, 1f) else 0f
 
     val slider = remember { SliderState(fraction) }
@@ -298,14 +312,15 @@ fun ProgressBar(current: QueueEntry, playing: Boolean, queue: PlayQueue) {
     }
 }
 
-/** Wavy up to where the song is, straight after that. The wave lies flat while paused. */
+/** Wavy up to where the song is, straight after that. The wave lies flat while paused, or when the user wants that. */
 @Composable
 fun Wave(fraction: Float, playing: Boolean) {
     val colours = MaterialTheme.colorScheme
+    val wavy = LocalDetails.current.bar == BarShape.Wavy
     val played = colours.primary
     // Light soft colours would vanish on the lightened cover behind now playing.
     val rest = if (colours.surface.luminance() > 0.5f) played.copy(alpha = 0.24f) else colours.soft
-    val height by animateFloatAsState(if (playing) 1f else 0f, label = "wave")
+    val height by animateFloatAsState(if (playing && wavy) 1f else 0f, label = "wave")
     val path = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(24.dp)) {
         val line = 4.dp.toPx()

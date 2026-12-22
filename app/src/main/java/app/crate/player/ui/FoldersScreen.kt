@@ -7,7 +7,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,15 +42,6 @@ import app.crate.player.R
 import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
 import app.crate.player.library.ScanState
-import app.crate.player.library.Song
-
-/** What can be done with songs from any list. */
-interface SongActions {
-    fun play(songs: List<Song>, startAt: Int = 0)
-    fun shuffle(songs: List<Song>)
-    fun add(songs: List<Song>)
-    fun playNext(songs: List<Song>)
-}
 
 /** The folders on Home, and how to change them. */
 class Pins(private val paths: List<String>, val toggle: (Folder) -> Unit) {
@@ -71,6 +61,7 @@ fun FoldersScreen(
     onSort: (FolderSort) -> Unit,
     /** Null when the settings are reached from another tab. */
     onSettings: (() -> Unit)?,
+    onSearch: () -> Unit,
 ) {
     val folder = trail.last()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -78,8 +69,9 @@ fun FoldersScreen(
             Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Trail(trail.dropLast(1), Modifier.weight(1f), onOpen)
-            SortMenu(sort, onSort)
+            Trail(trail.dropLast(1).map { it.name to { onOpen(it) } }, Modifier.weight(1f))
+            SearchButton(onSearch)
+            SortMenu("Sort folders and songs", sort, "By name and track", onSort)
             if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -95,7 +87,7 @@ fun FoldersScreen(
                     SectionTitle("Songs in this folder (${folder.songs.size})")
                 }
                 itemsIndexed(folder.songs, key = { _, song -> song.path }, contentType = { _, _ -> "song" }) { index, song ->
-                    SongRow(index + 1, song, song.path == playingPath, actions) { actions.play(folder.songs, index) }
+                    NumberedSongRow(index + 1, song, song.path == playingPath, actions) { actions.play(folder.songs, index) }
                 }
             }
             if (folder.songCount == 0 && scan == ScanState.Idle) {
@@ -112,28 +104,28 @@ fun NoMusic() = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** The folders above this one. Tapping one goes up to it. */
+/** The way back up to what is above this screen: the name of each step, and how to go there. */
 @Composable
-private fun Trail(above: List<Folder>, modifier: Modifier, onOpen: (Folder) -> Unit) {
+fun Trail(above: List<Pair<String, () -> Unit>>, modifier: Modifier) {
     val scroll = rememberScrollState()
     // The nearest folder matters most, so deep trails start at their end.
     LaunchedEffect(above.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Row(modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
-        above.forEachIndexed { index, folder ->
+        above.forEachIndexed { index, (name, open) ->
             if (index > 0) Symbol(R.drawable.ic_chevron, Modifier.padding(horizontal = 2.dp).size(20.dp))
-            TrailButton(folder.name, "Go up to this folder") { onOpen(folder) }
+            TrailButton(name, "Go up to here", open)
         }
     }
 }
 
 @Composable
-private fun SortMenu(sort: FolderSort, onSort: (FolderSort) -> Unit) {
+fun SortMenu(title: String, sort: FolderSort, byName: String, onSort: (FolderSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     SymbolButton(R.drawable.ic_sort, "Sort") { open = true }
     if (open) {
-        BottomSheet({ open = false }, header = { SectionTitle("Sort folders and songs") }) { close ->
+        BottomSheet({ open = false }, header = { SectionTitle(title) }) { close ->
             FolderSort.entries.forEach { choice ->
-                SheetRow(if (choice == FolderSort.Name) "By name and track" else "Newest first", icon = null, choice == sort) {
+                SheetRow(if (choice == FolderSort.Name) byName else "Newest first", icon = null, choice == sort) {
                     close { onSort(choice) }
                 }
             }
@@ -163,13 +155,7 @@ private fun Header(folder: Folder, scan: ScanState, actions: SongActions) {
         }
         ScanProgress(scan, showLooking = folder.songCount == 0)
         if (folder.songCount > 0) {
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                BigButton("Shuffle", R.drawable.ic_shuffle, joined(start = true), main = true) {
-                    actions.shuffle(folder.allSongs)
-                }
-                BigButton("Play", R.drawable.ic_play, joined()) { actions.play(folder.allSongs) }
-                BigButton("Queue", R.drawable.ic_queue_add, joined(end = true)) { actions.add(folder.allSongs) }
-            }
+            PlayRow(actions) { folder.allSongs }
         }
     }
 }
@@ -192,7 +178,13 @@ fun ScanProgress(scan: ScanState, showLooking: Boolean) {
 }
 
 @Composable
-private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen: () -> Unit) {
+fun FolderRow(
+    folder: Folder,
+    actions: SongActions,
+    pins: Pins?,
+    subtitle: String = songs(folder.songCount),
+    onOpen: () -> Unit,
+) {
     val add = { actions.add(folder.allSongs) }
     val pinned = pins != null && folder.path in pins
     val pinLabel = if (pinned) "Unpin from Home" else "Pin to Home"
@@ -203,7 +195,7 @@ private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen:
     ) {
         ItemRow(
             title = folder.name,
-            subtitle = songs(folder.songCount),
+            subtitle = subtitle,
             onClick = onOpen,
             leading = { IconTile(R.drawable.ic_folder_filled) },
         ) {
@@ -220,59 +212,7 @@ private fun FolderRow(folder: Folder, actions: SongActions, pins: Pins?, onOpen:
                 "More for ${folder.name}",
                 { SheetHeader(folder.name, describe(folder)) { IconTile(R.drawable.ic_folder_filled) } },
             ) {
-                listOfNotNull(
-                    MenuEntry("Shuffle", R.drawable.ic_shuffle) { actions.shuffle(folder.allSongs) },
-                    MenuEntry("Play", R.drawable.ic_play) { actions.play(folder.allSongs) },
-                    MenuEntry("Play next", R.drawable.ic_play_next) { actions.playNext(folder.allSongs) },
-                    MenuEntry("Add to queue", R.drawable.ic_queue_add, add),
-                    pins?.let { MenuEntry(pinLabel, pinIcon) { it.toggle(folder) } },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SongRow(number: Int, song: Song, playing: Boolean, actions: SongActions, onPlay: () -> Unit) {
-    val add = { actions.add(listOf(song)) }
-    val playNext = { actions.playNext(listOf(song)) }
-    SwipeRow(
-        right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add),
-        left = SwipeAction("Play next", R.drawable.ic_play_next, action = playNext),
-    ) {
-        ItemRow(
-            title = song.title,
-            subtitle = song.artist.orEmpty(),
-            highlighted = playing,
-            onClick = onPlay,
-            leading = {
-                Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
-                    if (playing) {
-                        Symbol(R.drawable.ic_playing, tint = MaterialTheme.colorScheme.accentOnSoft)
-                    } else {
-                        Text(
-                            "$number",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            },
-        ) {
-            if (song.durationMs > 0) {
-                Text(
-                    songLength(song.durationMs),
-                    Modifier.padding(start = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            MoreMenu("More for ${song.title}", { SongHeader(song) }) {
-                listOf(
-                    MenuEntry("Play next", R.drawable.ic_play_next, playNext),
-                    MenuEntry("Add to queue", R.drawable.ic_queue_add, add),
-                )
+                groupEntries(folder.allSongs, actions) + listOfNotNull(pins?.let { MenuEntry(pinLabel, pinIcon) { it.toggle(folder) } })
             }
         }
     }

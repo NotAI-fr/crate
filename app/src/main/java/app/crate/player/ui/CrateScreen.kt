@@ -26,28 +26,31 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,7 +65,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -73,28 +78,35 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.crate.player.R
+import app.crate.player.library.Artists
 import app.crate.player.library.Covers
 import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
 import app.crate.player.library.Library
+import app.crate.player.library.Playlist
+import app.crate.player.library.Playlists
+import app.crate.player.library.Recent
 import app.crate.player.library.Song
+import app.crate.player.library.buildArtists
 import app.crate.player.library.buildFolders
-import app.crate.player.library.newestFolders
+import app.crate.player.library.recentlyAdded
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Settings as AppSettings
 import app.crate.player.settings.Tab
+import java.io.Serializable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val NEW_FOLDERS = 5
+private const val RECENT_SONGS = 5
+private const val RECENT_ALBUMS = 10
 
 @Composable
-fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: AppSettings) {
+fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers: Covers, settings: AppSettings) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -104,12 +116,17 @@ fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: Ap
     }
     val roots by library.roots.collectAsState()
 
-    CompositionLocalProvider(LocalCovers provides remember(covers) { CoverLoader(covers) }) {
+    val details by settings.details.collectAsState()
+
+    CompositionLocalProvider(
+        LocalCovers provides remember(covers) { CoverLoader(covers) },
+        LocalDetails provides details,
+    ) {
         Surface(Modifier.fillMaxSize()) {
             when {
                 !allowed -> AskForAccess()
                 roots.isEmpty() -> FolderPicker(onPick = library::addRoot, onCancel = null)
-                else -> Main(library, queue, settings)
+                else -> Main(library, playlists, queue, settings)
             }
         }
     }
@@ -127,6 +144,7 @@ private fun AskForAccess() {
             "To play your music and read the lyrics files next to it, Crate needs access to files on this " +
                 "phone. You choose the folders next, and Crate only looks inside those. It has no internet access.",
         )
+        Text("On the next screen, turn on the switch for Crate, then come back here.")
         Button({
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${context.packageName}".toUri()),
@@ -136,7 +154,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
+private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, settings: AppSettings) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val scan by library.scan.collectAsState()
@@ -150,34 +168,48 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     // Shows a folder also when the tab for folders is hidden, because Home and now playing lead there.
     var tab by rememberSaveable { mutableStateOf(tabs.first()) }
     var openFolder by rememberSaveable { mutableStateOf<String?>(null) }
-    // The folder that was opened from Home, where going back leads to Home again.
+    // The folder or album that was opened from Home, where going back leads to Home again.
     var fromHome by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FolderSort.Name) }
+    var openInLibrary by rememberSaveable { mutableStateOf<String?>(null) }
+    var section by rememberSaveable { mutableStateOf(Section.AlbumArtists) }
+    var artistSort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // Search lies over the tab it was opened from.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val searchText = rememberTextFieldState()
+    var searchedFrom by rememberSaveable { mutableStateOf<SearchedFrom?>(null) }
+    // The folder or Library page that was opened from the results, where going back leads to them again.
+    var fromSearch by rememberSaveable { mutableStateOf<String?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
-    val shelves by produceState<Shelves?>(null, songs, roots, sort) {
+    val top by produceState<Folder?>(null, songs, roots, sort) {
+        val known = songs ?: return@produceState
+        value = withContext(Dispatchers.Default) { buildFolders(roots, known.values.toList(), sort) }
+    }
+
+    val shelves by produceState<Shelves?>(null, songs) {
         val known = songs ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            val top = buildFolders(roots, known.values.toList(), sort)
-            Shelves(top, newestFolders(top))
+            val artists = buildArtists(known.values)
+            Shelves(artists, recentlyAdded(known.values, artists, RECENT_SONGS, RECENT_ALBUMS))
         }
     }
+    val lists by playlists.all.collectAsState()
+    val liked = playlists.liked.collectAsState(emptySet())
 
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val announce: Announce = remember(snackbars) {
-        { message, undo ->
-            snackbars.currentSnackbarData?.dismiss()
-            scope.launch {
-                val label = if (undo != null) "Undo" else null
-                val result = snackbars.showSnackbar(message, label, duration = SnackbarDuration.Short)
-                if (result == SnackbarResult.ActionPerformed) undo?.invoke()
-            }
-        }
+    val accessibility = LocalAccessibilityManager.current
+    // For what the user has to know, even with messages switched off.
+    val insist: Announce = remember(snackbars, accessibility) {
+        { message, undo -> scope.launch { snackbars.showBriefly(message, undo, accessibility) } }
+    }
+    val announce: Announce = remember(insist) {
+        { message, undo -> if (settings.behaviour.value.messages) insist(message, undo) }
     }
     LaunchedEffect(queue) {
-        queue.unplayable.collect { announce("Skipped ${it.title}, it can't be played", null) }
+        queue.unplayable.collect { insist("Skipped ${it.title}, it can't be played", null) }
     }
 
     if (showPicker) {
@@ -190,11 +222,18 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
         )
     }
 
-    // Both are back within moments of opening the app.
-    val folders = shelves?.top ?: return
-    val newest = shelves?.newest.orEmpty()
+    // These are back within moments of opening the app.
+    val folders = top ?: return
     val playback = queueState ?: return
-    val actions = remember(queue, announce) { QueueActions(queue, announce) }
+    val everyone = shelves?.artists ?: return
+    val recent = shelves?.recent ?: return
+    val myLists = lists ?: return
+    var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
+    val actions = remember(queue, announce) {
+        CrateActions(queue, playlists, liked, announce) { if (it.isNotEmpty()) addingToPlaylist = it }
+    }
+    var naming by remember { mutableStateOf<Naming?>(null) }
+    val playlistActions = remember(playlists, announce) { EditPlaylists(playlists, announce, insist) { naming = it } }
 
     val player = rememberSheet()
     val queueSheet = rememberSheet()
@@ -210,22 +249,53 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
 
     fun stop() {
         player.close()
-        announce("Stopped. Your queue is kept", queue.stop())
+        announce("Stopped", queue.stop())
     }
 
     fun goTo(where: Tab) {
         settingsPage = null
         fromHome = null
+        fromSearch = null
+        searching = false
         tab = where
+    }
+
+    fun openSearch() {
+        searchedFrom = SearchedFrom(tab, openFolder, openInLibrary, fromHome)
+        searchText.clearText()
+        searching = true
+    }
+
+    /** With everything below as it was, so that closing the search leads there. */
+    fun backToSearch() {
+        searchedFrom?.let {
+            goTo(it.tab)
+            openFolder = it.folder
+            openInLibrary = it.libraryPage
+            fromHome = it.fromHome
+        }
+        searching = true
     }
 
     val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
     val inFolder = tab == Tab.Folders && trail.size > 1
-    BackHandler(enabled = settingsPage != null || inFolder || tab != tabs.first()) {
+    val libraryPage = remember(everyone, myLists, openInLibrary) { LibraryPage.find(openInLibrary, everyone, myLists) }
+    val inLibrary = tab == Tab.Library && libraryPage != LibraryPage.Sections
+    val openedPage = when (tab) {
+        Tab.Folders -> openFolder
+        Tab.Library -> libraryPage.key
+        else -> null
+    }
+    val wasFound = fromSearch != null && fromSearch == openedPage
+    BackHandler(enabled = settingsPage != null || searching || wasFound || inFolder || inLibrary || tab != tabs.first()) {
         when {
             settingsPage != null -> settingsPage = settingsPage?.above
+            searching -> searching = false
+            wasFound -> backToSearch()
             tab == Tab.Folders && fromHome != null && fromHome == openFolder -> goTo(Tab.Home)
             inFolder -> openFolder = trail[trail.size - 2].path
+            tab == Tab.Library && fromHome != null && fromHome == openInLibrary -> goTo(Tab.Home)
+            inLibrary -> openInLibrary = libraryPage.above
             else -> goTo(tabs.first())
         }
     }
@@ -243,18 +313,54 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
             }
         }
     }
-    val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Queue).first { it in tabs }
+    // The queue has no search button, unless there is no other place for one.
+    val searchOnQueue = tabs.all { it == Tab.Queue }
+    val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Library, Tab.Queue).first { it in tabs }
+
+    addingToPlaylist?.let { adding ->
+        AddToPlaylistSheet(
+            adding,
+            myLists.own,
+            onClosed = { addingToPlaylist = null },
+            onAdd = { playlist ->
+                val new = playlists.countNew(playlist.id, adding)
+                when {
+                    new == 0 -> announce("Already in ${playlist.name}", null)
+                    adding.size == 1 -> announce("Added to ${playlist.name}", playlists.add(playlist.id, adding))
+                    else -> announce("Added ${songs(new)} to ${playlist.name}", playlists.add(playlist.id, adding))
+                }
+            },
+            onCreate = { name ->
+                val id = playlists.create(name, adding)
+                announce("Added to $name") { playlists.delete(id) }
+            },
+        )
+    }
+    naming?.let { asked ->
+        NameSheet(asked.playlist?.name, onClosed = { naming = null }) { name ->
+            val playlist = asked.playlist
+            if (playlist == null) {
+                openInLibrary = LibraryPage.keyOf(playlists.create(name))
+            } else if (name != playlist.name) {
+                announce("Renamed to $name", playlists.rename(playlist.id, name))
+            }
+        }
+    }
 
     // Nobody sees these screens keep up while now playing covers them, only that it takes time.
     val behind = whenQuiet(playback, unseen = player.covers)
 
+    val barsHeight = remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().onSizeChanged { player.height = it.height.toFloat() }) {
         Column(Modifier.fillMaxSize().then(if (player.covers) Modifier.hidden() else Modifier)) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).then(if (searching) Modifier.aboveKeyboard { barsHeight.intValue } else Modifier)) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    Place(tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, settingsPage),
+                    Place(
+                        tab, tabs.indexOf(tab).let { if (it < 0) tabs.size else it }, trail, libraryPage, settingsPage,
+                        if (searching) Searching.Now else if (fromSearch != null) Searching.Before else Searching.No,
+                    ),
                     contentKey = Place::key,
                     transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
                     label = "screen",
@@ -266,7 +372,12 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                 appearance, behaviour, tabs, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
                             )
                             SettingsPage.Appearance -> AppearanceScreen(
-                                appearance, settings::change, { settingsPage = SettingsPage.CustomColours }, up,
+                                appearance,
+                                settings::change,
+                                LocalDetails.current,
+                                settings::changeDetails,
+                                onCustomColours = { settingsPage = SettingsPage.CustomColours },
+                                up,
                             )
                             SettingsPage.CustomColours -> CustomColoursScreen(appearance, settings::change, announce, up)
                             SettingsPage.BottomBar -> BottomBarScreen(
@@ -287,7 +398,29 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                 onRescan = library::rescan,
                                 onUp = up,
                             )
-                            null -> {
+                            null -> if (place.searching == Searching.Now) {
+                                SearchScreen(
+                                    text = searchText,
+                                    top = folders,
+                                    artists = everyone,
+                                    playingPath = behind.current?.song?.path,
+                                    scan = scan,
+                                    actions = actions,
+                                    pins = pins,
+                                    onOpenFolder = {
+                                        goTo(Tab.Folders)
+                                        openFolder = it.path
+                                        fromSearch = it.path
+                                    },
+                                    onOpenInLibrary = {
+                                        goTo(Tab.Library)
+                                        openInLibrary = it
+                                        fromSearch = it
+                                    },
+                                    onPlay = actions::playNow,
+                                    onUp = { searching = false },
+                                )
+                            } else {
                                 val openSettings = { settingsPage = SettingsPage.All }.takeIf { place.tab == settingsButton }
                                 when (place.tab) {
                                     Tab.Home -> if (pins != null) {
@@ -296,9 +429,7 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                             pinned = remember(folders, pinned) {
                                                 pinned.mapNotNull { folders.pathTo(it)?.last() }
                                             },
-                                            new = remember(newest, pinned) {
-                                                newest.filter { it.path !in pinned }.take(NEW_FOLDERS)
-                                            },
+                                            recent = recent,
                                             state = behind,
                                             queue = queue,
                                             scan = scan,
@@ -309,8 +440,14 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                                 openFolder = it.path
                                                 fromHome = it.path
                                             },
+                                            onOpenAlbum = {
+                                                goTo(Tab.Library)
+                                                openInLibrary = LibraryPage.keyOf(it)
+                                                fromHome = openInLibrary
+                                            },
                                             onOpenPlayer = ::openPlayer,
                                             onSettings = { settingsPage = SettingsPage.All },
+                                            onSearch = ::openSearch,
                                         )
                                     }
                                     Tab.Folders -> FoldersScreen(
@@ -323,20 +460,32 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                                         onOpen = { openFolder = it.path },
                                         onSort = { sort = it },
                                         onSettings = openSettings,
+                                        onSearch = ::openSearch,
                                     )
-                                    Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings)
+                                    Tab.Library -> LibraryScreen(
+                                        page = place.libraryPage,
+                                        section = section,
+                                        onSection = { section = it },
+                                        artists = everyone,
+                                        playlists = myLists,
+                                        playingPath = behind.current?.song?.path,
+                                        scan = scan,
+                                        sort = artistSort,
+                                        onSort = { artistSort = it },
+                                        actions = actions,
+                                        playlistActions = playlistActions,
+                                        onOpen = { openInLibrary = it },
+                                        onSettings = openSettings,
+                                        onSearch = ::openSearch,
+                                    )
+                                    Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer, openSettings, (::openSearch).takeIf { searchOnQueue })
                                 }
                             }
                         }
                     }
                 }
-                // Kept clear of the queue's buttons, so Clear can be undone without covering them.
-                val above = if (tab == Tab.Queue && settingsPage == null) QueueButtonsHeight else 0.dp
-                if (!player.covers) {
-                    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
-                }
             }
-            Column(Modifier.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
+            Column(Modifier.onSizeChanged { barsHeight.intValue = it.height }.background(MaterialTheme.colorScheme.bar).navigationBarsPadding()) {
                 // Kept while it slides away, when there may be no song any more.
                 val song = behind.current
                 var lastShown by remember { mutableStateOf(song) }
@@ -353,7 +502,7 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    TabBar(tabs, tab, ::goTo)
+                    TabBar(tabs, tab.takeUnless { searching }, ::goTo)
                 }
             }
         }
@@ -367,10 +516,25 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                 settled = player.covers,
                 showLyrics = showLyrics,
                 onShowLyrics = { showLyrics = it },
-                onOpenFolder = {
-                    goTo(Tab.Folders)
-                    openFolder = it
-                    player.close()
+                liked = actions.isLiked(current.song),
+                // Without a message, because the heart on the screen says it.
+                onLike = { playlists.toggleLiked(current.song) },
+                onAddToPlaylist = { actions.addToPlaylist(listOf(current.song)) },
+                links = remember(current.song, everyone) {
+                    fun open(page: String): () -> Unit = {
+                        goTo(Tab.Library)
+                        openInLibrary = page
+                        player.close()
+                    }
+                    SongLinks(
+                        folder = {
+                            goTo(Tab.Folders)
+                            openFolder = current.song.folder
+                            player.close()
+                        },
+                        album = everyone.albumOf(current.song)?.let { open(LibraryPage.keyOf(it)) },
+                        artist = everyone.artistOf(current.song)?.takeIf { it.name != null }?.let { open(LibraryPage.keyOf(it)) },
+                    )
                 },
                 onStop = ::stop,
                 announce = announce,
@@ -383,36 +547,67 @@ private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
                     else -> player.close()
                 }
             }
-            if (player.covers) SnackbarHost(snackbars, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
+        Messages(snackbars, Modifier.align(Alignment.TopCenter).statusBarsPadding())
     }
 }
 
-private class Shelves(val top: Folder, val newest: List<Folder>)
+/** A name is being asked for: for [playlist], or for a new one when that is null. */
+private class Naming(val playlist: Playlist?)
+
+private class Shelves(val artists: Artists, val recent: Recent)
+
+/** What was on screen when the search was opened. */
+private data class SearchedFrom(val tab: Tab, val folder: String?, val libraryPage: String?, val fromHome: String?) : Serializable
+
+/** [Before] is for a page that was opened from the results. */
+private enum class Searching { No, Now, Before }
 
 /** What the part above the mini player shows. */
-private class Place(val tab: Tab, val position: Int, val trail: List<Folder>, val settings: SettingsPage?) {
+private class Place(
+    val tab: Tab,
+    val position: Int,
+    val trail: List<Folder>,
+    val libraryPage: LibraryPage,
+    val settings: SettingsPage?,
+    val searching: Searching,
+) {
     val key: String
         get() = when {
             settings != null -> "settings ${settings.name}"
+            searching == Searching.Now -> "search"
             tab == Tab.Folders -> trail.last().path ?: "top"
+            tab == Tab.Library -> libraryPage.key ?: "library"
             else -> tab.name
         }
 
     fun comesAfter(other: Place) = when {
         settings != other.settings -> (settings?.depth ?: 0) > (other.settings?.depth ?: 0)
+        Searching.Now == searching || Searching.Now == other.searching -> searching > other.searching
         tab != other.tab -> position > other.position
+        tab == Tab.Library -> libraryPage.depth > other.libraryPage.depth
         else -> trail.size > other.trail.size
     }
 }
 
 /** A short slide in the direction of travel. Quick, because it happens all the time. */
-private fun slideTowards(direction: Int): ContentTransform =
+fun slideTowards(direction: Int): ContentTransform =
     (slideInHorizontally(tween(300)) { direction * it / 6 } + fadeIn(tween(250, delayMillis = 50))) togetherWith
         (slideOutHorizontally(tween(300)) { -direction * it / 6 } + fadeOut(tween(150)))
 
 /** Not drawn and not read out, but it keeps its place. */
 private fun Modifier.hidden() = drawWithContent {}.clearAndSetSemantics {}
+
+/** Ends where the keyboard begins. The keyboard first covers the bars below this, which are [below] high. */
+@Composable
+private fun Modifier.aboveKeyboard(below: () -> Int): Modifier {
+    val keyboard = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val covered = (keyboard.getBottom(this) - below()).coerceIn(0, constraints.maxHeight)
+        val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight - covered))
+        layout(content.width, constraints.maxHeight) { content.place(0, 0) }
+    }
+}
 
 /** The way down to [path]. When that folder has gone, the nearest one above it that is still there. */
 fun trailTo(top: Folder, path: String?): List<Folder> {
@@ -424,11 +619,51 @@ fun trailTo(top: Folder, path: String?): List<Folder> {
     return listOf(top)
 }
 
-/** Changes the queue and says so, with a way back. */
-private class QueueActions(private val queue: PlayQueue, private val announce: Announce) : SongActions {
+/** Changes playlists and says so, with a way back. */
+private class EditPlaylists(
+    private val playlists: Playlists,
+    private val announce: Announce,
+    private val insist: Announce,
+    private val askName: (Naming) -> Unit,
+) : PlaylistActions {
+    override fun create() = askName(Naming(null))
+    override fun rename(playlist: Playlist) = askName(Naming(playlist))
+    // The only thing here that can't be done over by hand, so there is always a way back.
+    override fun delete(playlist: Playlist) = insist("Deleted ${playlist.name}", playlists.delete(playlist.id))
+    override fun remove(playlist: Playlist, song: Song) =
+        announce("Removed from ${playlist.name}", playlists.remove(playlist.id, song))
+    override fun move(playlist: Playlist, song: Song, above: Song?) = playlists.moveAfter(playlist.id, song, above)
+}
+
+/** Changes the queue or the liked songs and says so, with a way back. */
+private class CrateActions(
+    private val queue: PlayQueue,
+    private val playlists: Playlists,
+    private val liked: State<Set<String>>,
+    private val announce: Announce,
+    private val askPlaylist: (List<Song>) -> Unit,
+) : SongActions {
+    override fun isLiked(song: Song) = song.path in liked.value
+
+    override fun toggleLiked(song: Song) {
+        val wasLiked = isLiked(song)
+        announce(if (wasLiked) "Removed from Liked songs" else "Added to Liked songs", playlists.toggleLiked(song))
+    }
+
+    override fun addToPlaylist(songs: List<Song>) = askPlaylist(songs)
+
     override fun play(songs: List<Song>, startAt: Int) = replace("Playing ${songs(songs.size)}") { queue.play(songs, startAt) }
 
     override fun shuffle(songs: List<Song>) = replace("Shuffling ${songs(songs.size)}") { queue.shuffle(songs) }
+
+    fun playNow(song: Song) {
+        val state = queue.state.value
+        when {
+            state?.current == null -> queue.play(listOf(song))
+            state.current?.song?.path == song.path -> if (!state.playing) queue.togglePlaying()
+            else -> announce("Playing ${song.title}", queue.playNow(song))
+        }
+    }
 
     /** Only worth a message when there was a queue to lose. */
     private fun replace(message: String, change: () -> Undo) {

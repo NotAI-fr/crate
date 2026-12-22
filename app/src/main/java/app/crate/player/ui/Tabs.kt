@@ -1,6 +1,7 @@
 package app.crate.player.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateColorAsState
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +46,7 @@ val Tab.icon: Int
     get() = when (this) {
         Tab.Home -> R.drawable.ic_home
         Tab.Folders -> R.drawable.ic_folder
+        Tab.Library -> R.drawable.ic_library
         Tab.Queue -> R.drawable.ic_queue
     }
 
@@ -51,13 +55,15 @@ val Tab.selectedIcon: Int
     get() = when (this) {
         Tab.Home -> R.drawable.ic_home_filled
         Tab.Folders -> R.drawable.ic_folder_filled
+        Tab.Library -> R.drawable.ic_library_filled
         Tab.Queue -> R.drawable.ic_queue
     }
 
 /** The tabs at the bottom. Swiping along them goes to the one before or after. */
+/** [selected] is null while something is shown that belongs to no tab. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun TabBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
+fun TabBar(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) {
     val finger = remember { mutableFloatStateOf(0f) }
     val farEnough = with(LocalDensity.current) { 48.dp.toPx() }
     // The tabs glide to their new places when they are rearranged in the settings.
@@ -71,7 +77,7 @@ fun TabBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
                     onDragStarted = { finger.floatValue = 0f },
                     onDragStopped = { velocity ->
                         val moved = finger.floatValue
-                        if (abs(moved) > farEnough || abs(velocity) > FLING && velocity * moved > 0) {
+                        if (selected != null && (abs(moved) > farEnough || abs(velocity) > FLING && velocity * moved > 0)) {
                             // The same way round as swiping to the next song.
                             tabs.getOrNull(tabs.indexOf(selected) + if (moved < 0) 1 else -1)?.let(onSelect)
                         }
@@ -89,6 +95,7 @@ fun TabBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
 @Composable
 private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
+    val names = LocalDetails.current.tabNames
     val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
     val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
     Column(
@@ -101,18 +108,30 @@ private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: 
                 .background(background)
                 .padding(horizontal = 18.dp, vertical = 4.dp),
         ) {
-            Symbol(if (selected) tab.selectedIcon else tab.icon, Modifier.size(24.dp), content)
+            Icon(
+                painterResource(if (selected) tab.selectedIcon else tab.icon),
+                contentDescription = tab.label.takeUnless { names },
+                Modifier.size(24.dp),
+                content,
+            )
         }
-        Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)
+        AnimatedVisibility(names) {
+            Text(tab.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
 /** The top of a tab. [onSettings] is null when the settings are reached from another tab. */
 @Composable
-fun TabTitle(title: String, onSettings: (() -> Unit)?) = Row(
+fun TabTitle(title: String, onSettings: (() -> Unit)?, onSearch: (() -> Unit)?, buttons: @Composable () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp).height(52.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    if (onSearch != null) SearchButton(onSearch)
+    buttons()
     if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
 }
+
+@Composable
+fun SearchButton(onSearch: () -> Unit) = SymbolButton(R.drawable.ic_search, "Search", onClick = onSearch)
