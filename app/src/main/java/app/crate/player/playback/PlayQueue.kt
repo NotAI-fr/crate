@@ -1,6 +1,5 @@
 package app.crate.player.playback
 
-import android.net.Uri
 import android.util.AtomicFile
 import android.util.Log
 import androidx.annotation.OptIn
@@ -66,7 +65,6 @@ class PlayQueue(
     val player: ExoPlayer,
     private val scope: CoroutineScope,
     file: File,
-    private val artwork: (Song) -> Uri?,
     /** Called when music starts, so the background service can be started. */
     private val onStarted: () -> Unit = {},
 ) {
@@ -324,7 +322,7 @@ class PlayQueue(
                 .setAlbumTitle(album)
                 .setAlbumArtist(albumArtist)
                 .setDurationMs(durationMs.takeIf { it > 0 })
-                .setArtworkUri(artwork(this))
+                .setCover(cover)
                 .build(),
         )
         .build()

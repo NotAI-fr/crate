@@ -3,7 +3,6 @@ package app.crate.player
 import android.app.Application
 import android.os.Environment
 import androidx.annotation.OptIn
-import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -58,7 +57,6 @@ class CrateApp : Application() {
             player = player,
             scope = scope,
             file = File(filesDir, "queue.json"),
-            artwork = { song -> song.cover?.let { covers.large(it).toUri() } },
             onStarted = { PlaybackService.start(this) },
         )
         scope.launch { queue.restore(library.songs.filterNotNull().first()) }
