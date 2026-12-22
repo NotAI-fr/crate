@@ -154,13 +154,56 @@ class PlayQueueTest {
         settle()
         val before = state.next.map { it.id }
 
-        queue.shuffleUpcoming()
+        queue.toggleShuffle()
         settle()
 
         assertEquals("c", current)
         assertTrue(state.shuffled)
         assertEquals(before.toSet(), state.next.map { it.id }.toSet())
         assertEquals(5, state.next.size)
+
+        queue.toggleShuffle()
+        settle()
+        assertFalse(state.shuffled)
+        assertEquals("c", current)
+        assertEquals(before, state.next.map { it.id })
+    }
+
+    @Test
+    fun turningShuffleOffSortsAShuffledFolderAndSongsAddedSince() {
+        queue.shuffle(songs("abcdef"))
+        queue.add(songs("g"))
+        queue.playNext(songs("h"))
+        waitUntilPlaying()
+        val playing = current!!
+
+        queue.toggleShuffle()
+        settle()
+
+        assertEquals(playing, current)
+        assertEquals("h" + "abcdefg".replace(playing, ""), next)
+        assertFalse(state.shuffled)
+        assertTrue(state.playing)
+    }
+
+    @Test
+    fun shuffleCanStillBeTurnedOffAfterARestart() {
+        queue.play(songs("abcdefgh"), startAt = 1)
+        queue.toggleShuffle()
+        settle()
+        val order = next
+        queue.save()
+        val file = File(temp.root, "queue.json")
+        RobolectricUtil.runMainLooperUntil { file.exists() && file.readText().contains("normalPlaces") }
+        queue.player.release()
+
+        queue = newQueue()
+        settle()
+        assertEquals(order, next)
+        queue.toggleShuffle()
+        settle()
+        assertEquals("b", current)
+        assertEquals("cdefgh", next)
     }
 
     @Test
@@ -287,7 +330,7 @@ class PlayQueueTest {
     fun theQueuePositionAndModesSurviveARestart() {
         queue.play(songs("abcd"), startAt = 2)
         queue.cycleRepeat()
-        queue.shuffleUpcoming()
+        queue.toggleShuffle()
         waitUntilPlaying()
         queue.togglePlaying()
         queue.player.seekTo(4000)

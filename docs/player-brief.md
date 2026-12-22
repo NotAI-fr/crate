@@ -237,7 +237,7 @@ Choices made in 0.9, not yet judged by David. Everything starts as it looked in 
 
 The features are decided. The exact rules are proposed, so confirm them by letting David try them.
 
-- **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again reshuffles what's left.
+- **Shuffle** reorders the upcoming songs in the visible queue, so "Next songs" is always the true order. The playing song stays put. Tapping again turns it off and puts the upcoming songs back in their normal order (changed 22 December: David never asked for a second tap to reshuffle).
 - **Consume** removes a song once it finishes or is skipped. Going back past a consumed song is not possible, so "previous" restarts the current one.
 - **Repeat** cycles off, all, one. Decide what repeat all means while consume is on. Suggestion: consume wins.
 - **Single** (stop after this song) is in the three-dot menu on now playing. It works once, then switches itself off.

@@ -405,7 +405,7 @@ private fun glassFrom(cover: String?, blur: Blur): State<Color> {
 
 @Composable
 fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
-    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
+    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::toggleShuffle)
 
 @Composable
 fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =

@@ -95,7 +95,9 @@ class PlayQueue(
     private val restored = CompletableDeferred<Unit>()
     private var pendingSave: Job? = null
 
-    private var shuffled = false
+    /** While shuffled, the place of each song by its id in the normal order. Null when not shuffled. */
+    private var normalPlaces: Map<String, Int>? = null
+    private val shuffled get() = normalPlaces != null
     private var consume = false
     private var stopped = false
     private var stopAfterThis = false
@@ -129,14 +131,15 @@ class PlayQueue(
 
     fun play(songs: List<Song>, startAt: Int = 0): Undo = replace(songs, startAt, shuffle = false)
 
-    fun shuffle(songs: List<Song>): Undo = replace(songs.shuffled(), 0, shuffle = true)
+    fun shuffle(songs: List<Song>): Undo = replace(songs, 0, shuffle = true)
 
     private fun replace(songs: List<Song>, startAt: Int, shuffle: Boolean): Undo {
         if (songs.isEmpty()) return {}
         val undo = restorePoint()
         finished = false
-        shuffled = shuffle
-        player.setMediaItems(songs.map { it.toMediaItem() }, startAt, 0)
+        val items = songs.map { it.toMediaItem() }
+        normalPlaces = if (shuffle) placesOf(items) else null
+        player.setMediaItems(if (shuffle) items.shuffled() else items, startAt, 0)
         resume()
         return undo
     }
@@ -190,28 +193,31 @@ class PlayQueue(
     fun add(songs: List<Song>): Undo {
         val wasFinished = finished
         val firstNew = player.mediaItemCount
-        val undo = insert(firstNew, songs)
+        val undo = insert(firstNew, songs, last = true)
         // After the queue has run out, the new songs are what should play next, not the old ones.
         if (wasFinished && firstNew > 0 && songs.isNotEmpty()) player.seekTo(firstNew, 0)
         return undo
     }
 
     fun playNext(songs: List<Song>): Undo =
-        insert(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, songs)
+        insert(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, songs, last = false)
 
     /** Plays one song straight away. The queue carries on after it. */
     fun playNow(song: Song): Undo {
         if (player.mediaItemCount == 0) return play(listOf(song))
         val undo = restorePoint()
         val at = player.currentMediaItemIndex + 1
-        player.addMediaItem(at, song.toMediaItem())
+        val item = song.toMediaItem()
+        placeNew(listOf(item), last = false)
+        player.addMediaItem(at, item)
         player.seekTo(at, 0)
         resume()
         return undo
     }
 
-    private fun insert(at: Int, songs: List<Song>): Undo {
+    private fun insert(at: Int, songs: List<Song>, last: Boolean): Undo {
         val items = songs.map { it.toMediaItem() }
+        placeNew(items, last)
         player.addMediaItems(at, items)
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         val added = items.mapTo(HashSet(), MediaItem::mediaId)
@@ -246,7 +252,7 @@ class PlayQueue(
 
     private fun empty() {
         finished = false
-        shuffled = false
+        normalPlaces = null
         stopped = false
         player.pause()
         player.stop()
@@ -282,14 +288,28 @@ class PlayQueue(
         publish()
     }
 
-    /** Puts the upcoming songs in a new random order. The song that is playing stays. */
-    fun shuffleUpcoming() {
+    /** Puts the upcoming songs in a random order, or back in their normal one. The song that is playing stays. */
+    fun toggleShuffle() {
+        val places = normalPlaces
         val first = player.currentMediaItemIndex + 1
-        val count = player.mediaItemCount
-        if (first >= count) return
-        shuffled = true
-        player.replaceMediaItems(first, count, (first until count).map(player::getMediaItemAt).shuffled())
+        val items = List(player.mediaItemCount, player::getMediaItemAt)
+        val upcoming = items.drop(first)
+        if (places == null && upcoming.isEmpty()) return
+        normalPlaces = if (places == null) placesOf(items) else null
+        if (upcoming.isNotEmpty()) {
+            val ordered = if (places == null) upcoming.shuffled() else upcoming.sortedBy { places[it.mediaId] }
+            player.replaceMediaItems(first, items.size, ordered)
+        }
         publish()
+    }
+
+    private fun placesOf(items: List<MediaItem>) = items.withIndex().associate { (place, item) -> item.mediaId to place }
+
+    /** Gives songs that join a shuffled queue a normal place too: after all others, or before them to play next. */
+    private fun placeNew(items: List<MediaItem>, last: Boolean) {
+        val places = normalPlaces ?: return
+        val first = if (last) (places.values.maxOrNull() ?: -1) + 1 else (places.values.minOrNull() ?: 0) - items.size
+        normalPlaces = places + items.withIndex().associate { (index, item) -> item.mediaId to first + index }
     }
 
     fun toggleConsume() {
@@ -414,13 +434,13 @@ class PlayQueue(
         val index = player.currentMediaItemIndex
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
-        val wasShuffled = shuffled
+        val hadPlaces = normalPlaces
         val wasFinished = finished
         return {
             if (items.isEmpty()) {
                 empty()
             } else {
-                shuffled = wasShuffled
+                normalPlaces = hadPlaces
                 player.setMediaItems(items, index, position)
                 if (wasPlaying) resume() else player.pause()
                 if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -467,11 +487,17 @@ class PlayQueue(
         if (saved != null) {
             val paths = saved.getJSONArray("songs").let { list -> List(list.length(), list::getString) }
             val savedIndex = saved.getInt("index")
-            val songs = paths.mapNotNull(library::get)
+            val kept = paths.indices.filter { paths[it] in library }
+            val songs = kept.map { library.getValue(paths[it]) }
+            val items = songs.map { it.toMediaItem() }
             val index = paths.take(savedIndex).count { it in library }.coerceAtMost((songs.size - 1).coerceAtLeast(0))
             val sameSong = paths.getOrNull(savedIndex)?.let { it in library } == true
 
-            shuffled = saved.getBoolean("shuffled")
+            if (saved.getBoolean("shuffled")) {
+                // Queues saved before 0.9 don't know their normal order, so they keep the one they have.
+                val places = saved.optJSONArray("normalPlaces")
+                normalPlaces = items.indices.associate { items[it].mediaId to (places?.getInt(kept[it]) ?: it) }
+            }
             consume = saved.getBoolean("consume")
             finished = saved.optBoolean("finished")
             stopped = saved.optBoolean("stopped")
@@ -481,7 +507,7 @@ class PlayQueue(
                 Repeat.One -> Player.REPEAT_MODE_ONE
             }
             if (songs.isNotEmpty()) {
-                player.setMediaItems(songs.map { it.toMediaItem() }, index, if (sameSong) saved.getLong("position") else 0)
+                player.setMediaItems(items, index, if (sameSong) saved.getLong("position") else 0)
                 player.prepare()
             }
         }
@@ -509,13 +535,15 @@ class PlayQueue(
         val state = _state.value ?: return
         val position = player.currentPosition.takeIf { it != C.TIME_UNSET } ?: 0
         val wasFinished = finished
+        val places = normalPlaces
         scope.launch(Dispatchers.IO) {
             saving.withLock {
                 val json = JSONObject()
                     .put("songs", JSONArray(state.entries.map { it.song.path }))
                     .put("index", state.index)
                     .put("position", position)
-                    .put("shuffled", state.shuffled)
+                    .put("shuffled", places != null)
+                    .put("normalPlaces", places?.let { JSONArray(state.entries.map { entry -> it[entry.id] ?: 0 }) })
                     .put("consume", state.consume)
                     .put("finished", wasFinished)
                     .put("stopped", state.stopped)
