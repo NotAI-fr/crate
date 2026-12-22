@@ -215,7 +215,9 @@ private val switching = (fadeIn(tween(300)) + scaleIn(tween(300), 0.94f)) togeth
 @Composable
 private fun Backdrop(cover: String?) {
     val loader = LocalCovers.current
-    val surface = MaterialTheme.colorScheme.surface
+    val colours = MaterialTheme.colorScheme
+    val surface = colours.surface
+    val strength = remember(colours) { colours.fadeOverCover() }
     val fade = remember { Animatable(1f) }
     var below by remember { mutableStateOf<ImageBitmap?>(null) }
     var above by remember { mutableStateOf(cover?.let { loader?.readyBlurred(it) }?.asImageBitmap()) }
@@ -229,7 +231,7 @@ private fun Backdrop(cover: String?) {
         below = null
     }
     Canvas(Modifier.fillMaxSize()) {
-        val tint = ColorFilter.tint(surface.copy(alpha = 0.78f), BlendMode.SrcAtop)
+        val tint = ColorFilter.tint(surface.copy(alpha = strength), BlendMode.SrcAtop)
         below?.let { drawFilling(it, 1f, tint) }
         above.let { if (it != null) drawFilling(it, fade.value, tint) else drawRect(surface, alpha = fade.value) }
     }

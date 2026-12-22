@@ -90,6 +90,7 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
+import app.crate.player.settings.Settings as AppSettings
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,7 +102,7 @@ private enum class Tab(val label: String, @DrawableRes val icon: Int, @DrawableR
 }
 
 @Composable
-fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers) {
+fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers, settings: AppSettings) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -116,7 +117,7 @@ fun CrateScreen(library: Library, queue: PlayQueue, covers: Covers) {
             when {
                 !allowed -> AskForAccess()
                 roots.isEmpty() -> FolderPicker(onPick = library::addRoot, onCancel = null)
-                else -> Main(library, queue)
+                else -> Main(library, queue, settings)
             }
         }
     }
@@ -143,16 +144,18 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, queue: PlayQueue) {
+private fun Main(library: Library, queue: PlayQueue, settings: AppSettings) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val scan by library.scan.collectAsState()
     val queueState by queue.state.collectAsState()
+    val appearance by settings.appearance.collectAsState()
+    val behaviour by settings.behaviour.collectAsState()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Folders) }
     var openFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FolderSort.Name) }
-    var showMusicFolders by rememberSaveable { mutableStateOf(false) }
+    var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
 
     val top by produceState<Folder?>(null, songs, roots, sort) {
@@ -185,17 +188,6 @@ private fun Main(library: Library, queue: PlayQueue) {
             onCancel = { showPicker = false },
         )
     }
-    if (showMusicFolders) {
-        return MusicFoldersScreen(
-            roots = roots,
-            songCount = songs?.size ?: 0,
-            scan = scan,
-            onAdd = { showPicker = true },
-            onRemove = library::removeRoot,
-            onRescan = library::rescan,
-            onClose = { showMusicFolders = false },
-        )
-    }
 
     // Both are back within moments of opening the app.
     val folders = top ?: return
@@ -222,6 +214,7 @@ private fun Main(library: Library, queue: PlayQueue) {
     val trail = remember(folders, openFolder) { trailTo(folders, openFolder) }
     BackHandler(enabled = tab == Tab.Folders && trail.size > 1) { openFolder = trail[trail.size - 2].path }
     BackHandler(enabled = tab == Tab.Queue) { tab = Tab.Folders }
+    BackHandler(enabled = settingsPage != null) { settingsPage = settingsPage?.above }
 
     // Nobody sees these screens keep up while now playing covers them, only that it takes time.
     val behind = whenQuiet(playback, unseen = player.covers)
@@ -232,29 +225,48 @@ private fun Main(library: Library, queue: PlayQueue) {
                 // Remembers how far each folder was scrolled.
                 val screens = rememberSaveableStateHolder()
                 AnimatedContent(
-                    Place(tab, trail),
+                    Place(tab, trail, settingsPage),
                     contentKey = Place::key,
                     transitionSpec = { slideTowards(if (targetState.comesAfter(initialState)) 1 else -1) },
                     label = "screen",
                 ) { place ->
                     screens.SaveableStateProvider(place.key) {
-                        when (place.tab) {
-                            Tab.Folders -> FoldersScreen(
-                                trail = place.trail,
-                                playingPath = behind.current?.song?.path,
-                                sort = sort,
-                                scan = scan,
-                                actions = actions,
-                                onOpen = { openFolder = it.path },
-                                onSort = { sort = it },
-                                onSettings = { showMusicFolders = true },
+                        val up = { settingsPage = place.settings?.above }
+                        when (place.settings) {
+                            SettingsPage.All -> AllSettingsScreen(
+                                appearance, behaviour, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
                             )
-                            Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer)
+                            SettingsPage.Appearance -> AppearanceScreen(
+                                appearance, settings::change, { settingsPage = SettingsPage.CustomColours }, up,
+                            )
+                            SettingsPage.CustomColours -> CustomColoursScreen(appearance, settings::change, announce, up)
+                            SettingsPage.MusicFolders -> MusicFoldersScreen(
+                                roots = roots,
+                                songCount = songs?.size ?: 0,
+                                scan = scan,
+                                onAdd = { showPicker = true },
+                                onRemove = library::removeRoot,
+                                onRescan = library::rescan,
+                                onUp = up,
+                            )
+                            null -> when (place.tab) {
+                                Tab.Folders -> FoldersScreen(
+                                    trail = place.trail,
+                                    playingPath = behind.current?.song?.path,
+                                    sort = sort,
+                                    scan = scan,
+                                    actions = actions,
+                                    onOpen = { openFolder = it.path },
+                                    onSort = { sort = it },
+                                    onSettings = { settingsPage = SettingsPage.All },
+                                )
+                                Tab.Queue -> QueueScreen(behind, queue, announce, ::openPlayer)
+                            }
                         }
                     }
                 }
                 // Kept clear of the queue's buttons, so Clear can be undone without covering them.
-                val above = if (tab == Tab.Queue) QueueButtonsHeight else 0.dp
+                val above = if (tab == Tab.Queue && settingsPage == null) QueueButtonsHeight else 0.dp
                 if (!player.covers) {
                     SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(bottom = above))
                 }
@@ -271,8 +283,14 @@ private fun Main(library: Library, queue: PlayQueue) {
                 ) {
                     (song ?: lastShown)?.let { MiniPlayer(behind, it, queue, player, ::openPlayer, ::stop) }
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
+                AnimatedVisibility(
+                    settingsPage == null,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
+                    }
                 }
             }
         }
@@ -288,6 +306,7 @@ private fun Main(library: Library, queue: PlayQueue) {
                 onShowLyrics = { showLyrics = it },
                 onOpenFolder = {
                     tab = Tab.Folders
+                    settingsPage = null
                     openFolder = it
                     player.close()
                 },
@@ -308,10 +327,19 @@ private fun Main(library: Library, queue: PlayQueue) {
 }
 
 /** What the part above the mini player shows. */
-private class Place(val tab: Tab, val trail: List<Folder>) {
-    val key: String get() = if (tab == Tab.Folders) trail.last().path ?: "top" else tab.name
+private class Place(val tab: Tab, val trail: List<Folder>, val settings: SettingsPage?) {
+    val key: String
+        get() = when {
+            settings != null -> "settings ${settings.name}"
+            tab == Tab.Folders -> trail.last().path ?: "top"
+            else -> tab.name
+        }
 
-    fun comesAfter(other: Place) = if (tab != other.tab) tab > other.tab else trail.size > other.trail.size
+    fun comesAfter(other: Place) = when {
+        settings != other.settings -> (settings?.depth ?: 0) > (other.settings?.depth ?: 0)
+        tab != other.tab -> tab > other.tab
+        else -> trail.size > other.trail.size
+    }
 }
 
 /** A short slide in the direction of travel. Quick, because it happens all the time. */

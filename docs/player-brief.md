@@ -182,6 +182,10 @@ The mock-ups worked it out like this, where "mix A with 7% B" is a straight RGB 
 | Primary container | second with 50% #0C0D10 | second with 66% white |
 | On primary container | second with 82% white | second with 76% black |
 
+**Built in 0.5 (22 December):** all three choices, light, dark or follow phone, pure black, the strength slider, and the Custom screen with any colour, swap and saved pairs. Low and High for Material You and Custom weren't in the pictures, so David hasn't judged them yet. Where the main colour is hard to read on a soft button or the playing row, normal text colour is used there.
+
+**Default:** Material You, following the phone's light or dark mode (decided 22 December. David first asked for Monochrome, then went back to Material You because many people have colourful wallpapers).
+
 **Strength slider** (idea decided, defaults set at the end of planning and David has been told):
 - In Material You and Custom it sets how much colour spreads into the bars and background. Default medium, which is what the picture shows. Low and high were described but never drawn.
 - In Monochrome it sets how bold the black and white are. **Default high in dark, medium in light.**
@@ -207,6 +211,8 @@ By calculation, normal and dim text reach a contrast of at least 4.5 in all six 
 ## 6. Appearance settings
 
 David asked for "a good amount" of these. The list is proposed. It was shown to them and they raised no objection beyond names and colours.
+
+Built in 0.5: colours, light/dark/follow phone, pure black and strength. The rest is still to come. The Settings screen (gear on Folders) also holds the music folders and two switches David asked for on 22 December: pause when the volume reaches zero (off at first) and pause when headphones or Bluetooth disconnect (on at first).
 
 - **Overall:** colours, light/dark/follow phone, pure black background, strength, cover blur.
 - **Now playing:** cover corner rounding, wavy or straight progress bar, info at the bottom (off, one line, two lines).

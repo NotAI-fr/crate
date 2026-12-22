@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -152,6 +153,53 @@ fun SectionTitle(text: String) = Text(
     style = MaterialTheme.typography.labelLarge,
 )
 
+/** One step of the way back up, at the top of a screen. */
+@Composable
+fun TrailButton(name: String, onClickLabel: String, onClick: () -> Unit) = Text(
+    name,
+    Modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(MaterialTheme.colorScheme.soft)
+        .clickable(onClickLabel = onClickLabel, onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 10.dp),
+    style = MaterialTheme.typography.labelLarge,
+    maxLines = 1,
+)
+
+/** Corners for a button in a joined row: round at the outside, nearly square in between. */
+fun joined(start: Boolean = false, end: Boolean = false): Shape {
+    val left = if (start) 26.dp else 8.dp
+    val right = if (end) 26.dp else 8.dp
+    return RoundedCornerShape(topStart = left, bottomStart = left, topEnd = right, bottomEnd = right)
+}
+
+@Composable
+fun RowScope.BigButton(
+    label: String,
+    @DrawableRes icon: Int,
+    shape: Shape,
+    main: Boolean = false,
+    /** Null for a button that only shows what one looks like. */
+    onClick: (() -> Unit)?,
+) {
+    val colours = MaterialTheme.colorScheme
+    val content: Color = if (main) colours.onPrimary else colours.onSurface
+    Row(
+        Modifier
+            .weight(1f)
+            .height(52.dp)
+            .clip(shape)
+            .background(if (main) colours.primary else colours.soft)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(icon, Modifier.size(22.dp), content)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = content, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
 /** The square with an icon in front of a row. */
 @Composable
 fun IconTile(@DrawableRes icon: Int, size: Dp = 48.dp) = Box(
@@ -188,7 +236,7 @@ fun ItemRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = if (highlighted) colours.primary else colours.onSurface,
+                color = if (highlighted) colours.accentOnSoft else colours.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

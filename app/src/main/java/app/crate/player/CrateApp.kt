@@ -15,6 +15,7 @@ import app.crate.player.library.Library
 import app.crate.player.library.SongDatabase
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.PlaybackService
+import app.crate.player.settings.Settings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -32,16 +33,20 @@ class CrateApp : Application() {
         private set
     lateinit var queue: PlayQueue
         private set
+    lateinit var settings: Settings
+        private set
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        val saved = getSharedPreferences("settings", MODE_PRIVATE)
+        settings = Settings(saved)
         covers = Covers(File(filesDir, "covers"))
         library = Library(
             scope = scope,
             dao = SongDatabase.open(this).songs(),
             covers = covers,
-            settings = getSharedPreferences("settings", MODE_PRIVATE),
+            settings = saved,
             hasAccess = Environment::isExternalStorageManager,
         )
         val music = AudioAttributes.Builder()
@@ -50,7 +55,8 @@ class CrateApp : Application() {
             .build()
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
-            .setHandleAudioBecomingNoisy(true)
+            // Only to hear about changes of the volume. Crate never sets it.
+            .setDeviceVolumeControlEnabled(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         queue = PlayQueue(
@@ -60,6 +66,12 @@ class CrateApp : Application() {
             onStarted = { PlaybackService.start(this) },
             onStopped = PlaybackService::stop,
         )
+        scope.launch {
+            settings.behaviour.collect {
+                player.setHandleAudioBecomingNoisy(it.pauseOnDisconnect)
+                queue.pauseAtZeroVolume = it.pauseAtZeroVolume
+            }
+        }
         scope.launch { queue.restore(library.songs.filterNotNull().first()) }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(

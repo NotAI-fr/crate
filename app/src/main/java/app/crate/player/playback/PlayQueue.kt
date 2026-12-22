@@ -109,6 +109,9 @@ class PlayQueue(
     private var finished = false
     private var failuresInARow = 0
 
+    /** Pauses when the volume is turned all the way down. */
+    var pauseAtZeroVolume = false
+
     val positionMs: Long get() = player.currentPosition
 
     init {
@@ -332,6 +335,11 @@ class PlayQueue(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) failuresInARow = 0
+        }
+
+        /** Only hears about changes, so pressing play with the volume at zero still plays. */
+        override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
+            if (pauseAtZeroVolume && (volume == 0 || muted)) player.pause()
         }
 
         override fun onPlaybackStateChanged(state: Int) {

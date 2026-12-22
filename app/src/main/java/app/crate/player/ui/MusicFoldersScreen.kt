@@ -44,38 +44,40 @@ fun MusicFoldersScreen(
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
     onRescan: () -> Unit,
-    onClose: () -> Unit,
-) {
-    BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle("Music folders", "Crate only looks inside these folders.")
-        roots.forEach { root ->
-            ItemRow(
-                title = root.substringAfterLast('/'),
-                subtitle = root,
-                leading = { IconTile(R.drawable.ic_folder_filled) },
-            ) {
-                // Taking out the last one would leave nothing to show. Add the right one first.
-                if (roots.size > 1) SymbolButton(R.drawable.ic_close, "Stop using $root") { onRemove(root) }
-            }
-        }
+    onUp: () -> Unit,
+) = SettingsFrame(SettingsPage.MusicFolders, onUp) {
+    Text(
+        "Crate only looks inside these folders.",
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    roots.forEach { root ->
         ItemRow(
-            title = "Add a folder",
-            subtitle = "",
-            onClick = onAdd,
-            leading = { IconTile(R.drawable.ic_add) },
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            ScanProgress(scan, showLooking = true)
-            if (scan == ScanState.Idle) {
-                Text(
-                    "${songs(songCount)} found. Crate checks for changes when you open it.",
-                    Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                TextButton(onRescan) { Text("Check for changes now") }
-            }
+            title = root.substringAfterLast('/'),
+            subtitle = root,
+            leading = { IconTile(R.drawable.ic_folder_filled) },
+        ) {
+            // Taking out the last one would leave nothing to show. Add the right one first.
+            if (roots.size > 1) SymbolButton(R.drawable.ic_close, "Stop using $root") { onRemove(root) }
+        }
+    }
+    ItemRow(
+        title = "Add a folder",
+        subtitle = "",
+        onClick = onAdd,
+        leading = { IconTile(R.drawable.ic_add) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        ScanProgress(scan, showLooking = true)
+        if (scan == ScanState.Idle) {
+            Text(
+                "${songs(songCount)} found. Crate checks for changes when you open it.",
+                Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onRescan) { Text("Check for changes now") }
         }
     }
 }
