@@ -1,0 +1,152 @@
+package app.crate.player.library
+
+import android.content.SharedPreferences
+import android.os.SystemClock
+import androidx.core.content.edit
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+
+sealed interface ScanState {
+    data object Idle : ScanState
+    data object Looking : ScanState
+    data class Reading(val done: Int, val total: Int) : ScanState
+}
+
+/**
+ * The songs in the folders the user chose. Shows what was saved last time at once, then looks for
+ * changes in the background and only opens files that are new or changed.
+ */
+class Library(
+    private val scope: CoroutineScope,
+    private val dao: SongDao,
+    private val covers: Covers,
+    private val settings: SharedPreferences,
+    private val reader: TagReader = TagLibReader,
+    /** Without access every folder looks empty, which must not wipe the library. */
+    private val hasAccess: () -> Boolean,
+) {
+    private val _roots = MutableStateFlow(savedRoots())
+    val roots: StateFlow<List<String>> = _roots.asStateFlow()
+
+    private val _songs = MutableStateFlow<Map<String, Song>?>(null)
+
+    /** Songs by path, or null until the saved library is loaded. */
+    val songs: StateFlow<Map<String, Song>?> = _songs.asStateFlow()
+
+    private val _scan = MutableStateFlow<ScanState>(ScanState.Idle)
+    val scan: StateFlow<ScanState> = _scan.asStateFlow()
+
+    private var job: Job? = null
+    private var lastScan: Long? = null
+
+    init {
+        scope.launch { _songs.value = withContext(Dispatchers.IO) { dao.all() }.associateBy(Song::path) }
+    }
+
+    fun addRoot(folder: String) = setRoots(addRoot(_roots.value, folder))
+
+    fun removeRoot(folder: String) = setRoots(_roots.value - folder)
+
+    private fun setRoots(roots: List<String>) {
+        if (roots == _roots.value) return
+        settings.edit { putString(ROOTS, JSONArray(roots).toString()) }
+        _roots.value = roots
+        rescan()
+    }
+
+    private fun savedRoots(): List<String> {
+        val saved = JSONArray(settings.getString(ROOTS, "[]"))
+        return List(saved.length(), saved::getString)
+    }
+
+    /** Looks for changes, unless that was done a moment ago. */
+    fun rescanIfStale() {
+        val last = lastScan
+        if (last == null || SystemClock.elapsedRealtime() - last > STALE_MS) rescan()
+    }
+
+    fun rescan() {
+        if (!hasAccess()) return
+        val previous = job
+        lastScan = SystemClock.elapsedRealtime()
+        job = scope.launch {
+            previous?.cancelAndJoin()
+            try {
+                scan(_roots.value)
+            } finally {
+                _scan.value = ScanState.Idle
+            }
+        }
+    }
+
+    private class Changed(val file: File, val size: Long, val modified: Long)
+
+    private suspend fun scan(roots: List<String>) {
+        val known = songs.filterNotNull().first()
+        _scan.value = ScanState.Looking
+
+        val gone = mutableListOf<String>()
+        val changed = withContext(Dispatchers.IO) {
+            val found = findSongs(roots.map(::File))
+            val present = found.songs.mapTo(HashSet(), File::getPath)
+            known.keys.filterTo(gone) { path ->
+                roots.none { isInside(path, it) } ||
+                    (path !in present && found.unreadable.none { isInside(path, it.path) })
+            }
+            found.songs.map { Changed(it, it.length(), it.lastModified()) }.filter {
+                val old = known[it.file.path]
+                old == null || old.size != it.size || old.modified != it.modified
+            }
+        }
+        if (gone.isNotEmpty()) {
+            withContext(Dispatchers.IO) { gone.chunked(500).forEach { dao.delete(it) } }
+            _songs.value = known - gone.toSet()
+        }
+
+        val done = AtomicInteger()
+        // Saved in batches, so songs appear along the way and closing the app loses little.
+        for (batch in changed.chunked(BATCH)) {
+            _scan.value = ScanState.Reading(done.get(), changed.size)
+            val read = coroutineScope {
+                batch.chunked((BATCH + READERS - 1) / READERS).map { part ->
+                    async(Dispatchers.IO) {
+                        part.map { item ->
+                            readSong(item.file, item.size, item.modified, reader, covers::save).also {
+                                _scan.value = ScanState.Reading(done.incrementAndGet(), changed.size)
+                            }
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            withContext(Dispatchers.IO) { dao.save(read) }
+            _songs.value = _songs.value.orEmpty() + read.associateBy(Song::path)
+        }
+
+        if (gone.isNotEmpty() || changed.isNotEmpty()) {
+            val used = _songs.value.orEmpty().values.mapNotNullTo(HashSet(), Song::cover)
+            withContext(Dispatchers.IO) { covers.deleteExcept(used) }
+        }
+    }
+
+    private companion object {
+        const val ROOTS = "musicFolders"
+        const val STALE_MS = 5 * 60 * 1000L
+        const val BATCH = 48
+        const val READERS = 3
+    }
+}
