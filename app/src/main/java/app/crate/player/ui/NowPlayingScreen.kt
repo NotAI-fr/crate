@@ -302,29 +302,41 @@ private fun Modes(
     queueOpen: Boolean,
     onQueue: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceBetween) {
-    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
-    ModeButton(
-        if (state.repeat == Repeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
-        "Repeat",
-        state.repeat != Repeat.Off,
-        when (state.repeat) {
-            Repeat.Off -> "Off"
-            Repeat.All -> "All songs"
-            Repeat.One -> "This song"
-        },
-        queue::cycleRepeat,
-    )
-    ModeButton(R.drawable.ic_consume, "Consume", state.consume, onClick = queue::toggleConsume)
+    ShuffleButton(state, queue)
+    RepeatButton(state, queue)
+    ConsumeButton(state, queue)
     ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
     ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
 }
 
 @Composable
-private fun RowScope.ModeButton(
+fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
+    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::shuffleUpcoming)
+
+@Composable
+fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
+    ModeButton(R.drawable.ic_consume, "Consume", state.consume, onClick = queue::toggleConsume)
+
+@Composable
+fun RowScope.RepeatButton(state: QueueState, queue: PlayQueue) = ModeButton(
+    if (state.repeat == Repeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+    "Repeat",
+    state.repeat != Repeat.Off,
+    when (state.repeat) {
+        Repeat.Off -> "Off"
+        Repeat.All -> "All songs"
+        Repeat.One -> "This song"
+    },
+    queue::cycleRepeat,
+)
+
+@Composable
+fun RowScope.ModeButton(
     @DrawableRes icon: Int,
     description: String,
     on: Boolean,
-    spoken: String = if (on) "On" else "Off",
+    /** What is read out about it. Null when it only does something once. */
+    spoken: String? = if (on) "On" else "Off",
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
@@ -341,7 +353,7 @@ private fun RowScope.ModeButton(
             .clip(RoundedCornerShape(16.dp))
             .background(background)
             .clickable(touches, LocalIndication.current, role = Role.Button, onClick = onClick)
-            .semantics { stateDescription = spoken },
+            .semantics { if (spoken != null) stateDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), description, Modifier.size(24.dp), content)

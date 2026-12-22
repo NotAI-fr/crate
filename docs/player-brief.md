@@ -81,7 +81,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 **4. Queue** (decided)
 - One plain list: "Playing now", then "Next songs (31)". No album or shuffle headings inside it.
 - Every song has an X to remove it and a handle to drag it.
-- Shuffle, Consume, Repeat and Clear sit at the bottom, on the same background as the tab bar.
+- Shuffle, Consume, Repeat and Clear sit at the bottom as a slim row of icons, the same as on now playing and straight on the list's background (changed 22 December: David picked this from pictures over the old taller bar, and over moving the mini player above it).
 - The mini player stays in its usual spot here too, below those buttons (changed 22 December: David asked why it was gone and "all the way up there").
 
 **5. Now playing** (decided)

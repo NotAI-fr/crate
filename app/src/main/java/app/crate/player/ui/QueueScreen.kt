@@ -1,14 +1,11 @@
 package app.crate.player.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,20 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
-import app.crate.player.playback.Repeat
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-val QueueButtonsHeight = 72.dp
+val QueueButtonsHeight = 56.dp
 
 @Composable
 fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenPlayer: () -> Unit) {
@@ -77,27 +70,16 @@ fun QueueScreen(state: QueueState, queue: PlayQueue, announce: Announce, onOpenP
                 if (state.next.isNotEmpty()) item(key = "next") { SectionTitle("Next songs (${state.next.size})") }
             }
         }
+        // The same buttons as on now playing.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .height(QueueButtonsHeight)
-                .background(MaterialTheme.colorScheme.bar)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth().height(QueueButtonsHeight).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Mode("Shuffle", R.drawable.ic_shuffle, state.shuffled, queue::shuffleUpcoming)
-            Mode("Consume", R.drawable.ic_consume, state.consume, queue::toggleConsume)
-            Mode(
-                label = when (state.repeat) {
-                    Repeat.Off -> "Repeat"
-                    Repeat.All -> "Repeat all"
-                    Repeat.One -> "Repeat one"
-                },
-                icon = if (state.repeat == Repeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
-                on = state.repeat != Repeat.Off,
-                onClick = queue::cycleRepeat,
-            )
-            Mode("Clear", R.drawable.ic_clear, on = false) {
+            ShuffleButton(state, queue)
+            ConsumeButton(state, queue)
+            RepeatButton(state, queue)
+            ModeButton(R.drawable.ic_clear, "Clear", on = false, spoken = null) {
                 if (state.entries.isNotEmpty()) announce("Cleared the queue", queue.clear())
             }
         }
@@ -169,7 +151,7 @@ private fun QueueList(
         if (entry in order) queue.moveAfter(entry.id, order.getOrNull(order.indexOf(entry) - 1)?.id)
         dragOrder = null
     }
-    val edges = if (panel == null) Modifier else Modifier.fadedEdges {
+    val edges = Modifier.fadedEdges {
         if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
     }
     LazyColumn(modifier.fillMaxWidth().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -226,22 +208,3 @@ private fun remove(entry: QueueEntry, queue: PlayQueue, announce: Announce) =
     announce("Removed ${entry.song.title}", queue.remove(entry.id))
 
 private fun removeAction(remove: () -> Unit) = SwipeAction("Remove", R.drawable.ic_close, takesRowAway = true, remove)
-
-@Composable
-private fun RowScope.Mode(label: String, @DrawableRes icon: Int, on: Boolean, onClick: () -> Unit) {
-    val colours = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .weight(1f)
-            .height(56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (on) Modifier.background(colours.primaryContainer) else Modifier)
-            .clickable(role = Role.Button, onClick = onClick),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val content = if (on) colours.onPrimaryContainer else colours.onSurface
-        Symbol(icon, Modifier.size(22.dp), content)
-        Text(label, color = content, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-    }
-}
