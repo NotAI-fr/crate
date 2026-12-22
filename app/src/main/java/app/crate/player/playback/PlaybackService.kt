@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
@@ -34,7 +35,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val app = application as CrateApp
-        covers = CoverBitmaps(app.covers)
+        covers = CoverBitmaps(app.covers, MediaSession.getBitmapDimensionLimit(this))
         session = MediaSession.Builder(this, app.queue.player)
             .setBitmapLoader(covers)
             .setSessionActivity(openApp)
@@ -74,6 +75,20 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        /**
+         * Everyone outside the app, such as the lock screen, gets the song that is playing but not the
+         * whole queue. Android would be sent all of it again at every change of song, and with hundreds
+         * of songs that makes the screen stutter.
+         */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder()
+            .setAvailablePlayerCommands(
+                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build(),
+            )
+            .build()
+
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
