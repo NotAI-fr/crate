@@ -75,3 +75,7 @@ The plan and the designs are in [`docs/`](docs): the [brief](docs/player-brief.m
 [Jetpack Compose and Media3](https://developer.android.com/jetpack), [TagLib](https://taglib.org) through
 [KyanT0's Android version](https://github.com/Kyant0/taglib), and
 [Reorderable](https://github.com/Calvin-LL/Reorderable).
+
+## Licence
+
+Crate is shared under the [GNU General Public License, version 3](LICENSE). You may use, change and share it. If you share your own version, its code has to be open under the same licence.
