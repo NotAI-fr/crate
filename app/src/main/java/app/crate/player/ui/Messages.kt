@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.crate.player.playback.Undo
@@ -51,7 +52,8 @@ fun Messages(state: SnackbarHostState, modifier: Modifier = Modifier) = Snackbar
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .widthIn(max = 420.dp)
             .clip(CircleShape)
-            .background(colours.soft)
+            // Stands out from the search box, which it can lie over.
+            .background(colours.primaryContainer)
             .clickable(onClickLabel = "Hide this message", onClick = shown::dismiss)
             .heightIn(min = 44.dp)
             .padding(start = 18.dp, end = if (shown.visuals.actionLabel == null) 18.dp else 4.dp),
@@ -60,7 +62,7 @@ fun Messages(state: SnackbarHostState, modifier: Modifier = Modifier) = Snackbar
         Text(
             shown.visuals.message,
             Modifier.weight(1f, fill = false).padding(vertical = 4.dp),
-            color = colours.onSurface,
+            color = colours.onPrimaryContainer,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -69,8 +71,9 @@ fun Messages(state: SnackbarHostState, modifier: Modifier = Modifier) = Snackbar
             Text(
                 it,
                 Modifier.clip(CircleShape).clickable(onClick = shown::performAction).padding(horizontal = 14.dp, vertical = 12.dp),
-                color = colours.accentOnSoft,
+                color = colours.onPrimaryContainer,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
