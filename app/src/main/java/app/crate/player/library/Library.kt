@@ -199,11 +199,11 @@ class Library(
         }
     }
 
-    private companion object {
+    companion object {
         const val ROOTS = "musicFolders"
         const val IGNORED = "ignoredFolders"
-        const val STALE_MS = 5 * 60 * 1000L
-        const val BATCH = 48
-        const val READERS = 3
+        private const val STALE_MS = 5 * 60 * 1000L
+        private const val BATCH = 48
+        private const val READERS = 3
     }
 }

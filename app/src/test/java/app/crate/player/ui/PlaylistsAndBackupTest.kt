@@ -1,0 +1,99 @@
+package app.crate.player.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import java.io.ByteArrayOutputStream
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+
+class PlaylistsAndBackupTest : ScreenTest() {
+    private fun shows(text: String) = screen.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(text: String) = screen.waitUntil(10_000) { shows(text) }
+
+    private fun tap(text: String) {
+        waitFor(text)
+        val target = screen.onNodeWithText(text)
+        if (!runCatching { target.assertIsDisplayed() }.isSuccess) target.performScrollTo()
+        target.performClick()
+        screen.waitForIdle()
+    }
+
+    /** Android's own file picker comes back with [file]. */
+    private fun answer(file: Uri) {
+        val asked = shadowOf(activity).nextStartedActivityForResult
+        screen.runOnUiThread { shadowOf(activity).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(file)) }
+        screen.waitForIdle()
+    }
+
+    private val files get() = shadowOf(context.contentResolver)
+
+    @Test
+    fun aPlaylistFolderCanBeUsed() {
+        val folder = temp.newFolder("Playlists")
+        File(folder, "Rainy evening.m3u").writeText("../Music/Night Ferry/Cast Off.flac\n")
+        playlists.create("Gym", songs)
+        button("Settings").performClick()
+        save("settings-with-playlists")
+        tap("Playlists and backup")
+        save("playlists-and-backup")
+        tap("Choose a folder")
+        waitFor("Choose your playlist folder")
+        save("playlist-folder-picker")
+        tap("Cancel")
+        playlistFiles.choose(folder.path)
+        waitFor(folder.path)
+        save("playlists-and-backup-folder")
+        screen.waitUntil(10_000) { File(folder, "Gym.m3u8").exists() && playlists.all.value!!.own.size == 2 }
+        button("Stop using ${folder.path}").performClick()
+        waitFor("Choose a folder")
+        assertEquals(2, playlists.all.value!!.own.size)
+    }
+
+    @Test
+    fun aFileCanBeImportedAndABackupRestored() {
+        button("Settings").performClick()
+        tap("Playlists and backup")
+        tap("Import a playlist")
+        val list = Uri.parse("content://somewhere/Gym.m3u")
+        files.registerInputStream(list, "/home/me/Music/Night Ferry/Cast Off.flac\n/home/me/No/Such/Song.mp3\n".byteInputStream())
+        answer(list)
+        waitFor("Imported Gym, 1 of 2 songs found")
+        save("imported-playlist")
+        assertEquals("Gym", playlists.all.value!!.own.single().name)
+
+        back()
+        tap("Playlists")
+        waitFor("Import a playlist")
+        save("library-import")
+        back()
+        button("Settings").performClick()
+        tap("Playlists and backup")
+        tap("Back up")
+        val place = Uri.parse("content://somewhere/backup.json")
+        val written = ByteArrayOutputStream()
+        files.registerOutputStream(place, written)
+        answer(place)
+        waitFor("Backup saved")
+
+        playlists.delete(playlists.all.value!!.own.single().id)
+        tap("Restore")
+        files.registerInputStream(place, written.toByteArray().inputStream())
+        answer(place)
+        waitFor("Restore this backup?")
+        assertTrue(shows("1 playlist"))
+        save("restore-backup")
+        screen.onAllNodes(hasText("Restore"))[1].performClick()
+        waitFor("Backup restored")
+        assertEquals("Gym", playlists.all.value!!.own.single().name)
+    }
+}

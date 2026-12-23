@@ -100,6 +100,7 @@ import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
 import app.crate.player.library.Library
 import app.crate.player.library.Playlist
+import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.Playlists
 import app.crate.player.library.Recent
 import app.crate.player.library.Song
@@ -111,6 +112,7 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
+import app.crate.player.settings.Backup
 import app.crate.player.settings.Settings as AppSettings
 import app.crate.player.settings.Tab
 import java.io.Serializable
@@ -125,7 +127,7 @@ private const val RECENT_SONGS = 6
 private const val RECENT_ALBUMS = 10
 
 @Composable
-fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers: Covers, settings: AppSettings) {
+fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, queue: PlayQueue, covers: Covers, settings: AppSettings) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -149,7 +151,9 @@ fun CrateScreen(library: Library, playlists: Playlists, queue: PlayQueue, covers
                     val window = LocalWindowInfo.current.containerSize
                     val playing by remember(queue) { queue.state.map { it?.current != null && !it.stopped } }.collectAsState(false)
                     val arrangement = with(LocalDensity.current) { arrange(window.width.toDp(), window.height.toDp(), playing) }
-                    CompositionLocalProvider(LocalArrangement provides arrangement) { Main(library, playlists, queue, settings) }
+                    CompositionLocalProvider(LocalArrangement provides arrangement) {
+                        Main(library, playlists, files, queue, settings)
+                    }
                 }
             }
         }
@@ -178,7 +182,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, settings: AppSettings) {
+private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, queue: PlayQueue, settings: AppSettings) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val allIgnored by library.ignored.collectAsState()
@@ -239,6 +243,18 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
         queue.unplayable.collect { insist("Skipped ${it.title}, it can't be played", null) }
     }
 
+    LaunchedEffect(files) { files.notices.collect { insist(it, null) } }
+
+    // Before the pickers, so that an answer from Android always finds them.
+    val playlistFolder by files.folder.collectAsState()
+    val transfers = rememberTransfers(files, remember(library, playlists, files, settings) { Backup(library, playlists, files, settings) }, insist) {
+        settingsPage = null
+        searching = false
+        tab = Tab.Library
+        section = Section.Playlists
+        openInLibrary = LibraryPage.keyOf(it)
+    }
+
     when (picking) {
         Picking.Music -> return FolderPicker(
             onPick = {
@@ -252,6 +268,13 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
             ignored,
             onPick = {
                 library.ignore(it)
+                picking = null
+            },
+            onCancel = { picking = null },
+        )
+        Picking.Playlists -> return PlaylistFolderPicker(
+            onPick = {
+                files.choose(it)
                 picking = null
             },
             onCancel = { picking = null },
@@ -270,7 +293,9 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
         CrateActions(queue, playlists, liked, announce) { if (it.isNotEmpty()) addingToPlaylist = it }
     }
     var naming by remember { mutableStateOf<Naming?>(null) }
-    val playlistActions = remember(playlists, announce) { EditPlaylists(playlists, announce, insist) { naming = it } }
+    val playlistActions = remember(playlists, announce, transfers) {
+        EditPlaylists(playlists, files, announce, insist, transfers.askPlaylist) { naming = it }
+    }
 
     val player = rememberSheet()
     val queueSheet = rememberSheet()
@@ -457,7 +482,8 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                             val up = { settingsPage = place.settings?.above }
                             when (place.settings) {
                                 SettingsPage.All -> AllSettingsScreen(
-                                    appearance, behaviour, tabs, roots.size, ignored.size, settings::changeBehaviour, { settingsPage = it }, up,
+                                    appearance, behaviour, tabs, roots.size, ignored.size, playlistFolder, settings::changeBehaviour,
+                                    { settingsPage = it }, up,
                                 )
                                 SettingsPage.Appearance -> AppearanceScreen(
                                     appearance,
@@ -487,6 +513,13 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                     onIgnore = { picking = Picking.Ignored },
                                     onStopIgnoring = library::stopIgnoring,
                                     onRescan = library::rescan,
+                                    onUp = up,
+                                )
+                                SettingsPage.PlaylistsAndBackup -> PlaylistsAndBackupScreen(
+                                    folder = playlistFolder,
+                                    onChoose = { picking = Picking.Playlists },
+                                    onStop = { files.choose(null) },
+                                    transfers = transfers,
                                     onUp = up,
                                 )
                                 null -> if (place.searching == Searching.Now) {
@@ -715,11 +748,15 @@ fun trailTo(top: Folder, path: String?): List<Folder> {
 /** Changes playlists and says so, with a way back. */
 private class EditPlaylists(
     private val playlists: Playlists,
+    private val files: PlaylistFiles,
     private val announce: Announce,
     private val insist: Announce,
+    private val askFile: () -> Unit,
     private val askName: (Naming) -> Unit,
 ) : PlaylistActions {
+    override val areFiles get() = files.folder.value != null
     override fun create() = askName(Naming(null))
+    override fun import() = askFile()
     override fun rename(playlist: Playlist) = askName(Naming(playlist))
     // The only thing here that can't be done over by hand, so there is always a way back.
     override fun delete(playlist: Playlist) = insist("Deleted ${playlist.name}", playlists.delete(playlist.id))

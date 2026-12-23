@@ -69,7 +69,8 @@ enum class SettingsPage(val label: String, val above: SettingsPage?) {
     Appearance("Appearance", All),
     CustomColours("Custom", Appearance),
     BottomBar("Bottom bar", All),
-    MusicFolders("Music folders", All);
+    MusicFolders("Music folders", All),
+    PlaylistsAndBackup("Playlists and backup", All);
 
     /** The bar with the tabs isn't always at the bottom. */
     val title: String
@@ -114,6 +115,7 @@ fun AllSettingsScreen(
     tabs: List<Tab>,
     musicFolders: Int,
     ignoredFolders: Int,
+    playlistFolder: String?,
     onBehaviour: (Behaviour.() -> Behaviour) -> Unit,
     onOpen: (SettingsPage) -> Unit,
     onUp: () -> Unit,
@@ -137,6 +139,12 @@ fun AllSettingsScreen(
             if (ignoredFolders > 0) ", $ignoredFolders ignored" else "",
         onClick = { onOpen(SettingsPage.MusicFolders) },
         leading = { IconTile(R.drawable.ic_folder_filled) },
+    )
+    ItemRow(
+        title = "Playlists and backup",
+        subtitle = if (playlistFolder == null) "Playlist files, back up and restore" else "Saved in ${playlistFolder.substringAfterLast('/')}",
+        onClick = { onOpen(SettingsPage.PlaylistsAndBackup) },
+        leading = { IconTile(R.drawable.ic_playlist) },
     )
     SectionTitle("Pause the music when")
     SwitchRow("The volume reaches zero", null, behaviour.pauseAtZeroVolume) {

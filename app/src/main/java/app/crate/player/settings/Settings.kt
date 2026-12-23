@@ -2,6 +2,8 @@ package app.crate.player.settings
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.crate.player.library.Library
+import app.crate.player.library.PlaylistFiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,15 +107,7 @@ class Settings(private val saved: SharedPreferences) {
     private val _details = MutableStateFlow(readDetails())
     val details: StateFlow<Details> = _details.asStateFlow()
 
-    private val _behaviour = MutableStateFlow(
-        Behaviour().let {
-            Behaviour(
-                saved.getBoolean(ZERO_VOLUME, it.pauseAtZeroVolume),
-                saved.getBoolean(DISCONNECT, it.pauseOnDisconnect),
-                saved.getBoolean(MESSAGES, it.messages),
-            )
-        },
-    )
+    private val _behaviour = MutableStateFlow(readBehaviour())
     val behaviour: StateFlow<Behaviour> = _behaviour.asStateFlow()
 
     private val _tabs = MutableStateFlow(readTabs())
@@ -121,9 +115,7 @@ class Settings(private val saved: SharedPreferences) {
     /** The tabs in the bottom bar, in order. Never empty. */
     val tabs: StateFlow<List<Tab>> = _tabs.asStateFlow()
 
-    private val _pinned = MutableStateFlow(
-        JSONArray(saved.getString(PINNED, "[]")).let { List(it.length(), it::getString) },
-    )
+    private val _pinned = MutableStateFlow(readPinned())
 
     /** Paths of the folders on Home. One that has gone keeps its place, in case it comes back. */
     val pinned: StateFlow<List<String>> = _pinned.asStateFlow()
@@ -184,6 +176,58 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit { putString(PINNED, JSONArray(new).toString()) }
     }
 
+    /** Everything in here by name, for a backup. */
+    fun export(): Map<String, Any?> = saved.all - NOT_HERE
+
+    /** Takes over what [export] gave, or nothing at all when that can't be read. Returns whether it worked. */
+    fun restore(values: Map<String, Any?>): Boolean {
+        val before = export()
+        replace(before.keys, values - NOT_HERE)
+        try {
+            readAll()
+            return true
+        } catch (e: RuntimeException) {
+            // Kinds of values that don't belong there would stop Crate from ever opening again.
+            replace(values.keys - NOT_HERE, before)
+            readAll()
+            return false
+        }
+    }
+
+    private fun replace(old: Set<String>, new: Map<String, Any?>) = saved.edit {
+        old.forEach(::remove)
+        for ((name, value) in new) {
+            when (value) {
+                is Boolean -> putBoolean(name, value)
+                is String -> putString(name, value)
+            }
+        }
+    }
+
+    private fun readAll() {
+        val appearance = readAppearance()
+        val details = readDetails()
+        val behaviour = readBehaviour()
+        val tabs = readTabs()
+        val pinned = readPinned()
+        _appearance.value = appearance
+        _details.value = details
+        _behaviour.value = behaviour
+        _tabs.value = tabs
+        _pinned.value = pinned
+    }
+
+    private fun readBehaviour(): Behaviour {
+        val start = Behaviour()
+        return Behaviour(
+            saved.getBoolean(ZERO_VOLUME, start.pauseAtZeroVolume),
+            saved.getBoolean(DISCONNECT, start.pauseOnDisconnect),
+            saved.getBoolean(MESSAGES, start.messages),
+        )
+    }
+
+    private fun readPinned(): List<String> = JSONArray(saved.getString(PINNED, "[]")).let { List(it.length(), it::getString) }
+
     private fun readTabs(): List<Tab> =
         saved.getString(TABS, null).orEmpty().split(" ").mapNotNull { name -> Tab.entries.find { it.name == name } }
             .ifEmpty { Tab.entries }
@@ -232,6 +276,9 @@ class Settings(private val saved: SharedPreferences) {
     }
 
     private companion object {
+        /** Folders are kept with the settings, but others look after them. */
+        val NOT_HERE = setOf(Library.ROOTS, Library.IGNORED, PlaylistFiles.FOLDER)
+
         const val COLOURS = "colours"
         const val MODE = "mode"
         const val PURE_BLACK = "pure black"
