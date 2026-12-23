@@ -105,6 +105,7 @@ import app.crate.player.library.Recent
 import app.crate.player.library.Song
 import app.crate.player.library.buildArtists
 import app.crate.player.library.buildFolders
+import app.crate.player.library.isInsideAny
 import app.crate.player.library.recentlyAdded
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
@@ -180,6 +181,9 @@ private fun AskForAccess() {
 private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, settings: AppSettings) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
+    val allIgnored by library.ignored.collectAsState()
+    // The others have no effect.
+    val ignored = remember(roots, allIgnored) { allIgnored.filter { isInsideAny(it, roots) } }
     val scan by library.scan.collectAsState()
     val queueState by queue.state.collectAsState()
     val appearance by settings.appearance.collectAsState()
@@ -204,7 +208,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     var searchedFrom by rememberSaveable { mutableStateOf<SearchedFrom?>(null) }
     // The folder or Library page that was opened from the results, where going back leads to them again.
     var fromSearch by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
 
     val top by produceState<Folder?>(null, songs, roots, sort) {
         val known = songs ?: return@produceState
@@ -235,14 +239,24 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
         queue.unplayable.collect { insist("Skipped ${it.title}, it can't be played", null) }
     }
 
-    if (showPicker) {
-        return FolderPicker(
+    when (picking) {
+        Picking.Music -> return FolderPicker(
             onPick = {
                 library.addRoot(it)
-                showPicker = false
+                picking = null
             },
-            onCancel = { showPicker = false },
+            onCancel = { picking = null },
         )
+        Picking.Ignored -> return IgnoredFolderPicker(
+            roots,
+            ignored,
+            onPick = {
+                library.ignore(it)
+                picking = null
+            },
+            onCancel = { picking = null },
+        )
+        null -> Unit
     }
 
     // These are back within moments of opening the app.
@@ -443,7 +457,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                             val up = { settingsPage = place.settings?.above }
                             when (place.settings) {
                                 SettingsPage.All -> AllSettingsScreen(
-                                    appearance, behaviour, tabs, roots.size, settings::changeBehaviour, { settingsPage = it }, up,
+                                    appearance, behaviour, tabs, roots.size, ignored.size, settings::changeBehaviour, { settingsPage = it }, up,
                                 )
                                 SettingsPage.Appearance -> AppearanceScreen(
                                     appearance,
@@ -465,10 +479,13 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                                 )
                                 SettingsPage.MusicFolders -> MusicFoldersScreen(
                                     roots = roots,
+                                    ignored = ignored,
                                     songCount = songs?.size ?: 0,
                                     scan = scan,
-                                    onAdd = { showPicker = true },
+                                    onAdd = { picking = Picking.Music },
                                     onRemove = library::removeRoot,
+                                    onIgnore = { picking = Picking.Ignored },
+                                    onStopIgnoring = library::stopIgnoring,
                                     onRescan = library::rescan,
                                     onUp = up,
                                 )

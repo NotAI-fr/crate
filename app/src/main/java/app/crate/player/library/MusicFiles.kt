@@ -13,8 +13,8 @@ class FoundFiles(
     val unreadable: List<File>,
 )
 
-/** Lists the songs inside [roots], and nowhere else. Only looks at names. */
-fun findSongs(roots: List<File>): FoundFiles {
+/** Lists the songs inside [roots], and nowhere else. Never opens the [ignored] folders. Only looks at names. */
+fun findSongs(roots: List<File>, ignored: Set<String> = emptySet()): FoundFiles {
     val songs = mutableListOf<File>()
     val unreadable = mutableListOf<File>()
     val waiting = ArrayDeque(roots)
@@ -31,7 +31,7 @@ fun findSongs(roots: List<File>): FoundFiles {
             // Checking the type by name first avoids asking the slow storage about most files.
             if (child.extension.lowercase() in songTypes && child.isFile) {
                 songs += child
-            } else if (child.isDirectory) {
+            } else if (child.path !in ignored && child.isDirectory) {
                 waiting += child
             }
         }
@@ -54,9 +54,11 @@ fun arrivalOf(file: File): Long {
 
 fun isInside(path: String, folder: String): Boolean = path == folder || path.startsWith("$folder/")
 
+fun isInsideAny(path: String, folders: Collection<String>): Boolean = folders.any { isInside(path, it) }
+
 /** Adds [folder] to the chosen folders. A folder inside another one is already covered by it. */
-fun addRoot(roots: List<String>, folder: String): List<String> =
-    if (roots.any { isInside(folder, it) }) roots else roots.filterNot { isInside(it, folder) } + folder
+fun addFolder(folders: List<String>, folder: String): List<String> =
+    if (isInsideAny(folder, folders)) folders else folders.filterNot { isInside(it, folder) } + folder
 
 /** Compares names the way people do: "Track 2" before "Track 10", capitals ignored. */
 val naturalOrder: Comparator<String> = Comparator { a, b ->

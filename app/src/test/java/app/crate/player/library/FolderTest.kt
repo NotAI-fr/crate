@@ -62,9 +62,9 @@ class FolderTest {
 
     @Test
     fun aChosenFolderInsideAnotherIsNotAddedTwice() {
-        assertEquals(listOf("/m"), addRoot(listOf("/m"), "/m/A"))
-        assertEquals(listOf("/x", "/m"), addRoot(listOf("/m/A", "/x"), "/m"))
-        assertEquals(listOf("/m", "/m2"), addRoot(listOf("/m"), "/m2"))
+        assertEquals(listOf("/m"), addFolder(listOf("/m"), "/m/A"))
+        assertEquals(listOf("/x", "/m"), addFolder(listOf("/m/A", "/x"), "/m"))
+        assertEquals(listOf("/m", "/m2"), addFolder(listOf("/m"), "/m2"))
     }
 
     @Test

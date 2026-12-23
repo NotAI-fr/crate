@@ -30,6 +30,7 @@ class PlaylistsTest {
     private val salt = song("/m/a/Salt.flac", "Salt")
     private val library = MutableStateFlow<Map<String, Song>?>(null)
     private val complete = MutableStateFlow(true)
+    private val ignored = MutableStateFlow(emptyList<String>())
 
     private fun song(path: String, title: String, length: Long = 200_000) =
         Song(path, 1, 1, title, "Mara Quill", "Night Ferry", durationMs = length)
@@ -47,7 +48,7 @@ class PlaylistsTest {
     }
 
     private fun open() {
-        playlists = Playlists(scope, database.playlists(), library, complete)
+        playlists = Playlists(scope, database.playlists(), library, complete, ignored)
         waitUntil { playlists.all.value != null }
     }
 
@@ -70,6 +71,28 @@ class PlaylistsTest {
     private fun titles() = playlists.all.value?.let { all -> (listOf(all.liked) + all.own).associate { it.name to it.songs.map(Song::title) } }
 
     private fun shows(name: String, vararg titles: String) = waitUntil { titles()?.get(name) == titles.toList() }
+
+    /** Even with the same song elsewhere, which would take the place of one that is gone. */
+    @Test
+    fun songsInAnIgnoredFolderKeepTheirPlaces() {
+        playlists.toggleLiked(cast)
+        playlists.create("Rain", listOf(cast, low, salt))
+        shows("Liked songs", "Cast Off")
+        shows("Rain", "Cast Off", "Low Water", "Salt")
+        val saved = savedPaths()
+
+        ignored.value = listOf("/m/a")
+        has(song("/m/b/Cast Off.flac", "Cast Off"))
+        shows("Liked songs")
+        shows("Rain")
+        assertEquals(saved, savedPaths())
+
+        ignored.value = emptyList()
+        has(song("/m/b/Cast Off.flac", "Cast Off"), cast, low, salt)
+        shows("Liked songs", "Cast Off")
+        shows("Rain", "Cast Off", "Low Water", "Salt")
+        assertEquals(cast.path, playlists.all.value!!.liked.songs.single().path)
+    }
 
     private fun savedPaths() = runBlocking { database.playlists().entries().map { it.path } }
 

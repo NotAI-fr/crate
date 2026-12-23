@@ -60,6 +60,7 @@ class CrateApp : Application() {
             dao = PlaylistDatabase.open(this).playlists(),
             songs = library.songs,
             complete = library.scan.map { it == ScanState.Idle },
+            ignored = library.ignored,
         )
         val music = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -84,7 +85,8 @@ class CrateApp : Application() {
                 queue.pauseAtZeroVolume = it.pauseAtZeroVolume
             }
         }
-        scope.launch { queue.restore(library.songs.filterNotNull().first()) }
+        // Songs whose folder was ignored stay in the queue until they have had their turn.
+        scope.launch { queue.restore(library.known.filterNotNull().first()) }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {

@@ -113,6 +113,7 @@ fun AllSettingsScreen(
     behaviour: Behaviour,
     tabs: List<Tab>,
     musicFolders: Int,
+    ignoredFolders: Int,
     onBehaviour: (Behaviour.() -> Behaviour) -> Unit,
     onOpen: (SettingsPage) -> Unit,
     onUp: () -> Unit,
@@ -132,7 +133,8 @@ fun AllSettingsScreen(
     )
     ItemRow(
         title = "Music folders",
-        subtitle = if (musicFolders == 1) "1 folder" else "$musicFolders folders",
+        subtitle = (if (musicFolders == 1) "1 folder" else "$musicFolders folders") +
+            if (ignoredFolders > 0) ", $ignoredFolders ignored" else "",
         onClick = { onOpen(SettingsPage.MusicFolders) },
         leading = { IconTile(R.drawable.ic_folder_filled) },
     )

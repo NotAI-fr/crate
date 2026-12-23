@@ -159,6 +159,56 @@ class LibraryTest {
     }
 
     @Test
+    fun ignoredFoldersAreSkippedAndComeBackWithoutReadingThemAgain() {
+        file("Music/A/one.mp3")
+        val two = file("Music/Old/B/two.mp3")
+        file("Music/Older/three.mp3")
+        library.addRoot(music.path)
+        waitForNames("one.mp3", "two.mp3", "three.mp3")
+        val old = File(music, "Old").path
+
+        library.ignore(old)
+        waitForNames("one.mp3", "three.mp3")
+        assertTrue("A queue can still have it", two.path in library.known.value!!)
+
+        opened.clear()
+        file("Music/Old/B/four.mp3")
+        library = newLibrary()
+        assertEquals(listOf(old), library.ignored.value)
+        library.rescan()
+        waitForNames("one.mp3", "three.mp3")
+        assertTrue(opened.isEmpty())
+
+        library.stopIgnoring(old)
+        waitForNames("one.mp3", "two.mp3", "three.mp3", "four.mp3")
+        assertEquals(listOf("four.mp3"), opened)
+    }
+
+    @Test
+    fun choosingAnIgnoredFolderAsAMusicFolderUsesItAgain() {
+        file("Music/one.mp3")
+        file("Music/Old/two.mp3")
+        val old = File(music, "Old").path
+        library.addRoot(music.path)
+        library.ignore(old)
+        waitForNames("one.mp3")
+
+        library.addRoot(old)
+
+        waitForNames("one.mp3", "two.mp3")
+        assertEquals(listOf(music.path), library.roots.value)
+        assertTrue(library.ignored.value.isEmpty())
+    }
+
+    @Test
+    fun ignoringAFolderCoversTheIgnoredOnesInside() {
+        library.ignore("/m/A/B")
+        library.ignore("/m/A")
+        library.ignore("/m/A/C")
+        assertEquals(listOf("/m/A"), library.ignored.value)
+    }
+
+    @Test
     fun readsTagsAndLeavesOutWhatIsMissing() {
         fun read(tags: Map<String, List<String>>) =
             readSong(File("/m/File name.mp3"), 1, 1, { FileTags(tags) }) { _, _ -> null }

@@ -29,7 +29,7 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 
 ## What it does
 
-- **Folders first.** Shuffle, play or queue any folder, with everything inside it. Pin your favourites to Home.
+- **Folders first.** Shuffle, play or queue any folder, with everything inside it. Pin your favourites to Home. Leave out folders you don't want to see.
 - **A queue you can see and change.** Drag songs around, swipe them away, or turn on Consume so songs leave the queue once they've played.
 - **Lyrics that scroll along,** from `.lrc` files next to your songs or from inside the songs.
 - **Your music by artist and album too,** plus playlists, liked songs and one search for everything.
