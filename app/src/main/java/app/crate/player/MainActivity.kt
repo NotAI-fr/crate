@@ -1,5 +1,6 @@
 package app.crate.player
 
+import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.graphics.Color
 import android.os.Bundle
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
      * Any key, also Enter after typing a name, makes Android give something on the screen the focus. Marked
      * as such, it would look like a tap on it never ended.
      */
+    @SuppressLint("RestrictedApi") // Lint mistakes Android's own method for one that is private to its library.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && (event.keyCode == KeyEvent.KEYCODE_TAB || event.keyCode in arrows)) movingByKeys = true
         return super.dispatchKeyEvent(event)
