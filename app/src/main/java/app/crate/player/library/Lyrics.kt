@@ -77,6 +77,9 @@ fun findLyrics(song: File, embedded: (File) -> List<String> = TagLibReader::lyri
     return beside("lrc", "LRC") ?: inside() ?: beside("txt", "TXT")
 }
 
+/** Whether a file with this [name] can have the words of a song next to it. */
+fun isLyricsFile(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("lrc", "txt")
+
 private fun readText(file: File): String? = try {
     if (file.length() > 1024 * 1024) null else decode(file.readBytes())
 } catch (e: IOException) {

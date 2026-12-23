@@ -188,6 +188,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
     val roots by library.roots.collectAsState()
     val ignored = ignoredInside(library)
     val scan by library.scan.collectAsState()
+    val edits by library.edits.collectAsState()
     val queueState by queue.state.collectAsState()
     val tabs by settings.tabs.collectAsState()
     val pinned by settings.pinned.collectAsState()
@@ -497,6 +498,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
                     artist = everyone.artistOf(current.song)?.takeIf { it.name != null }?.let { open(LibraryPage.keyOf(it)) },
                 )
             },
+            edits = edits,
             onFullScreen = (::openPlayer).takeIf { beside },
             onStop = ::stop,
             announce = announce,

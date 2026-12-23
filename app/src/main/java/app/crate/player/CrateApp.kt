@@ -34,6 +34,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -124,6 +127,7 @@ class CrateApp : Application() {
             player = player,
             scope = scope,
             volumeOf = { song, loudness -> withContext(Dispatchers.IO) { volumeFrom(TagLibReader.tags(File(song.path)), loudness) } },
+            mayBlend = { queue.isIntact },
             // Leaves asking for the right to play to the first one, or they would take it from each other.
             newTail = { ExoPlayer.Builder(this).setAudioAttributes(music, /* handleAudioFocus = */ false).build() },
         )
@@ -145,16 +149,31 @@ class CrateApp : Application() {
             null,
         )
         // Songs whose folder was ignored stay in the queue until they have had their turn.
-        scope.launch { queue.restore(library.known.filterNotNull().first()) }
+        scope.launch {
+            queue.restore(library.known.filterNotNull().first())
+            library.known.filterNotNull().collect(queue::follow)
+        }
+        val onScreen = MutableStateFlow(false)
+        scope.launch {
+            combine(onScreen, queue.state.map { it?.playing == true }) { isOpen, isPlaying -> isOpen || isPlaying }
+                .distinctUntilChanged().collect(library::follow)
+        }
+        scope.launch { playlistFiles.folder.collect(library::watchPlaylistsIn) }
+        scope.launch { library.playlistFileChanges.collect { playlistFiles.refresh() } }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
-                    library.rescanIfStale()
+                    // When music was already playing. Otherwise opening Crate starts a look by itself.
+                    if (library.isFollowing) library.rescan()
                     playlistFiles.refresh()
+                    onScreen.value = true
                 }
 
-                override fun onStop(owner: LifecycleOwner) = queue.save()
+                override fun onStop(owner: LifecycleOwner) {
+                    onScreen.value = false
+                    queue.save()
+                }
             },
         )
     }

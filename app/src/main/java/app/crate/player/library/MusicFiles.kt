@@ -13,13 +13,19 @@ class FoundFiles(
     val unreadable: List<File>,
 )
 
-/** Lists the songs inside [roots], and nowhere else. Never opens the [ignored] folders. Only looks at names. */
-fun findSongs(roots: List<File>, ignored: Set<String> = emptySet()): FoundFiles {
+fun isSongFile(name: String) = !name.startsWith(".") && name.substringAfterLast('.', "").lowercase() in songTypes
+
+/**
+ * Lists the songs inside [roots], and nowhere else. Never opens the [ignored] folders. Only looks at names.
+ * Calls [beforeOpening] with every folder, before looking at what is in it.
+ */
+fun findSongs(roots: List<File>, ignored: Set<String> = emptySet(), beforeOpening: (File) -> Unit = {}): FoundFiles {
     val songs = mutableListOf<File>()
     val unreadable = mutableListOf<File>()
     val waiting = ArrayDeque(roots)
     while (waiting.isNotEmpty()) {
         val folder = waiting.removeFirst()
+        beforeOpening(folder)
         val children = folder.listFiles()
         if (children == null) {
             unreadable += folder
@@ -29,7 +35,7 @@ fun findSongs(roots: List<File>, ignored: Set<String> = emptySet()): FoundFiles 
             // Dots cover hidden files and Syncthing's temporary files, .stfolder and .stversions.
             if (child.name.startsWith(".")) continue
             // Checking the type by name first avoids asking the slow storage about most files.
-            if (child.extension.lowercase() in songTypes && child.isFile) {
+            if (isSongFile(child.name) && child.isFile) {
                 songs += child
             } else if (child.path !in ignored && child.isDirectory) {
                 waiting += child
