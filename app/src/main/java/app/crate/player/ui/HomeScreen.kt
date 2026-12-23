@@ -91,7 +91,7 @@ fun HomeScreen(
     val recentSongs = recentSongs(recent)
     var songsOpen by rememberSaveable { mutableStateOf(false) }
     var albumsOpen by rememberSaveable { mutableStateOf(false) }
-    val playingPath = state.current?.song?.path
+    val playingPath = state.playingPath
     val list = rememberLazyListState()
     val update by updates.state.collectAsState()
     val offersUpdate = update.isForHome

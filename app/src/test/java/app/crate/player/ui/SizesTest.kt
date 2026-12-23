@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -153,6 +154,18 @@ abstract class SizesTests : ScreenTest() {
 
 /** The same screens on anything from a tiny phone to a big tablet. */
 class SizesTest : SizesTests() {
+    @Test
+    @Config(qualifiers = "w820dp-h360dp-land-night-xhdpi")
+    fun aPlaylistCanBeNamedAboveTheKeyboard() {
+        tab("Library")
+        tap("Playlists")
+        open("New playlist")
+        save("sideways-playlist-name")
+        val field = screen.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        val create = screen.onNodeWithText("Create").fetchSemanticsNode().boundsInRoot
+        assertTrue(create.left > field.right && create.bottom <= field.bottom)
+    }
+
     @Test
     @Config(qualifiers = "w320dp-h480dp-night-xhdpi")
     fun smallPhone() {

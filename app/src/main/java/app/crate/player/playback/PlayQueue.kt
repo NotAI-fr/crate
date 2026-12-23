@@ -59,6 +59,9 @@ data class QueueState(
     val sleepAt: Long? = null,
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
+
+    /** The song to mark in lists. Null after stopping, because nothing is on then. */
+    val playingPath: String? get() = current?.song?.path.takeUnless { stopped }
     val next: List<QueueEntry> get() = entries.subList((index + 1).coerceAtMost(entries.size), entries.size)
 
     /** What came before the current song, whether or not it is still in the queue. */

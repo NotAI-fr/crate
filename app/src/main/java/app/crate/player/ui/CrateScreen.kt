@@ -543,7 +543,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
                                         text = searchText,
                                         top = folders,
                                         artists = everyone,
-                                        playingPath = behind.current?.song?.path,
+                                        playingPath = behind.playingPath,
                                         scan = scan,
                                         actions = actions,
                                         pins = pins,
@@ -572,7 +572,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
                                             }
                                             if (place.recent != null) {
                                                 RecentScreen(
-                                                    place.recent, recent, behind.current?.song?.path, actions,
+                                                    place.recent, recent, behind.playingPath, actions,
                                                     onOpenAlbum = { openInLibrary(LibraryPage.keyOf(it)) },
                                                     onUp = { recentPage = null },
                                                 )
@@ -609,7 +609,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
                                         }
                                         Tab.Folders -> FoldersScreen(
                                             trail = place.trail,
-                                            playingPath = behind.current?.song?.path,
+                                            playingPath = behind.playingPath,
                                             sort = sort,
                                             scan = scan,
                                             actions = actions,
@@ -625,7 +625,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
                                             onSection = { section = it },
                                             artists = everyone,
                                             playlists = myLists,
-                                            playingPath = behind.current?.song?.path,
+                                            playingPath = behind.playingPath,
                                             scan = scan,
                                             sort = artistSort,
                                             onSort = { artistSort = it },

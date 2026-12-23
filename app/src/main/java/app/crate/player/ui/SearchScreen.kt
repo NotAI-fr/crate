@@ -201,7 +201,7 @@ private fun Results(
             ) { Cover(artist.cover, 48.dp, CircleShape) }
         }
         group(columns, "Songs", found.songs, all = true, {}, Song::path) { song ->
-            SongRow(song, artistAndLength(song), song.path == playingPath, actions, { onPlay(song) }) {
+            SongRow(song, artistAndLength(song), song.path == playingPath, actions, { keyboard?.hide(); onPlay(song) }) {
                 SymbolButton(R.drawable.ic_queue_add, "Add ${song.title} to the queue") { actions.add(listOf(song)) }
             }
         }
