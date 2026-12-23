@@ -24,7 +24,7 @@ android {
         applicationId = "app.crate.player"
         minSdk = 31
         targetSdk = 37
-        versionCode = 76
+        versionCode = 77
         versionName = "0.15"
     }
 

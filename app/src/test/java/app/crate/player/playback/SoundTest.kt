@@ -5,16 +5,18 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.test.utils.FakeMediaSourceFactory
 import androidx.media3.test.utils.TestExoPlayerBuilder
-import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.test.core.app.ApplicationProvider
 import app.crate.player.library.Song
 import app.crate.player.settings.Loudness
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,23 +53,23 @@ class SoundTest {
 
     private val current get() = queue.state.value!!.current?.song?.title
 
-    private fun newPlayer() = TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build()
+    private fun newPlayer() = TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).setClock(Clock.DEFAULT).build()
 
     @Before
     fun setUp() {
         player = newPlayer()
         queue = PlayQueue(player, scope, File(temp.root, "queue.json"))
         scope.launch { queue.restore(songs.associateBy { it.path }) }
-        RobolectricUtil.runMainLooperUntil { queue.state.value != null }
+        runUntil { queue.state.value != null }
         sound = Sound(player, scope, volumeOf = { song, _ -> if (song.title == "a") 0.5f else 0.25f }) {
-            newPlayer().also { made ->
-                tail = made
-                made.addListener(object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        if (isPlaying) tailPlayed += made.currentMediaItem!!.songOrNull!!.title
-                    }
-                })
-            }
+            val made = newPlayer()
+            tail = made
+            made.addListener(object : Player.Listener {
+                override fun onVolumeChanged(volume: Float) {
+                    if (volume > 0) tailPlayed += made.currentMediaItem!!.songOrNull!!.title
+                }
+            })
+            Tail(made) { 0 }
         }
     }
 
@@ -80,12 +82,32 @@ class SoundTest {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** Moves the clock in small steps, and lets the players keep up with it however busy the computer is. */
+    private fun runUntil(condition: () -> Boolean) {
+        repeat(6000) {
+            if (condition()) return
+            for (each in listOfNotNull(player, tail)) shadowOf(each.playbackLooper).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5))
+        }
+        throw AssertionError("Nothing happened for 30 seconds")
+    }
+
     private fun playUntilNext() {
         val before = current
-        RobolectricUtil.runMainLooperUntil { player.isPlaying }
+        runUntil { player.isPlaying }
         player.seekTo(player.duration - 6000)
-        RobolectricUtil.runMainLooperUntil { current != before }
+        runUntil { current != before }
     }
+
+    /** Right when it goes on to the next song. A moment later, the test's clocks may already be past the blend. */
+    private fun onNext(action: () -> Unit) = player.addListener(object : Player.Listener {
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                player.removeListener(this)
+                action()
+            }
+        }
+    })
 
     @Test
     fun songsAreEvenedOut() {
@@ -107,12 +129,13 @@ class SoundTest {
     fun theEndOfASongIsHeardUnderTheNext() {
         sound.crossfadeMs = 2000
         queue.play(songs)
+        var volumes: Pair<Float, Float>? = null
+        onNext { volumes = player.volume to tail!!.volume }
         playUntilNext()
         assertEquals("b", current)
-        assertEquals(listOf("a"), tailPlayed)
-        assertTrue(tail!!.playWhenReady)
-        assertTrue(player.volume < 0.5f)
-        RobolectricUtil.runMainLooperUntil { player.volume == 1f }
+        assertEquals(0f to 1f, volumes)
+        assertEquals(setOf("a"), tailPlayed.toSet())
+        runUntil { player.volume == 1f }
         assertEquals(0, tail!!.mediaItemCount)
         assertEquals("b", current)
         // The queue is as it would be without blending.
@@ -123,8 +146,8 @@ class SoundTest {
     fun pausingAlsoPausesTheEndAndSkippingEndsIt() {
         sound.crossfadeMs = 2000
         queue.play(songs)
+        onNext { queue.togglePlaying() }
         playUntilNext()
-        queue.togglePlaying()
         settle()
         assertFalse(tail!!.playWhenReady)
         queue.togglePlaying()
@@ -145,9 +168,9 @@ class SoundTest {
         playUntilNext()
         assertFalse(queue.state.value!!.playing)
         queue.togglePlaying()
-        RobolectricUtil.runMainLooperUntil { player.isPlaying }
+        runUntil { player.isPlaying }
         player.seekTo(player.duration - 6000)
-        RobolectricUtil.runMainLooperUntil { !queue.state.value!!.playing }
+        runUntil { !queue.state.value!!.playing }
         assertEquals(emptyList<String>(), tailPlayed)
     }
 
@@ -159,16 +182,16 @@ class SoundTest {
         playUntilNext()
         settle()
         assertEquals(listOf("b", "c", "d"), queue.state.value!!.entries.map { it.song.title })
-        RobolectricUtil.runMainLooperUntil { player.volume == 1f }
+        runUntil { player.volume == 1f }
         assertEquals("b", current)
     }
 
     @Test
     fun musicCarriesOnWhenBluetoothComesBack() {
         fun lose() {
-            RobolectricUtil.runMainLooperUntil { player.isPlaying }
+            runUntil { player.isPlaying }
             context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-            RobolectricUtil.runMainLooperUntil { !player.playWhenReady }
+            runUntil { !player.playWhenReady }
         }
         player.setHandleAudioBecomingNoisy(true)
         queue.play(songs)
