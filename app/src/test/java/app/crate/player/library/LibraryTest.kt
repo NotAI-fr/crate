@@ -7,11 +7,14 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -40,6 +43,7 @@ class LibraryTest {
     private lateinit var database: SongDatabase
     private lateinit var covers: Covers
     private lateinit var library: Library
+    private lateinit var watcher: FakeWatcher
 
     private val music get() = File(temp.root, "Music")
 
@@ -68,8 +72,26 @@ class LibraryTest {
             FileTags(mapOf("TITLE" to listOf("Title of ${file.nameWithoutExtension}")), durationMs = 1000)
         },
         arrivalOf = { today },
+        newWatcher = { listener -> FakeWatcher(listener).also { watcher = it } },
         hasAccess = { access },
     )
+
+    private class FakeWatcher(val listener: FolderWatcher.Listener) : FolderWatcher {
+        val folders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+        override fun watch(folder: File) {
+            folders += folder.path
+        }
+
+        override fun stop(which: (path: String) -> Boolean) {
+            folders.toList().filter(which).forEach(folders::remove)
+        }
+
+        /** Only says so when Android would. */
+        fun changed(file: File, gone: Boolean = false) {
+            if (file.parentFile!!.path in folders) listener.onChange(file.path, file.isDirectory || file.extension.isEmpty(), gone)
+        }
+    }
 
     private fun file(path: String, text: String = "x") = File(temp.root, path).apply {
         parentFile!!.mkdirs()
@@ -266,6 +288,143 @@ class LibraryTest {
 
         waitForNames("one.mp3", "two.mp3")
         assertEquals(mapOf("one.mp3" to 5000L, "two.mp3" to 9000L), library.songs.value!!.values.associate { it.fileName to it.added })
+    }
+
+    private fun followMusic(vararg names: String) {
+        waitForEdit { library.addRoot(music.path) }
+        waitForEdit { library.follow(true) }
+        waitForNames(*names)
+        opened.clear()
+    }
+
+    private fun waitForEdit(change: () -> Unit) = runBlocking {
+        val before = library.edits.value
+        change()
+        withTimeout(10_000) { library.edits.first { it > before } }
+    }
+
+    @Test
+    fun newChangedAndDeletedSongsShowWithoutLookingAtTheRest() {
+        file("Music/one.mp3")
+        val two = file("Music/A/two.mp3")
+        val three = file("Music/A/three.mp3")
+        followMusic("one.mp3", "two.mp3", "three.mp3")
+
+        watcher.changed(file("Music/A/four.mp3"))
+        // Some programs keep the date, and new tags can fit in the room of the old ones.
+        watcher.changed(two)
+        three.delete()
+        watcher.changed(three, gone = true)
+
+        waitForNames("one.mp3", "two.mp3", "four.mp3")
+        assertEquals(setOf("two.mp3", "four.mp3"), opened.toSet())
+    }
+
+    @Test
+    fun aSongWithANewNameIsNeverGone() {
+        val old = file("Music/old.mp3")
+        followMusic("old.mp3")
+        val seen = Collections.synchronizedList(mutableListOf<Set<String>>())
+        scope.launch { library.songs.collect { songs -> seen += songs!!.values.map { it.fileName }.toSet() } }
+
+        val new = File(music, "new.mp3")
+        old.renameTo(new)
+        watcher.changed(old, gone = true)
+        watcher.changed(new)
+
+        waitForNames("new.mp3")
+        assertTrue("$seen", seen.none { it.isEmpty() })
+    }
+
+    @Test
+    fun aFileIsOnlyReadOnceItIsLeftAlone() {
+        followMusic()
+        val new = file("Music/new.mp3")
+        repeat(5) {
+            watcher.changed(new)
+            Thread.sleep(300)
+        }
+        assertTrue(opened.isEmpty())
+        waitForNames("new.mp3")
+        assertEquals(listOf("new.mp3"), opened)
+    }
+
+    @Test
+    fun newFoldersAreWatchedAndMovedOnesAreNot() {
+        file("Music/one.mp3")
+        followMusic("one.mp3")
+
+        file("Music/New/Deep/two.mp3")
+        watcher.changed(File(music, "New"))
+        waitForNames("one.mp3", "two.mp3")
+        assertEquals(setOf(music.path, "${music.path}/New", "${music.path}/New/Deep"), watcher.folders)
+
+        File(music, "New").renameTo(File(temp.root, "Away"))
+        watcher.changed(File(music, "New"), gone = true)
+        waitForNames("one.mp3")
+        assertEquals(setOf(music.path), watcher.folders)
+    }
+
+    @Test
+    fun onlyTheChosenFoldersAreWatchedAndOnlyWhileFollowing() {
+        file("Music/A/one.mp3")
+        file("Music/Old/two.mp3")
+        file("Music/.stversions/three.mp3")
+        file("Ringtones/ring.mp3")
+        library.ignore("${music.path}/Old")
+        followMusic("one.mp3")
+        assertEquals(setOf(music.path, "${music.path}/A"), watcher.folders)
+
+        // Even when told about it.
+        watcher.listener.onChange("${music.path}/Old/two.mp3", isFolder = false, gone = false)
+        watcher.listener.onChange("${temp.root}/Ringtones/ring.mp3", isFolder = false, gone = false)
+        waitForEdit { watcher.changed(file("Music/A/one.mp3", "new")) }
+        waitForNames("one.mp3")
+
+        library.follow(false)
+        assertTrue(watcher.folders.isEmpty())
+    }
+
+    @Test
+    fun aMemoryCardThatIsTakenOutKeepsItsSongs() {
+        val one = file("Music/A/one.mp3")
+        followMusic("one.mp3")
+        waitForEdit {
+            music.renameTo(File(temp.root, "elsewhere"))
+            watcher.changed(one, gone = true)
+        }
+        waitForNames("one.mp3")
+    }
+
+    @Test
+    fun aNewPictureInTheFolderIsReadForItsSongs() {
+        val one = file("Music/A/one.mp3")
+        file("Music/B/two.mp3")
+        followMusic("one.mp3", "two.mp3")
+        waitForEdit { watcher.changed(File(one.parentFile, "cover.jpg").apply { writeText("x") }) }
+        assertEquals(listOf("one.mp3"), opened)
+    }
+
+    @Test
+    fun newLyricsAreAnEditButOpenNoSongs() {
+        file("Music/one.mp3")
+        followMusic("one.mp3")
+        waitForEdit { watcher.changed(file("Music/one.lrc")) }
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun playlistFilesAreNoticedOutsideTheMusicToo() {
+        file("Music/one.mp3")
+        library.watchPlaylistsIn(temp.newFolder("Lists").path)
+        followMusic("one.mp3")
+        val heard = CountDownLatch(1)
+        scope.launch(Dispatchers.Unconfined) { library.playlistFileChanges.collect { heard.countDown() } }
+        watcher.changed(file("Lists/Gym.m3u8"))
+        assertTrue(heard.await(10, TimeUnit.SECONDS))
+
+        library.watchPlaylistsIn(null)
+        assertEquals(setOf(music.path), watcher.folders)
     }
 
     /** The queue is lost when the songs are, so an update of Crate must keep them. */

@@ -1,7 +1,6 @@
 package app.crate.player.library
 
 import android.content.SharedPreferences
-import android.os.SystemClock
 import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -11,14 +10,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 
 sealed interface ScanState {
@@ -38,6 +46,7 @@ class Library(
     private val settings: SharedPreferences,
     private val reader: TagReader = TagLibReader,
     private val arrivalOf: (File) -> Long = ::arrivalOf,
+    newWatcher: (FolderWatcher.Listener) -> FolderWatcher = ::InotifyWatcher,
     /** Without access every folder looks empty, which must not wipe the library. */
     private val hasAccess: () -> Boolean,
 ) {
@@ -66,10 +75,34 @@ class Library(
     val scan: StateFlow<ScanState> = _scan.asStateFlow()
 
     private var job: Job? = null
-    private var lastScan: Long? = null
+
+    /** Only one at a time looks at files and changes the songs. */
+    private val turn = Mutex()
+
+    private val changes = Channel<String>(Channel.UNLIMITED)
+    private val watcher = newWatcher(::onChange)
+
+    /** Whether changes are noticed as they happen, see [follow]. */
+    @Volatile
+    var isFollowing = false
+        private set
+
+    @Volatile
+    private var playlistFolder: String? = null
+
+    private val _playlistFileChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Something else changed the playlist files. */
+    val playlistFileChanges: SharedFlow<Unit> = _playlistFileChanges.asSharedFlow()
+
+    private val _edits = MutableStateFlow(0)
+
+    /** Another number whenever songs, or files next to them such as lyrics, may have changed. */
+    val edits: StateFlow<Int> = _edits.asStateFlow()
 
     init {
         scope.launch { setKnown(withContext(Dispatchers.IO) { dao.all() }.associateBy(Song::path)) }
+        scope.launch(Dispatchers.Default) { followChanges() }
     }
 
     private fun setKnown(songs: Map<String, Song>) {
@@ -117,29 +150,55 @@ class Library(
         return List(saved.length(), saved::getString)
     }
 
-    /** Looks for changes, unless that was done a moment ago. */
-    fun rescanIfStale() {
-        val last = lastScan
-        if (last == null || SystemClock.elapsedRealtime() - last > STALE_MS) rescan()
+    /**
+     * Keeps the library up to date with every change in the music folders as it happens, until this is
+     * called with false. Starts with a look for what changed before.
+     */
+    fun follow(changes: Boolean) {
+        if (isFollowing == changes) return
+        isFollowing = changes
+        if (changes) {
+            watchPlaylists()
+            rescan()
+        } else {
+            watcher.stop()
+        }
+    }
+
+    /** Also watches this folder, for [playlistFileChanges]. */
+    fun watchPlaylistsIn(folder: String?) {
+        val before = playlistFolder
+        playlistFolder = folder
+        // Below a music folder, that one's songs still need it.
+        if (before != null && before != folder && !isInsideAny(before, _roots.value)) watcher.stop { it == before }
+        watchPlaylists()
+    }
+
+    private fun watchPlaylists() {
+        playlistFolder?.takeIf { isFollowing && hasAccess() }?.let { watcher.watch(File(it)) }
     }
 
     fun rescan() {
         if (!hasAccess()) return
         val previous = job
-        lastScan = SystemClock.elapsedRealtime()
         // At once, so that nobody takes the songs for complete when folders were just changed.
         _scan.value = ScanState.Looking
         job = scope.launch {
             previous?.cancelAndJoin()
             try {
-                scan(_roots.value, _ignored.value)
+                turn.withLock { scan(_roots.value, _ignored.value) }
             } finally {
                 _scan.value = ScanState.Idle
             }
+            _edits.update { it + 1 }
         }
     }
 
     private class Changed(val file: File, val size: Long, val modified: Long)
+
+    private fun look(file: File) = Changed(file, file.length(), file.lastModified())
+
+    private fun Changed.differsFrom(old: Song?) = old == null || old.size != size || old.modified != modified
 
     private suspend fun scan(roots: List<String>, ignored: List<String>) {
         val known = this.known.filterNotNull().first()
@@ -148,7 +207,14 @@ class Library(
         val gone = mutableListOf<String>()
         val undated = mutableListOf<Song>()
         val changed = withContext(Dispatchers.IO) {
-            val found = findSongs(roots.map(::File), ignored.toSet())
+            val folders = HashSet<String>()
+            val found = findSongs(roots.map(::File), ignored.toSet()) {
+                // Before it is listed, so that nothing can slip in between.
+                ensureActive()
+                folders += it.path
+                if (isFollowing) watcher.watch(it)
+            }
+            watcher.stop { !isFollowing || (it !in folders && it != playlistFolder) }
             val present = found.songs.mapTo(HashSet(), File::getPath)
             known.keys.filterTo(gone) { path ->
                 !isInsideAny(path, roots) ||
@@ -157,52 +223,118 @@ class Library(
             // From before Crate kept this.
             known.values.filter { it.added == 0L && it.path in present }
                 .mapTo(undated) { it.copy(added = arrivalOf(File(it.path))) }
-            found.songs.map { Changed(it, it.length(), it.lastModified()) }.filter {
-                val old = known[it.file.path]
-                old == null || old.size != it.size || old.modified != it.modified
-            }
-        }
-        if (gone.isNotEmpty()) {
-            withContext(Dispatchers.IO) { gone.chunked(500).forEach { dao.delete(it) } }
-            setKnown(known - gone.toSet())
+            found.songs.map(::look).filter { it.differsFrom(known[it.file.path]) }
         }
         if (undated.isNotEmpty()) {
             withContext(Dispatchers.IO) { dao.save(undated) }
             setKnown(_known.value.orEmpty() + undated.associateBy(Song::path))
         }
+        // A few songs are there before anyone could read how far it is.
+        update(changed, gone) { done -> if (changed.size > FEW) _scan.value = ScanState.Reading(done, changed.size) }
+    }
 
+    /** Reads [changed] and forgets [gone]. */
+    private suspend fun update(changed: List<Changed>, gone: List<String>, onProgress: (done: Int) -> Unit = {}) {
+        if (changed.isEmpty() && gone.isEmpty()) return
+        val before = _known.value.orEmpty()
         val done = AtomicInteger()
-        // Saved in batches, so songs appear along the way and closing the app loses little.
-        for (batch in changed.chunked(BATCH)) {
-            _scan.value = ScanState.Reading(done.get(), changed.size)
+        // In batches, so songs appear along the way and closing the app loses little.
+        val batches = changed.chunked(BATCH).ifEmpty { listOf(emptyList()) }
+        for ((index, batch) in batches.withIndex()) {
+            onProgress(done.get())
             val read = coroutineScope {
                 batch.chunked((BATCH + READERS - 1) / READERS).map { part ->
                     async(Dispatchers.IO) {
                         part.map { item ->
                             val song = readSong(item.file, item.size, item.modified, reader, covers::save)
                             // A song with new tags isn't a new song.
-                            val added = known[song.path]?.added?.takeIf { it > 0 } ?: arrivalOf(item.file)
-                            song.copy(added = added).also {
-                                _scan.value = ScanState.Reading(done.incrementAndGet(), changed.size)
-                            }
+                            val added = before[song.path]?.added?.takeIf { it > 0 } ?: arrivalOf(item.file)
+                            song.copy(added = added).also { onProgress(done.incrementAndGet()) }
                         }
                     }
                 }.awaitAll().flatten()
             }
-            withContext(Dispatchers.IO) { dao.save(read) }
-            setKnown(_known.value.orEmpty() + read.associateBy(Song::path))
+            // Together with the first ones, so that a song with a new name isn't gone in between.
+            val leaving = if (index == 0) gone else emptyList()
+            withContext(Dispatchers.IO) {
+                leaving.chunked(500).forEach { dao.delete(it) }
+                dao.save(read)
+            }
+            setKnown(_known.value.orEmpty() - leaving.toSet() + read.associateBy(Song::path))
         }
+        val used = _known.value.orEmpty().values.mapNotNullTo(HashSet(), Song::cover)
+        withContext(Dispatchers.IO) { covers.deleteExcept(used) }
+    }
 
-        if (gone.isNotEmpty() || changed.isNotEmpty()) {
-            val used = _known.value.orEmpty().values.mapNotNullTo(HashSet(), Song::cover)
-            withContext(Dispatchers.IO) { covers.deleteExcept(used) }
+    /** On a thread of the watcher. */
+    private fun onChange(path: String, isFolder: Boolean, gone: Boolean) {
+        val name = path.substringAfterLast('/')
+        if (name.startsWith(".")) return
+        // It may be somewhere else now, under a name that isn't known here.
+        if (isFolder && gone) watcher.stop { isInside(it, path) && it != playlistFolder }
+        if (isFolder || isSongFile(name) || isLyricsFile(name) || isPlaylistFile(name) || covers.isFolderPicture(name)) changes.trySend(path)
+    }
+
+    /** Waits until nothing has happened to a file for a moment, because many programs save in several steps. */
+    private suspend fun followChanges() {
+        val quietSince = HashMap<String, Long>()
+        while (true) {
+            val wait = quietSince.values.minOrNull()?.let { (it + QUIET_MS - now()).coerceAtLeast(0) }
+            val path = if (wait == null) changes.receive() else withTimeoutOrNull(wait) { changes.receive() }
+            if (path != null) quietSince[path] = now()
+            if (quietSince.values.none { now() - it >= QUIET_MS }) continue
+            // With those that are nearly there, such as the other half of a new name.
+            val ready = quietSince.filterValues { now() - it >= QUIET_MS / 2 }.keys.toSet()
+            quietSince -= ready
+            turn.withLock { check(ready) }
         }
+    }
+
+    private fun now() = System.nanoTime() / 1_000_000
+
+    /** Brings the library up to date with these files and folders only. */
+    private suspend fun check(paths: Set<String>) {
+        if (!hasAccess()) return
+        val known = this.known.filterNotNull().first()
+        val roots = _roots.value
+        val ignored = _ignored.value
+        val gone = HashSet<String>()
+        val changed = LinkedHashMap<String, Changed>()
+        withContext(Dispatchers.IO) {
+            for (path in paths) {
+                if (!isInsideAny(path, roots) || isInsideAny(path, ignored)) continue
+                val file = File(path)
+                val name = file.name
+                when {
+                    file.isDirectory -> {
+                        val found = findSongs(listOf(file), ignored.toSet()) { if (isFollowing) watcher.watch(it) }
+                        val present = found.songs.mapTo(HashSet(), File::getPath)
+                        known.keys.filterTo(gone) { song ->
+                            isInside(song, path) && song !in present && !isInsideAny(song, ignored) &&
+                                found.unreadable.none { isInside(song, it.path) }
+                        }
+                        found.songs.map(::look).filter { it.differsFrom(known[it.file.path]) }.forEach { changed[it.file.path] = it }
+                    }
+                    // Also when its size and date are the same, because some programs keep both.
+                    isSongFile(name) && file.isFile -> changed[path] = look(file)
+                    covers.isFolderPicture(name) ->
+                        known.keys.filter { it.substringBeforeLast('/') == file.parent }.map(::File).filter(File::isFile)
+                            .forEach { changed[it.path] = look(it) }
+                    // With the folder around it out of reach as well, it is the memory card that has gone.
+                    !file.exists() && file.parentFile?.isDirectory == true -> known.keys.filterTo(gone) { isInside(it, path) }
+                }
+            }
+        }
+        update(changed.values.toList(), (gone - changed.keys).toList())
+        if (paths.any { isPlaylistFile(it) && it.substringBeforeLast('/') == playlistFolder }) _playlistFileChanges.tryEmit(Unit)
+        _edits.update { it + 1 }
     }
 
     companion object {
         const val ROOTS = "musicFolders"
         const val IGNORED = "ignoredFolders"
-        private const val STALE_MS = 5 * 60 * 1000L
+        private const val QUIET_MS = 1000L
+        private const val FEW = 10
         private const val BATCH = 48
         private const val READERS = 3
     }

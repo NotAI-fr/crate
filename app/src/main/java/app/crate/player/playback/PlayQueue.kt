@@ -131,6 +131,15 @@ class PlayQueue(
     var resumeOnReconnect = false
     private var pausedByDisconnect = false
 
+    /** The songs as they are now, by path. */
+    private var library = emptyMap<String, Song>()
+
+    /** The place in the queue whose file was changed while it is playing. It finishes the way it was. */
+    private var outdated: String? = null
+
+    /** Whether the song that is playing is still the one in its file. */
+    val isIntact: Boolean get() = outdated == null
+
     val positionMs: Long get() = player.currentPosition
 
     init {
@@ -270,7 +279,7 @@ class PlayQueue(
         val item = player.getMediaItemAt(index)
         if (player.mediaItemCount == 1) return restorePoint().also { empty() }
         player.removeMediaItem(index)
-        return { player.addMediaItem(index.coerceAtMost(player.mediaItemCount), item) }
+        return { player.addMediaItem(index.coerceAtMost(player.mediaItemCount), item.latest()) }
     }
 
     /** Moves a song to right below [aboveId], or to the top of the upcoming songs. */
@@ -297,6 +306,54 @@ class PlayQueue(
         player.stop()
         player.clearMediaItems()
     }
+
+    // Songs whose files were changed
+
+    /**
+     * Shows new titles, covers and so on, and makes sure that a song whose file was changed is read
+     * again. The one that is playing isn't disturbed: it uses the new file the next time.
+     */
+    fun follow(library: Map<String, Song>) {
+        this.library = library
+        for (index in 0 until player.mediaItemCount) refresh(index)
+        val played = consumed.map { it.latest() }
+        if (played != consumed) {
+            consumed = played
+            publish()
+        }
+    }
+
+    private fun refresh(index: Int) {
+        val item = player.getMediaItemAt(index)
+        val old = item.song
+        val new = library[old.path]?.takeIf { it != old } ?: return
+        if (index != player.currentMediaItemIndex) return player.replaceMediaItem(index, new.toMediaItem(item.mediaId))
+        val sameFile = new.size == old.size && new.modified == old.modified
+        if (sameFile || !player.playWhenReady || player.playbackState == Player.STATE_IDLE) return useLatest(index, player.currentPosition, reload = !sameFile)
+        outdated = item.mediaId
+        // It still sounds the way it did.
+        val shown = new.copy(size = old.size, modified = old.modified, durationMs = old.durationMs, bitrate = old.bitrate, sampleRate = old.sampleRate)
+        if (shown != old) player.replaceMediaItem(index, shown.toMediaItem(item.mediaId, item.fileVersion))
+    }
+
+    /** Goes over to what is now in the file of the current song, at [positionMs] or before its new end. */
+    private fun useLatest(index: Int, positionMs: Long, reload: Boolean = true) {
+        outdated = null
+        val item = player.getMediaItemAt(index)
+        val song = library[item.song.path] ?: item.song
+        // With another version the player would take it for another song, and go to the next.
+        player.replaceMediaItem(index, song.toMediaItem(item.mediaId, item.fileVersion))
+        if (!reload || player.playbackState == Player.STATE_IDLE && player.playerError == null) return
+        player.stop()
+        player.seekTo(if (song.durationMs > 0) positionMs.coerceIn(0, (song.durationMs - 1000).coerceAtLeast(0)) else positionMs)
+        player.prepare()
+    }
+
+    private val MediaItem.fileVersion: String? get() = localConfiguration?.customCacheKey
+
+    private fun QueueEntry.latest() = library[song.path]?.let { copy(song = it) } ?: this
+
+    private fun MediaItem.latest() = library[song.path]?.takeIf { it != song }?.toMediaItem(mediaId) ?: this
 
     // Modes
 
@@ -376,11 +433,26 @@ class PlayQueue(
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             // It was about the song before.
             if (stopAfterThis) toggleStopAfterThis()
+            outdated?.let { id ->
+                if (item?.mediaId == id) {
+                    useLatest(player.currentMediaItemIndex, 0)
+                } else {
+                    outdated = null
+                    indexOf(id)?.let(::refresh)
+                }
+            }
             if (consume && player.currentMediaItemIndex > 0) {
                 noteConsumed(player.currentMediaItemIndex)
                 player.removeMediaItems(0, player.currentMediaItemIndex)
             }
             publish()
+        }
+
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            // This may open the file again, and the place where the player looks is no longer right.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && outdated != null && new.mediaItem?.mediaId == outdated) {
+                useLatest(new.mediaItemIndex, new.positionMs)
+            }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) = publish()
@@ -422,6 +494,8 @@ class PlayQueue(
 
         override fun onPlayerError(error: PlaybackException) {
             val song = player.currentMediaItem?.song ?: return
+            // The file was changed under its hands, so it isn't a bad one.
+            if (player.currentMediaItem?.mediaId == outdated) return useLatest(player.currentMediaItemIndex, player.currentPosition)
             Log.w("Crate", "Could not play a song", error)
             _unplayable.tryEmit(song)
             failuresInARow++
@@ -449,7 +523,7 @@ class PlayQueue(
 
     /** Remembers the first [count] songs, which are about to leave the queue. */
     private fun noteConsumed(count: Int) {
-        val leaving = List(count) { index -> player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song) } }
+        val leaving = List(count) { index -> player.getMediaItemAt(index).let { QueueEntry(it.mediaId, it.song).latest() } }
         consumed = (consumed + leaving).takeLast(MAX_CONSUMED)
     }
 
@@ -489,13 +563,13 @@ class PlayQueue(
         val wasFinished = finished
         val wasConsumed = consumed
         return {
-            consumed = wasConsumed
+            consumed = wasConsumed.map { it.latest() }
             if (items.isEmpty()) {
                 empty()
                 publish()
             } else {
                 normalPlaces = hadPlaces
-                player.setMediaItems(items, index, position)
+                player.setMediaItems(items.map { it.latest() }, index, position)
                 if (wasPlaying) resume() else player.pause()
                 if (player.playbackState == Player.STATE_IDLE) player.prepare()
                 finished = wasFinished
@@ -506,9 +580,14 @@ class PlayQueue(
     private fun indexOf(id: String): Int? =
         (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == id }
 
-    private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
-        .setMediaId(UUID.randomUUID().toString())
+    private fun Song.toMediaItem(
+        id: String = UUID.randomUUID().toString(),
+        /** The player reads a file again when this is different. */
+        fileVersion: String? = "$size $modified",
+    ): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
         .setUri(File(path).toUri())
+        .setCustomCacheKey(fileVersion)
         .setTag(this)
         .setMediaMetadata(
             MediaMetadata.Builder()
@@ -528,6 +607,7 @@ class PlayQueue(
 
     /** Brings back the queue from last time. Songs that are no longer in the library are left out. */
     suspend fun restore(library: Map<String, Song>) {
+        this.library = library
         val saved = withContext(Dispatchers.IO) {
             try {
                 JSONObject(savedQueue.readFully().decodeToString())

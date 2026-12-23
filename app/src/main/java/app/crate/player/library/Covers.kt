@@ -19,6 +19,9 @@ class Covers(
     private val folderPictureNames = listOf("cover", "folder", "front", "album")
         .flatMap { name -> listOf("jpg", "jpeg", "png", "webp").map { "$name.$it" } }
 
+    /** Whether a file with this [name] can be the cover of the songs next to it. */
+    fun isFolderPicture(name: String) = name.lowercase() in folderPictureNames
+
     fun small(key: String) = File(directory, "$key-s.jpg")
 
     fun large(key: String) = File(directory, "$key-l.jpg")

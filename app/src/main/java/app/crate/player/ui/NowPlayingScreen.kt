@@ -110,7 +110,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What is only read from the file while its song is on now playing. */
-class SongExtras(val lyrics: Lyrics?, val bits: Int?)
+class SongExtras(val lyrics: Lyrics?, val bits: Int?, /** See [NowPlayingScreen]. */ val edits: Int)
 
 @Composable
 fun NowPlayingScreen(
@@ -126,6 +126,8 @@ fun NowPlayingScreen(
     onLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
     links: SongLinks,
+    /** Another number when files may have changed, so that lyrics are read again. */
+    edits: Int,
     /** Null when it already fills the screen. */
     onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
@@ -142,11 +144,11 @@ fun NowPlayingScreen(
     // Read for the neighbours as well, so that it is there when they are swiped to.
     val extras = remember { HashMap<String, SongExtras>() }
     var readings by remember { mutableIntStateOf(0) }
-    LaunchedEffect(song.path, state.following?.song?.path, state.preceding?.song?.path) {
+    LaunchedEffect(song.path, state.following?.song?.path, state.preceding?.song?.path, edits) {
         suspend fun read(path: String) {
-            if (path !in extras) extras[path] = withContext(Dispatchers.IO) { File(path).let { SongExtras(findLyrics(it), flacBits(it)) } }
+            if (extras[path]?.edits != edits) extras[path] = withContext(Dispatchers.IO) { File(path).let { SongExtras(findLyrics(it), flacBits(it), edits) } }
         }
-        if (song.path !in extras) {
+        if (extras[song.path]?.edits != edits) {
             read(song.path)
             readings++
         }

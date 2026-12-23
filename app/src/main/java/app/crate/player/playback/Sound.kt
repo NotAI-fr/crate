@@ -32,6 +32,8 @@ class Sound(
     private val scope: CoroutineScope,
     /** Reads how far to turn a song down, from 0 to 1. */
     private val volumeOf: suspend (Song, Loudness) -> Float,
+    /** Whether the end of the current song can be read from its file. */
+    private val mayBlend: () -> Boolean = { true },
     /** Makes the second player. Only called once blending is wanted. */
     private val newTail: () -> ExoPlayer,
 ) {
@@ -56,8 +58,8 @@ class Sound(
             watch()
         }
 
-    /** By the path of the song. */
-    private val volumes = HashMap<String, Float>()
+    /** By song, so that one with new tags is read again. */
+    private val volumes = HashMap<Song, Float>()
     private var reading: Job? = null
 
     /** What evening out does to the song that is playing, and how far it has been blended in. */
@@ -105,22 +107,22 @@ class Sound(
             volume = 1f
             return apply()
         }
-        volumes[song.path]?.let {
+        volumes[song]?.let {
             volume = it
             apply()
         }
         val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).songOrNull }
-        if (song.path in volumes && (next == null || next.path in volumes)) return
+        if (song in volumes && (next == null || next in volumes)) return
         reading?.cancel()
         reading = scope.launch {
             for (one in listOfNotNull(song, next)) {
-                if (one.path !in volumes) volumes[one.path] = volumeOf(one, loudness)
+                if (one !in volumes) volumes[one] = volumeOf(one, loudness)
                 if (one == song) {
-                    volume = volumes.getValue(one.path)
+                    volume = volumes.getValue(one)
                     apply()
                 }
             }
-            volumes.keys.retainAll(listOfNotNull(song.path, next?.path).toSet())
+            volumes.keys.retainAll(listOfNotNull(song, next).toSet())
         }
     }
 
@@ -168,7 +170,7 @@ class Sound(
     /** How long the current song and the next can be heard together. Null when they shouldn't. */
     private fun blendLength(): Long? {
         val next = player.nextMediaItemIndex
-        if (next == C.INDEX_UNSET || player.repeatMode == Player.REPEAT_MODE_ONE || player.pauseAtEndOfMediaItems) return null
+        if (next == C.INDEX_UNSET || player.repeatMode == Player.REPEAT_MODE_ONE || player.pauseAtEndOfMediaItems || !mayBlend()) return null
         if (player.duration == C.TIME_UNSET) return null
         val nextLength = player.getMediaItemAt(next).songOrNull?.durationMs?.takeIf { it > 0 } ?: return null
         // Short songs keep most of themselves.
