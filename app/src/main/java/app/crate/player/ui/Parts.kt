@@ -68,10 +68,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -82,6 +83,7 @@ import app.crate.player.R
 import app.crate.player.library.Covers
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Blur
+import app.crate.player.settings.Details
 import app.crate.player.settings.RowSize
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -158,13 +160,12 @@ fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color =
         Icon(painterResource(if (it) R.drawable.ic_pause else R.drawable.ic_play), if (it) "Pause" else "Play", modifier, tint)
     }
 
-/** Lets a layout know where a new part starts. */
-const val SECTION = "section"
+val LocalDetails = compositionLocalOf { Details() }
 
 @Composable
 fun SectionTitle(text: String) = Text(
     text,
-    Modifier.layoutId(SECTION).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
     color = MaterialTheme.colorScheme.primary,
     style = MaterialTheme.typography.labelLarge,
 )
@@ -226,6 +227,29 @@ fun RowScope.BigButton(
         Symbol(icon, Modifier.size(22.dp), content)
         Spacer(Modifier.width(8.dp))
         Text(label, color = content, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+/** A wide button that leads to a page of its own, with how much is there. */
+@Composable
+fun LinkButton(label: String, @DrawableRes icon: Int, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(colours.soft)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(icon, Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$count", color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Symbol(R.drawable.ic_chevron, Modifier.padding(start = 4.dp).size(22.dp))
     }
 }
 
@@ -543,6 +567,16 @@ fun MediumCover(key: String?, size: Dp, shape: Shape = RoundedCornerShape(18.dp)
         value = key?.let { loader?.loadMedium(it) }
     }
     CoverPicture(picture, shape, Modifier.size(size))
+}
+
+/** One in a grid. Fills the square it is given. */
+@Composable
+fun TileCover(key: String?, shape: Shape, modifier: Modifier = Modifier) {
+    val loader = LocalCovers.current
+    val picture by produceState(key?.let { loader?.readyMedium(it) }, key) {
+        value = key?.let { loader?.loadMedium(it) }
+    }
+    CoverPicture(picture, shape, modifier.aspectRatio(1f))
 }
 
 /** The cover on now playing. Fills the square it is given. */

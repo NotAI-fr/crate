@@ -33,58 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-fun PlaylistsAndBackupScreen(
-    folder: String?,
-    onChoose: () -> Unit,
-    onStop: () -> Unit,
-    transfers: Transfers,
-    onUp: () -> Unit,
-) = SettingsFrame(SettingsPage.PlaylistsAndBackup, onUp) {
-    SectionTitle("Playlist folder")
-    Explanation(
-        if (folder == null) {
-            "Choose a folder, and Crate reads the .m3u and .m3u8 playlists in it and saves yours there too. " +
-                "Other music players can use the same files."
-        } else {
-            "Your playlists are the .m3u and .m3u8 files in this folder. A change on either side shows up on the other."
-        },
-    )
-    if (folder != null) {
-        ItemRow(
-            title = folder.substringAfterLast('/'),
-            subtitle = folder,
-            leading = { IconTile(R.drawable.ic_folder_filled) },
-        ) { SymbolButton(R.drawable.ic_close, "Stop using $folder", onClick = onStop) }
-    }
-    ItemRow(
-        title = if (folder == null) "Choose a folder" else "Choose another folder",
-        subtitle = "",
-        onClick = onChoose,
-        leading = { IconTile(R.drawable.ic_add) },
-    )
-    ItemRow(
-        title = "Import a playlist",
-        subtitle = "Copies one file from anywhere",
-        onClick = transfers.askPlaylist,
-        leading = { IconTile(R.drawable.ic_playlist_add) },
-    )
-    SectionTitle("Backup")
-    Explanation("Your likes, playlists and settings in one file. Your music isn't in it.")
-    ItemRow(
-        title = "Back up",
-        subtitle = "Save a file where you like",
-        onClick = transfers.askWhereToBackUp,
-        leading = { IconTile(R.drawable.ic_storage) },
-    )
-    ItemRow(
-        title = "Restore",
-        subtitle = "Get everything back from a file",
-        onClick = transfers.askBackup,
-        leading = { IconTile(R.drawable.ic_folder_open) },
-    )
-}
-
 /** Asks Android for files to read or write. */
 class Transfers(val askPlaylist: () -> Unit, val askWhereToBackUp: () -> Unit, val askBackup: () -> Unit)
 

@@ -46,14 +46,18 @@ import app.crate.player.library.Song
 import app.crate.player.library.SongDatabase
 import app.crate.player.playback.PlayQueue
 import app.crate.player.settings.Settings
+import app.crate.player.updates.Updates
+import app.crate.player.updates.Web
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -91,6 +95,13 @@ abstract class ScreenTest {
     protected lateinit var playlistFiles: PlaylistFiles
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
+    protected lateinit var updates: Updates
+
+    /** What GitHub answers. Null is no connection. */
+    protected var latest: String? = null
+    /** A download is done once something is sent here. */
+    protected val downloads = Channel<Unit>(Channel.UNLIMITED)
+    protected val installed = mutableListOf<File>()
     protected lateinit var songs: List<Song>
     protected lateinit var activity: Activity
         private set
@@ -145,6 +156,18 @@ abstract class ScreenTest {
         queue.togglePlaying()
 
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+        updates = Updates(
+            scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), "0.13",
+            object : Web {
+                override suspend fun text(address: String) = latest ?: throw IOException("offline")
+                override suspend fun download(address: String, to: File, onProgress: (Long) -> Unit) {
+                    onProgress(1_000_000)
+                    downloads.receive()
+                    to.writeText("new app")
+                }
+            },
+            installed::add,
+        )
         screen.setContent {
             activity = LocalActivity.current!!
             backButton = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
@@ -152,7 +175,7 @@ abstract class ScreenTest {
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, queue, covers, settings) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, queue, covers, settings, updates) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {

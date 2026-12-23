@@ -50,6 +50,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -100,6 +101,7 @@ import app.crate.player.playback.Repeat
 import app.crate.player.settings.Blur
 import app.crate.player.settings.Corners
 import app.crate.player.settings.InfoLines
+import app.crate.player.settings.PlayerButton
 import java.io.File
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
@@ -247,11 +249,39 @@ fun NowPlayingScreen(
                 sideBySide.height >= 284.dp * scale && details.info != InfoLines.Off -> InfoLines.One
                 else -> InfoLines.Off
             }
+            val toggleLyrics = {
+                // From the queue, this always leads to the lyrics.
+                onShowLyrics(queueSheet.isOpen || !showLyrics)
+                queueSheet.close()
+            }
+            val toggleQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() }
             val controls = @Composable { space: Modifier ->
                 Column(space.centred().padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Titles(written, links.artist, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge())
+                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
+                            when (button) {
+                                PlayerButton.Shuffle -> MenuEntry("Shuffle", R.drawable.ic_shuffle, state.shuffled, queue::toggleShuffle)
+                                PlayerButton.Repeat -> MenuEntry(
+                                    when (state.repeat) {
+                                        Repeat.Off -> "Repeat"
+                                        Repeat.All -> "Repeat, all songs"
+                                        Repeat.One -> "Repeat, this song"
+                                    },
+                                    if (state.repeat == Repeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+                                    state.repeat != Repeat.Off,
+                                    queue::cycleRepeat,
+                                )
+                                PlayerButton.Consume -> MenuEntry("Consume", R.drawable.ic_consume, state.consume, queue::toggleConsume)
+                                PlayerButton.Like -> MenuEntry(
+                                    if (liked) "Unlike" else "Like",
+                                    if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                                    action = onLike,
+                                )
+                                PlayerButton.Lyrics -> MenuEntry("Lyrics", R.drawable.ic_lyrics, showLyrics, toggleLyrics)
+                                PlayerButton.Queue -> MenuEntry("Queue", R.drawable.ic_queue, action = toggleQueue)
+                            }
+                        }
                     }
                     ProgressBar(current, state.playing, queue, coming)
                     PlayButtons(state, queue)
@@ -261,13 +291,9 @@ fun NowPlayingScreen(
                         liked = liked,
                         onLike = onLike,
                         showLyrics = showLyrics && !queueSheet.isOpen,
-                        onLyrics = {
-                            // From the queue, this always leads to the lyrics.
-                            onShowLyrics(queueSheet.isOpen || !showLyrics)
-                            queueSheet.close()
-                        },
+                        onLyrics = toggleLyrics,
                         queueOpen = queueSheet.isOpen,
-                        onQueue = { if (queueSheet.isOpen) queueSheet.close() else queueSheet.open() },
+                        onQueue = toggleQueue,
                     )
                     Info(info, written, extrasOf(written)?.bits, links)
                 }
@@ -462,13 +488,23 @@ private fun Modes(
     onLyrics: () -> Unit,
     queueOpen: Boolean,
     onQueue: () -> Unit,
-) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceBetween) {
-    ShuffleButton(state, queue)
-    RepeatButton(state, queue)
-    ConsumeButton(state, queue)
-    ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
-    ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
-    ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
+) {
+    val shown = PlayerButton.entries - LocalDetails.current.hiddenButtons
+    if (shown.isEmpty()) return
+    // With only a few, they stay near each other.
+    val spread = if (shown.size > 3) Arrangement.SpaceBetween else Arrangement.SpaceEvenly
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), spread) {
+        for (button in shown) key(button) {
+            when (button) {
+                PlayerButton.Shuffle -> ShuffleButton(state, queue)
+                PlayerButton.Repeat -> RepeatButton(state, queue)
+                PlayerButton.Consume -> ConsumeButton(state, queue)
+                PlayerButton.Like -> ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
+                PlayerButton.Lyrics -> ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
+                PlayerButton.Queue -> ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
+            }
+        }
+    }
 }
 
 /** The see-through colour of buttons that are on, on top of a blurred cover. Null anywhere else. */

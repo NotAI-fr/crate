@@ -1,11 +1,13 @@
 package app.crate.player
 
 import android.app.Application
+import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Environment
 import androidx.annotation.OptIn
+import androidx.core.content.FileProvider
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -26,6 +28,8 @@ import app.crate.player.playback.PlaybackService
 import app.crate.player.playback.Sound
 import app.crate.player.playback.volumeFrom
 import app.crate.player.settings.Settings
+import app.crate.player.updates.RealWeb
+import app.crate.player.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,12 +58,24 @@ class CrateApp : Application() {
         private set
     lateinit var settings: Settings
         private set
+    lateinit var updates: Updates
+        private set
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val saved = getSharedPreferences("settings", MODE_PRIVATE)
         settings = Settings(saved)
+        updates = Updates(
+            scope = scope,
+            settings = settings,
+            // Apart from the settings, because it has no place in a backup.
+            saved = getSharedPreferences("updates", MODE_PRIVATE),
+            folder = File(cacheDir, "updates"),
+            installed = BuildConfig.VERSION_NAME,
+            web = RealWeb,
+            installer = ::install,
+        )
         covers = Covers(File(filesDir, "covers"), if (resources.configuration.smallestScreenWidthDp >= 600) 1200 else 720)
         library = Library(
             scope = scope,
@@ -140,6 +156,16 @@ class CrateApp : Application() {
 
                 override fun onStop(owner: LifecycleOwner) = queue.save()
             },
+        )
+    }
+
+    /** Android takes over from here: it checks the file, asks the user and says what is wrong. */
+    private fun install(file: File) {
+        val address = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(address, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 }
