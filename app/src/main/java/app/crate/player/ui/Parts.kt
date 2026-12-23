@@ -465,8 +465,11 @@ class CoverLoader(private val covers: Covers) {
 private val Blur.reach
     get() = when (this) {
         Blur.Off -> 0
+        Blur.VerySlight -> 1
         Blur.Slight -> 2
+        Blur.Medium -> 4
         Blur.Strong -> 6
+        Blur.VeryStrong -> 9
     }
 
 private fun blurred(picture: Bitmap, reach: Int): Bitmap {

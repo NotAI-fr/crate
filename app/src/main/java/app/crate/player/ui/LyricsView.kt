@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +114,7 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
         }
     }
 
+    if (details.keepScreenOn) KeepScreenOn()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The current line rests a third of the way down, with what comes next below it.
         val restingPlace = maxHeight * 0.3f
@@ -189,6 +192,16 @@ private fun Lines(lyrics: Lyrics, queue: PlayQueue, onTap: () -> Unit) {
     }
 }
 
+/** For as long as this is on screen. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
 /**
  * A list that is scrolling takes every touch as a wish to stop it. These lyrics scroll by themselves,
  * so a tap has to be noticed before the list gets it. At other times the usual click does the work.
@@ -226,18 +239,23 @@ private val LyricsSize.sp
 private fun <T> glide(glide: Glide, lyrics: Lyrics, line: Int): TweenSpec<T> {
     // On a phone set to faster animations, such as David's, these take half as long.
     val ms = when (glide) {
+        Glide.Instant -> 0
+        Glide.VeryQuick -> 350
         Glide.Quick -> 700
+        Glide.Medium -> 1100
         Glide.Gentle -> GENTLE_MS
-        Glide.VeryGentle -> {
-            // The slowest one would fall behind when lines follow each other quickly.
-            val untilNext = lyrics.lines.getOrNull(line + 1)?.let { it.startMs - lyrics.lines.getOrElse(line) { _ -> it }.startMs }
-            (untilNext ?: VERY_GENTLE_MS).coerceIn(GENTLE_MS.toLong(), VERY_GENTLE_MS).toInt()
-        }
+        Glide.VeryGentle -> atMost(2800, lyrics, line)
+        Glide.Slowest -> atMost(4000, lyrics, line)
     }
     return tween(ms, easing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f))
 }
 
+/** The slow ones would fall behind when lines follow each other quickly. */
+private fun atMost(ms: Long, lyrics: Lyrics, line: Int): Int {
+    val untilNext = lyrics.lines.getOrNull(line + 1)?.let { it.startMs - lyrics.lines.getOrElse(line) { _ -> it }.startMs }
+    return (untilNext ?: ms).coerceIn(GENTLE_MS.toLong(), ms).toInt()
+}
+
 private const val GENTLE_MS = 1500
-private const val VERY_GENTLE_MS = 2800L
 private const val LOOK_MS = 250L
 private const val READING_MS = 4000L
