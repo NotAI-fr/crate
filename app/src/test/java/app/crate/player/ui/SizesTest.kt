@@ -271,10 +271,9 @@ class SizesTest : SizesTests() {
             back()
         }
         tap("Appearance")
-        // One column on either side.
-        val colours = screen.onNodeWithText("Colours").fetchSemanticsNode().boundsInRoot
-        val lists = screen.onNodeWithText("Row size").fetchSemanticsNode().boundsInRoot
-        assertTrue(colours.left < right / 2 && lists.left > right / 2)
+        // One column over the whole width.
+        val mode = screen.onNodeWithText("Follow phone").fetchSemanticsNode().boundsInRoot
+        assertTrue(mode.right > right * 0.95f)
         tap("Custom")
         save("wide-settings-custom")
     }

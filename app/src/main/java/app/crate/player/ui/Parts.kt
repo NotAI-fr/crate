@@ -68,7 +68,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -158,13 +157,10 @@ fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color =
         Icon(painterResource(if (it) R.drawable.ic_pause else R.drawable.ic_play), if (it) "Pause" else "Play", modifier, tint)
     }
 
-/** Lets a layout know where a new part starts. */
-const val SECTION = "section"
-
 @Composable
 fun SectionTitle(text: String) = Text(
     text,
-    Modifier.layoutId(SECTION).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
     color = MaterialTheme.colorScheme.primary,
     style = MaterialTheme.typography.labelLarge,
 )
