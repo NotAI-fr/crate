@@ -6,9 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +44,7 @@ fun SongMenu(
     queue: PlayQueue,
     links: SongLinks,
     onAddToPlaylist: () -> Unit,
+    onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -56,6 +55,7 @@ fun SongMenu(
         Column(Modifier.animateContentSize()) {
             when (page) {
                 Page.Menu -> {
+                    onFullScreen?.let { SheetRow("Full screen", R.drawable.ic_full_screen) { close(it) } }
                     SheetRow("Add to playlist", R.drawable.ic_playlist_add) { close(onAddToPlaylist) }
                     SheetRow("Go to folder", R.drawable.ic_folder) { close(links.folder) }
                     links.album?.let { SheetRow("Go to album", R.drawable.ic_album) { close(it) } }
@@ -96,7 +96,7 @@ private fun SongDetails(song: Song, bits: Int?) {
     }
     SelectionContainer {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             Arrangement.spacedBy(12.dp),
         ) {
             Detail("File", song.path)

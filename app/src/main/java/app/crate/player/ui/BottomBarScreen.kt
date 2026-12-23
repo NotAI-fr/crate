@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,7 +37,7 @@ fun BottomBarScreen(tabs: List<Tab>, onChange: (List<Tab>.() -> List<Tab>) -> Un
     val hidden = Tab.entries - tabs.toSet()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SettingsWayUp(SettingsPage.BottomBar, onUp)
-        LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).widthIn(max = 640.dp), list, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "title") {
                 Column {
                     SettingsTitle(SettingsPage.BottomBar)

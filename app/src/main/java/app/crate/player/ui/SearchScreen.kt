@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -182,25 +181,26 @@ private fun Results(
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) keyboard?.hide() }
     }
 
+    val columns = LocalArrangement.current.columns
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
-        group("Folders", found.folders, allFolders, { allFolders = true }, { it.folder.path!! }) { (folder, inside) ->
+        group(columns, "Folders", found.folders, allFolders, { allFolders = true }, { it.folder.path!! }) { (folder, inside) ->
             val count = songs(folder.songCount)
             FolderRow(folder, actions, pins, if (inside != null) "In $inside, $count" else count) { onOpenFolder(folder) }
         }
-        group("Albums", found.albums, allAlbums, { allAlbums = true }, Album::key) { album ->
+        group(columns, "Albums", found.albums, allAlbums, { allAlbums = true }, Album::key) { album ->
             GroupRow(
                 album.name, describe(album), { album.songs }, actions, { onOpenInLibrary(LibraryPage.keyOf(album)) },
                 { groupEntries(album.songs, actions) }, queueButton = true,
             ) { Cover(album.cover, 48.dp) }
         }
-        group("Artists", found.artists, allArtists, { allArtists = true }, { it.key }) { artist ->
+        group(columns, "Artists", found.artists, allArtists, { allArtists = true }, { it.key }) { artist ->
             GroupRow(
                 artist.name.orEmpty(), describe(artist), { artist.inAlbumOrder }, actions,
                 { onOpenInLibrary(LibraryPage.keyOf(artist)) },
                 { groupEntries(artist.inAlbumOrder, actions) }, queueButton = true,
             ) { Cover(artist.cover, 48.dp, CircleShape) }
         }
-        group("Songs", found.songs, all = true, {}, Song::path) { song ->
+        group(columns, "Songs", found.songs, all = true, {}, Song::path) { song ->
             SongRow(song, artistAndLength(song), song.path == playingPath, actions, { onPlay(song) }) {
                 SymbolButton(R.drawable.ic_queue_add, "Add ${song.title} to the queue") { actions.add(listOf(song)) }
             }
@@ -210,6 +210,7 @@ private fun Results(
 
 /** One kind of thing that was found. Shows the first few, unless [all] should be there. */
 private fun <T> LazyListScope.group(
+    columns: Int,
     title: String,
     found: List<T>,
     all: Boolean,
@@ -221,7 +222,7 @@ private fun <T> LazyListScope.group(
     // One more row takes no more room than a button that would show it.
     val shown = if (all || found.size <= FEW + 1) found else found.take(FEW)
     item(key = title, contentType = "title") { SectionTitle(title) }
-    items(shown, key = { "$title ${key(it)}" }, contentType = { title }, itemContent = row)
+    rows(columns, shown, { "$title ${key(it)}" }, title) { _, item -> row(item) }
     if (shown.size < found.size) {
         item(key = "all $title", contentType = "all") {
             TextButton(onShowAll, Modifier.padding(start = 8.dp)) { Text("Show all ${found.size} ${title.lowercase()}") }

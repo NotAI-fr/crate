@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -53,11 +51,9 @@ fun AddToPlaylistSheet(
         if (naming) {
             NameField("", "Create") { name -> close { onCreate(name) } }
         } else {
-            LazyColumn {
-                item { SheetRow("New playlist", R.drawable.ic_add) { naming = true } }
-                items(playlists, key = { it.id }) { playlist ->
-                    SheetRow(playlist.name, R.drawable.ic_playlist) { close { onAdd(playlist) } }
-                }
+            SheetRow("New playlist", R.drawable.ic_add) { naming = true }
+            playlists.forEach { playlist ->
+                SheetRow(playlist.name, R.drawable.ic_playlist) { close { onAdd(playlist) } }
             }
         }
     }

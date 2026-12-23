@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
@@ -74,11 +73,12 @@ fun FoldersScreen(
             SortMenu("Sort folders and songs", sort, "By name and track", onSort)
             if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
+        val columns = LocalArrangement.current.columns
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "header", contentType = "header") { Header(folder, scan, actions) }
             if (folder.folders.isNotEmpty()) {
                 item(key = "folders", contentType = "title") { SectionTitle("Folders (${folder.folders.size})") }
-                items(folder.folders, key = { it.path!! }, contentType = { "folder" }) { child ->
+                rows(columns, folder.folders, { it.path!! }, "folder") { _, child ->
                     FolderRow(child, actions, pins) { onOpen(child) }
                 }
             }

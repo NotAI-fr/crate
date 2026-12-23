@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -70,15 +71,22 @@ enum class SettingsPage(val label: String, val above: SettingsPage?) {
     BottomBar("Bottom bar", All),
     MusicFolders("Music folders", All);
 
+    /** The bar with the tabs isn't always at the bottom. */
+    val title: String
+        @Composable get() = if (this == BottomBar) tabBarName else label
+
     val depth: Int get() = 1 + (above?.depth ?: 0)
 }
+
+val tabBarName: String
+    @Composable get() = if (LocalArrangement.current.sideTabs) "Side bar" else "Bottom bar"
 
 /** What every settings screen shares: a way up at the top, a large title, and room to scroll. */
 @Composable
 fun SettingsFrame(page: SettingsPage, onUp: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SettingsWayUp(page, onUp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).padding(bottom = 24.dp)) {
             SettingsTitle(page)
             content()
         }
@@ -93,7 +101,7 @@ fun SettingsWayUp(page: SettingsPage, onUp: () -> Unit) =
 
 @Composable
 fun SettingsTitle(page: SettingsPage) = Text(
-    page.label,
+    page.title,
     Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
     style = MaterialTheme.typography.headlineMedium,
     fontWeight = FontWeight.SemiBold,
@@ -117,7 +125,7 @@ fun AllSettingsScreen(
         leading = { IconTile(R.drawable.ic_palette) },
     )
     ItemRow(
-        title = "Bottom bar",
+        title = tabBarName,
         subtitle = tabs.joinToString(", ") { it.label },
         onClick = { onOpen(SettingsPage.BottomBar) },
         leading = { IconTile(R.drawable.ic_bottom_bar) },

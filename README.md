@@ -34,6 +34,7 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 - **Lyrics that scroll along,** from `.lrc` files next to your songs or from inside the songs.
 - **Your music by artist and album too,** plus playlists, liked songs and one search for everything.
 - **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
+- **Fits your screen.** Tablets and phones held sideways get their own layout.
 - **Your tabs.** Choose which ones are in the bottom bar, and in what order.
 
 It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
@@ -53,7 +54,7 @@ It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
 
 ## Still being tested
 
-Crate is new and has only been used on one phone so far, a Redmi A5 with Android 15. If something is off on yours, [tell us what happened](https://github.com/NotAI-fr/crate/issues/new/choose).
+Crate is new and has only been used on one phone so far, a Redmi A5 with Android 15. The tablet layout hasn't been tried on a real tablet yet. If something is off on yours, [tell us what happened](https://github.com/NotAI-fr/crate/issues/new/choose).
 
 ## Building it yourself
 

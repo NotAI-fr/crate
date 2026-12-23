@@ -40,7 +40,7 @@ import app.crate.player.playback.QueueState
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-val QueueButtonsHeight = 56.dp
+private val QueueButtonsHeight = 56.dp
 
 @Composable
 fun QueueScreen(
@@ -81,7 +81,7 @@ fun QueueScreen(
         }
         // The same buttons as on now playing.
         Row(
-            Modifier.fillMaxWidth().height(QueueButtonsHeight).padding(horizontal = 20.dp),
+            Modifier.centred(480.dp).fillMaxWidth().height(QueueButtonsHeight).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

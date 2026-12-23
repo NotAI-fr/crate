@@ -109,6 +109,11 @@ fun Modifier.dragsNowPlaying(player: Sheet, queue: Sheet): Modifier {
     )
 }
 
+/** For now playing beside everything else, which has nothing to close but its queue. */
+@Composable
+fun Modifier.dragsQueue(queue: Sheet) =
+    draggable(rememberDraggableState(queue::drag), Orientation.Vertical, onDragStopped = { queue.letGo(it) })
+
 /** Lets a list at its top be pulled further down to close [sheet]. */
 @Composable
 fun rememberPullToClose(sheet: Sheet): NestedScrollConnection = remember(sheet) {

@@ -126,6 +126,17 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 
 **15. Bottom bar** (choosing the tabs is decided, the details are proposed): show, hide and reorder up to five tabs from Home, Folders, Library, Queue, Albums, Artists, Playlists and Songs. Albums is an optional extra tab here, a plain cover grid, and is off by default (proposed). Built in 0.6 for the tabs that exist so far: Home, Folders and Queue, and Library since 0.7. At least one always stays. The gear is on Home, or on another tab when Home is hidden.
 
+### Other screen sizes
+
+David asked on 22 December 2026 for Crate to work well on other screens, tablets included, before version 1. An upright phone looks exactly as described above. David approved the pictures of the rest on the same day. `Arrangement.kt` holds the sizes at which things change.
+
+- **Phone held sideways, and tablets:** the tabs are in a bar on the left, in the same colour. Swiping up and down along it moves between tabs. Settings call it "Side bar". The mini player stays at the bottom, next to it.
+- **Lists** show folders, artists, playlists, search results and songs with covers in two or three columns when each still gets as much room as on a phone. Numbered songs and the queue stay in one column, because their order matters.
+- **A wide tablet** keeps now playing open on the right, with the same layout and gestures as on the phone, instead of a mini player. Lyrics and the queue open inside it. It goes away on Stop. "Full screen" in its three-dot menu makes it fill the screen.
+- **Tablets** also get bigger covers.
+- **Now playing held sideways:** the cover and the buttons are both in the middle from top to bottom, with the same room before, between and after them (asked for 22 December: the first version sat too low). Only very small phones have less room at the sides than in between.
+- **Low screens:** the info lines at the bottom of now playing give way before any button does. Menus scroll.
+
 ### Gestures
 
 David asked for swipes for "adding, removing, liking etc" and left the choice open, so this set is proposed except where marked. They then said liking by swipe isn't important, so it was dropped. `gestures.jpg` shows them. **A swipe is always a shortcut: every action also has a visible button or a menu entry.** Adding and removing show a short "Undo" (see Messages in section 6).
@@ -144,7 +155,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 | Mini player | Swipe left / right | Next / previous song |
 | Mini player | Swipe up | Open now playing |
 | Mini player | Swipe down | Stop fully, keeping the queue (**decided**) |
-| Tab bar | Swipe sideways | Move between tabs |
+| Tab bar | Swipe sideways, or up and down when it is at the side | Move between tabs |
 
 - Swiping sideways on a page does not change tabs, because it would clash with swiping rows.
 - Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
