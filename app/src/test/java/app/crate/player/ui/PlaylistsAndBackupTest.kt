@@ -20,6 +20,12 @@ class PlaylistsAndBackupTest : ScreenTest() {
 
     private fun waitFor(text: String) = screen.waitUntil(10_000) { shows(text) }
 
+    /** The lists follow a moment after the message about them. */
+    private fun waitForGym() = screen.waitUntil(10_000) {
+        screen.waitForIdle()
+        playlists.all.value!!.own.map { it.name } == listOf("Gym")
+    }
+
     private fun tap(text: String) {
         waitFor(text)
         val target = screen.onNodeWithText(text)
@@ -53,7 +59,11 @@ class PlaylistsAndBackupTest : ScreenTest() {
         playlistFiles.choose(folder.path)
         waitFor(folder.path)
         save("playlists-and-backup-folder")
-        screen.waitUntil(10_000) { File(folder, "Gym.m3u8").exists() && playlists.all.value!!.own.size == 2 }
+        screen.waitUntil(10_000) {
+            // Reading and writing the files goes on in between.
+            screen.waitForIdle()
+            File(folder, "Gym.m3u8").exists() && playlists.all.value!!.own.size == 2
+        }
         button("Stop using ${folder.path}").performClick()
         waitFor("Keeps your playlists as .m3u files")
         assertEquals(2, playlists.all.value!!.own.size)
@@ -69,7 +79,7 @@ class PlaylistsAndBackupTest : ScreenTest() {
         answer(list)
         waitFor("Imported Gym, 1 of 2 songs found")
         save("imported-playlist")
-        assertEquals("Gym", playlists.all.value!!.own.single().name)
+        waitForGym()
 
         back()
         tap("Playlists")
@@ -94,6 +104,6 @@ class PlaylistsAndBackupTest : ScreenTest() {
         save("restore-backup")
         screen.onAllNodes(hasText("Restore"))[0].performClick()
         waitFor("Backup restored")
-        assertEquals("Gym", playlists.all.value!!.own.single().name)
+        waitForGym()
     }
 }
