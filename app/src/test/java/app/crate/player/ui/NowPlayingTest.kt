@@ -1,5 +1,8 @@
 package app.crate.player.ui
 
+import org.junit.Assert.assertFalse
+import app.crate.player.settings.Settings
+import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -321,5 +324,40 @@ class NowPlayingTest : ScreenTest() {
         screen.waitForIdle()
         assertEquals("Last Boat Out", current)
         assertTrue(isClosed())
+    }
+
+    @Test
+    fun nowPlayingComesBackWithTheCoverAfterTheQueue() {
+        open()
+        button("Queue").performClick()
+        screen.waitForIdle()
+        button("More for Harbour Lights").performClick()
+        screen.onNodeWithText("Stop").performClick()
+        screen.waitForIdle()
+        queue.play(songs)
+        screen.waitForIdle()
+        // Pulled up from the mini player instead of tapped.
+        screen.onNode(SemanticsMatcher("mini") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open now playing" })
+            .performTouchInput { swipeUp(endY = -900f) }
+        screen.waitForIdle()
+        button("Cover").assertIsDisplayed()
+        assertEquals("Off", button("Queue").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun longTitlesScrollUnlessThatIsSwitchedOff() {
+        val title = "Harbour Lights (feat. Lena Voss, Ossia and the Night Ferry Orchestra)"
+        queue.play(listOf(songs[2].copy(title = title)))
+        screen.mainClock.advanceTimeBy(1000)
+        save("long-mini-start")
+        screen.mainClock.advanceTimeBy(4000)
+        save("long-mini-later")
+        open()
+        screen.mainClock.advanceTimeBy(6000)
+        save("long-title")
+        settings.changeDetails { copy(scrollTitles = false) }
+        screen.waitForIdle()
+        save("long-title-cut")
+        assertFalse(Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).details.value.scrollTitles)
     }
 }

@@ -79,6 +79,8 @@ class PlaylistsTest {
         playlists.create("Rain", listOf(cast, low, salt))
         shows("Liked songs", "Cast Off")
         shows("Rain", "Cast Off", "Low Water", "Salt")
+        // Saving happens in the background.
+        waitUntil { savedPaths().size == 4 }
         val saved = savedPaths()
 
         ignored.value = listOf("/m/a")

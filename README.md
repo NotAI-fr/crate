@@ -56,7 +56,7 @@ It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
 
 ## Still being tested
 
-Crate is new and has only been used on one phone so far, a Redmi A5 with Android 15. The tablet layout hasn't been tried on a real tablet yet. If something is off on yours, [tell us what happened](https://github.com/NotAI-fr/crate/issues/new/choose).
+Crate is new and has only been used on one phone and one tablet so far: a Redmi A5 with Android 15 and a Redmi Pad with Android 14. If something is off on yours, [tell us what happened](https://github.com/NotAI-fr/crate/issues/new/choose).
 
 ## Building it yourself
 
