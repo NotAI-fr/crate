@@ -5,11 +5,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,14 +135,17 @@ private fun TabButton(tab: Tab, selected: Boolean, modifier: Modifier, onClick: 
     val names = LocalDetails.current.tabNames && !LocalArrangement.current.low
     val background by animateColorAsState(colours.primary.copy(alpha = if (selected) 1f else 0f), label = "background")
     val content by animateColorAsState(if (selected) colours.onPrimary else colours.onSurface, label = "icon")
+    val touches = remember { MutableInteractionSource() }
     Column(
-        modifier.clip(CircleShape).clickable(role = Role.Tab, onClick = onClick).padding(vertical = 4.dp),
+        modifier.clickable(touches, indication = null, role = Role.Tab, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
                 .clip(CircleShape)
                 .background(background)
+                // The whole tab reacts to the finger, but only this shows it.
+                .indication(touches, LocalIndication.current)
                 .padding(horizontal = 18.dp, vertical = 4.dp),
         ) {
             Icon(

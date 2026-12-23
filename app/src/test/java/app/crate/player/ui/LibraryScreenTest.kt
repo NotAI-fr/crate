@@ -273,4 +273,27 @@ class LibraryScreenTest : ScreenTest() {
             tap("Album artists")
         }
     }
+
+    @Test
+    fun tappingTheTabOnScreenLeadsBackToItsStart() {
+        tab("Library")
+        tap("Ossia")
+        see("Fire Door")
+        // Another tab in between changes nothing.
+        tab("Queue")
+        tab("Library")
+        see("Fire Door")
+        tab("Library")
+        settle()
+        see("Lena Voss")
+
+        tab("Folders")
+        val top = screen.onAllNodes(hasText("Music")).fetchSemanticsNodes().size
+        tap("Night Ferry")
+        see("Low Water")
+        tab("Folders")
+        settle()
+        see("Night Ferry")
+        assertEquals(top, screen.onAllNodes(hasText("Music")).fetchSemanticsNodes().size)
+    }
 }

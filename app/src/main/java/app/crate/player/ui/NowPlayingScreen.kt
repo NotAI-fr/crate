@@ -397,10 +397,11 @@ private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) 
     Column {
         Text(
             it.title,
+            Modifier.scrollsWhenLong(),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = scrollingOverflow,
         )
         // Keeps its line without an artist, so the buttons are in the same place for every song.
         Text(
@@ -409,11 +410,11 @@ private fun Titles(song: Song, onOpenArtist: (() -> Unit)?, modifier: Modifier) 
                 Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Show this artist", onClick = onOpenArtist)
             } else {
                 Modifier
-            },
+            }.scrollsWhenLong(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = scrollingOverflow,
         )
     }
 }
@@ -434,7 +435,7 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
                 .widthIn(max = 116.dp)
                 .fillMaxWidth()
                 .height(68.dp)
-                .bouncy(touches)
+                .bouncy(touches, calm = true)
                 .clip(CircleShape)
                 .background(colours.primary)
                 .clickable(touches, LocalIndication.current, role = Role.Button, onClick = queue::togglePlaying),
@@ -449,7 +450,7 @@ private fun PlayButtons(state: QueueState, queue: PlayQueue) {
 /** The three buttons get narrower together where there is little room. */
 @Composable
 private fun RowScope.SkipButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) =
-    BouncyButton(Modifier.weight(0.55f, fill = false).size(64.dp), enabled, onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
+    BouncyButton(Modifier.weight(0.55f, fill = false).size(64.dp), enabled, onClick = onClick) { Icon(painterResource(icon), description, Modifier.size(38.dp)) }
 
 @Composable
 private fun Modes(

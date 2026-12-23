@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.InteractionSource
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -101,24 +103,24 @@ fun Symbol(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = 
 fun SymbolButton(@DrawableRes icon: Int, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     IconButton(onClick, modifier) { Icon(painterResource(icon), description) }
 
-/** Shrinks a little under the finger, then springs back past its size and settles. */
+/** Shrinks a little under the finger, then springs back past its size and settles. When [calm], it only gives way a bit. */
 @Composable
-fun Modifier.bouncy(touches: InteractionSource): Modifier {
+fun Modifier.bouncy(touches: InteractionSource, calm: Boolean = false): Modifier {
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(touches) {
+    LaunchedEffect(touches, calm) {
         var moving: Job? = null
         touches.interactions.collect { touch ->
             when (touch) {
                 is PressInteraction.Press -> {
                     moving?.cancel()
-                    moving = launch { scale.animateTo(0.82f, tween(140)) }
+                    moving = launch { scale.animateTo(if (calm) 0.95f else 0.82f, tween(if (calm) 100 else 140)) }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
                     val shrinking = moving
                     moving = launch {
                         // Even the shortest tap gets the whole movement.
                         shrinking?.join()
-                        scale.animateTo(1f, springy)
+                        scale.animateTo(1f, if (calm) tween(180) else springy)
                     }
                 }
             }
@@ -134,29 +136,51 @@ private val springy = spring<Float>(dampingRatio = 0.4f, stiffness = 300f)
 
 /** An icon button that bounces, for the things that control the music. */
 @Composable
-fun BouncyButton(modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
+fun BouncyButton(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    calm: Boolean = false,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
     val touches = remember { MutableInteractionSource() }
-    IconButton(onClick, modifier.bouncy(touches), enabled, interactionSource = touches, content = icon)
+    IconButton(onClick, modifier.bouncy(touches, calm), enabled, interactionSource = touches, content = icon)
 }
 
-/** The new icon pops up in place of the old one. */
+/** The new icon fades in over the old one. */
 @Composable
 fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
     AnimatedContent(
         playing,
-        transitionSpec = { (scaleIn(springy, 0.5f) + fadeIn(tween(120))) togetherWith fadeOut(tween(120)) },
+        transitionSpec = { (scaleIn(tween(180), 0.85f) + fadeIn(tween(180))) togetherWith fadeOut(tween(120)) },
         label = "play or pause",
     ) {
         Icon(painterResource(if (it) R.drawable.ic_pause else R.drawable.ic_play), if (it) "Pause" else "Play", modifier, tint)
     }
 
+/** Lets a layout know where a new part starts. */
+const val SECTION = "section"
+
 @Composable
 fun SectionTitle(text: String) = Text(
     text,
-    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    Modifier.layoutId(SECTION).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
     color = MaterialTheme.colorScheme.primary,
     style = MaterialTheme.typography.labelLarge,
 )
+
+/** Lets a single line of text move along when it is too long, unless that is switched off. Needs [scrollingOverflow]. */
+@Composable
+fun Modifier.scrollsWhenLong(enabled: Boolean = true): Modifier =
+    if (enabled && LocalDetails.current.scrollTitles) {
+        basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 3000, initialDelayMillis = 2000)
+    } else {
+        this
+    }
+
+/** The dots at the end of a long line are only for one that doesn't scroll. */
+val scrollingOverflow
+    @Composable get() = if (LocalDetails.current.scrollTitles) TextOverflow.Clip else TextOverflow.Ellipsis
 
 /** One step of the way back up, at the top of a screen. */
 @Composable

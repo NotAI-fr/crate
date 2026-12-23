@@ -19,7 +19,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -39,15 +38,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -74,7 +73,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -282,6 +280,20 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     var sideLyrics by rememberSaveable { mutableStateOf(false) }
     val sidePlayer = arrangement.playerWidth != null && current != null && !playback.stopped
     LaunchedEffect(current == null) { if (current == null) player.close() }
+    // Now playing always comes back with the cover, whichever way it went.
+    LaunchedEffect(player.visible) {
+        if (!player.visible) {
+            queueSheet.closeAtOnce()
+            showLyrics = false
+        }
+    }
+    val nothingOn = current == null || playback.stopped
+    LaunchedEffect(nothingOn) {
+        if (nothingOn) {
+            sideQueue.close()
+            sideLyrics = false
+        }
+    }
 
     fun openPlayer() {
         showLyrics = false
@@ -300,6 +312,15 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
         fromSearch = null
         searching = false
         tab = where
+    }
+
+    /** The tab that is on screen already goes back to where it starts. */
+    fun choose(where: Tab) {
+        if (where == tab && settingsPage == null && !searching) {
+            if (where == Tab.Folders) openFolder = null
+            if (where == Tab.Library) openInLibrary = null
+        }
+        goTo(where)
     }
 
     fun openSearch() {
@@ -439,7 +460,7 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
     val barsHeight = remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().onSizeChanged { player.height = it.height.toFloat() }) {
         Row(Modifier.fillMaxSize().then(if (player.covers) Modifier.hidden() else Modifier)) {
-            if (arrangement.sideTabs) SideTabs(tabs, tab.takeUnless { searching }, ::goTo)
+            if (arrangement.sideTabs) SideTabs(tabs, tab.takeUnless { searching }, ::choose)
             Column(Modifier.weight(1f)) {
                 Box(Modifier.weight(1f).then(clearOfSides).then(if (searching) Modifier.aboveKeyboard { barsHeight.intValue } else Modifier)) {
                     // Remembers how far each folder was scrolled.
@@ -595,14 +616,14 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut(),
                     ) {
-                        (song ?: lastShown)?.let { MiniPlayer(behind, it, queue, player, ::openPlayer, ::stop) }
+                        (song ?: lastShown)?.let { MiniPlayer(behind, it, queue, player, !player.covers, ::openPlayer, ::stop) }
                     }
                     AnimatedVisibility(
                         !arrangement.sideTabs && (settingsPage == null || settingsPage == SettingsPage.BottomBar),
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut(),
                     ) {
-                        TabBar(tabs, tab.takeUnless { searching }, ::goTo)
+                        TabBar(tabs, tab.takeUnless { searching }, ::choose)
                     }
                 }
             }
@@ -610,20 +631,21 @@ private fun Main(library: Library, playlists: Playlists, queue: PlayQueue, setti
             behind.current?.let { SideEffect { lastBeside = it } }
             AnimatedVisibility(sidePlayer, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                 (behind.current ?: lastBeside)?.let { shown ->
-                    NowPlaying(
-                        behind, shown, sideQueue, sideLyrics, { sideLyrics = it }, beside = true,
+                    PushedAside(
+                        sidePlayer,
+                        ::stop,
                         Modifier
-                            .windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
-                            // The keyboard may cover it. Its buttons aren't needed while typing.
-                            .consumeWindowInsets(WindowInsets.safeDrawing)
-                            .padding(top = 12.dp, bottom = 12.dp, end = 12.dp)
                             .width(arrangement.playerWidth ?: 360.dp)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(28.dp))
-                            // Shows where it ends when a song has no cover.
-                            .border(1.dp, MaterialTheme.colorScheme.soft, RoundedCornerShape(28.dp))
-                            .dragsQueue(sideQueue),
-                    )
+                            // The keyboard may cover it. Its buttons aren't needed while typing.
+                            .consumeWindowInsets(WindowInsets.ime)
+                            .consumeWindowInsets(bars.only(WindowInsetsSides.Start)),
+                    ) {
+                        NowPlaying(
+                            behind, shown, sideQueue, sideLyrics, { sideLyrics = it }, beside = true,
+                            Modifier.dragsQueue(sideQueue),
+                        )
+                    }
                 }
             }
         }
@@ -773,12 +795,47 @@ private class CrateActions(
     override fun playNext(songs: List<Song>) = announce("Playing next", queue.playNext(songs))
 }
 
+/**
+ * Can be pushed off the right edge of the screen, which stops the music like pushing the mini player down
+ * does. The grip on the left also works beside the cover, where a swipe is for the song before.
+ */
+@Composable
+private fun PushedAside(shown: Boolean, onStop: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    val pushed = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    // It comes back when stopping is undone before it has gone.
+    LaunchedEffect(shown) { if (shown) pushed.animateTo(0f) }
+    val colours = MaterialTheme.colorScheme
+    var width by remember { mutableIntStateOf(0) }
+    val sideways = Modifier.draggable(
+        rememberDraggableState { amount ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { pushed.snapTo((pushed.value + amount).coerceAtLeast(0f)) }
+        },
+        Orientation.Horizontal,
+        onDragStopped = { velocity ->
+            val away = velocity > FLING || velocity > -FLING && pushed.value > width * 0.3f
+            if (away) onStop()
+            scope.launch { pushed.animateTo(if (away) width.toFloat() else 0f, initialVelocity = velocity) }
+        },
+    )
+    Box(modifier.onSizeChanged { width = it.width }.graphicsLayer { translationX = pushed.value }.clipToBounds().then(sideways)) {
+        content()
+        // Shows where it ends when a song has no cover.
+        Box(Modifier.width(1.dp).fillMaxHeight().background(colours.soft))
+        Box(Modifier.width(20.dp).fillMaxHeight().then(sideways), Alignment.Center) {
+            Box(Modifier.size(4.dp, 40.dp).background(colours.onSurface.copy(alpha = 0.4f), CircleShape))
+        }
+    }
+}
+
 @Composable
 private fun MiniPlayer(
     state: QueueState,
     current: QueueEntry,
     queue: PlayQueue,
     player: Sheet,
+    /** Nobody sees long titles move while now playing covers this. */
+    onScreen: Boolean,
     onOpen: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -832,26 +889,30 @@ private fun MiniPlayer(
                 Cover(entry.song.cover, 44.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
+                    // The neighbours wait out of sight.
+                    val scrolling = Modifier.scrollsWhenLong(onScreen && entry.id == current.id)
                     Text(
                         entry.song.title,
+                        scrolling,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = scrollingOverflow,
                     )
                     entry.song.artist?.let {
                         Text(
                             it,
+                            scrolling,
                             color = colours.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = scrollingOverflow,
                         )
                     }
                 }
             }
         }
-        BouncyButton(onClick = queue::togglePlaying) { PlayPauseIcon(state.playing) }
+        BouncyButton(calm = true, onClick = queue::togglePlaying) { PlayPauseIcon(state.playing) }
         BouncyButton(onClick = queue::next) { Icon(painterResource(R.drawable.ic_skip_next), "Next song") }
     }
 }

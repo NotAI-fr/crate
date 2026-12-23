@@ -12,6 +12,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.OptIn
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -139,8 +140,7 @@ abstract class ScreenTest {
             backButton = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val appearance by settings.appearance.collectAsState()
             CrateTheme(appearance) {
-                // The mark a touch leaves doesn't fade here, so it would be in every picture.
-                CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                CompositionLocalProvider(LocalRippleConfiguration provides if (ripples) RippleConfiguration() else null) {
                     val app = @Composable { CrateScreen(library, playlists, queue, covers, settings) }
                     if (insets == null && fontScale == 1f) {
                         app()
@@ -156,6 +156,9 @@ abstract class ScreenTest {
             screen.onAllNodes(hasText("Harbour Lights")).fetchSemanticsNodes().isNotEmpty()
         }
     }
+
+    /** Whether touches leave a mark. It doesn't fade here by itself, so it would be in every picture. */
+    protected open val ripples = false
 
     /** What the camera and Android's own bars take up along the edges. */
     protected open val insets: WindowInsetsCompat? = null

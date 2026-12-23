@@ -162,7 +162,7 @@ private fun CarryOn(state: QueueState, current: QueueEntry, top: Folder, queue: 
             }
         }
         Spacer(Modifier.width(12.dp))
-        BouncyButton(Modifier.size(52.dp).background(colours.primary, RoundedCornerShape(16.dp)), onClick = queue::togglePlaying) {
+        BouncyButton(Modifier.size(52.dp).background(colours.primary, RoundedCornerShape(16.dp)), calm = true, onClick = queue::togglePlaying) {
             PlayPauseIcon(state.playing, tint = colours.onPrimary)
         }
     }
