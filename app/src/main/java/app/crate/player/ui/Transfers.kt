@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,7 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imported by rememberUpdatedState(onImported)
+    var incomplete by remember { mutableStateOf<Import.Done?>(null) }
     var restoring by remember { mutableStateOf<BackupContent?>(null) }
 
     val playlist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
@@ -49,11 +52,7 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
             when (val result = files.import(file.name, file.bytes, file.folder)) {
                 is Import.Done -> {
                     imported(result.id)
-                    insist(
-                        "Imported ${result.name}, " +
-                            if (result.found == result.total) songs(result.total) else "${result.found} of ${songs(result.total)} found",
-                        null,
-                    )
+                    if (result.missing.isEmpty()) insist("Imported ${result.name}, ${songs(result.total)}", null) else incomplete = result
                 }
                 is Import.NothingFound -> insist("None of the songs in ${result.name} are in your music folders", null)
                 is Import.AlreadyThere -> insist("${result.name} is already in your playlist folder", null)
@@ -77,6 +76,24 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
         }
     }
 
+    incomplete?.let { result ->
+        val missing = result.missing
+        BottomSheet(
+            onClosed = { incomplete = null },
+            header = {
+                SheetHeader("Imported ${result.name}", "${result.total - missing.size} of ${songs(result.total)} found") {
+                    IconTile(R.drawable.ic_playlist)
+                }
+            },
+        ) {
+            Explanation(if (missing.size == 1) "This song isn't in your music folders:" else "These ${missing.size} songs aren't in your music folders:")
+            // Enough to find out what is wrong, without a sheet that is slow to open.
+            missing.take(MOST_MISSING).forEach { name ->
+                Text(name, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+            if (missing.size > MOST_MISSING) Explanation("And ${missing.size - MOST_MISSING} more")
+        }
+    }
     restoring?.let { content ->
         BottomSheet(
             onClosed = { restoring = null },
@@ -107,6 +124,8 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
         )
     }
 }
+
+private const val MOST_MISSING = 200
 
 /** "23 Dec 2026, 63 likes, 4 playlists". */
 private fun describe(backup: BackupContent): String {

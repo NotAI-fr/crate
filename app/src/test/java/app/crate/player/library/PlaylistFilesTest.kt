@@ -286,7 +286,8 @@ class PlaylistFilesTest {
     fun aSingleFileCanBeImported() {
         val text = "#EXTM3U\n/home/me/Music/Night Ferry/Cast Off.flac\n/home/me/Music/No/Such/Song.flac\n"
         val done = run { files.import("Gym.m3u", text.toByteArray(), null) } as Import.Done
-        assertEquals(listOf(1, 2), listOf(done.found, done.total))
+        assertEquals(2, done.total)
+        assertEquals(listOf("Song"), done.missing)
         assertEquals(mapOf("Gym" to listOf("Cast Off")), shown())
         assertTrue(run { files.import("a.m3u", "x/y.mp3".toByteArray(), null) } is Import.NothingFound)
         assertTrue(run { files.import("a.txt", "x/y.mp3".toByteArray(), null) } is Import.NotAPlaylist)

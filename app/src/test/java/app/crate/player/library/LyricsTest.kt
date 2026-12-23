@@ -58,7 +58,7 @@ class LyricsTest {
     fun prefersTheFileNextToTheSongAndUnderstandsOldEncodings() {
         val song = temp.newFile("Song v1.2.flac")
         val beside = File(temp.root, "Song v1.2.lrc")
-        fun first() = findLyrics(song) { "inside" }?.lines?.first()?.text
+        fun first() = findLyrics(song) { listOf("inside") }?.lines?.first()?.text
 
         assertEquals("inside", first())
         beside.writeBytes("[00:01.00]Café".toByteArray(Charsets.ISO_8859_1))
@@ -69,6 +69,34 @@ class LyricsTest {
         assertEquals("Größe", first())
         beside.writeText("")
         assertEquals("inside", first())
+    }
+
+    @Test
+    fun keepsHeadingsAndTreatsLinesThatAllStartAtZeroAsPlain() {
+        assertEquals(
+            listOf("[Chorus: Someone]", "One"),
+            parseLyrics("[ar:Someone]\n[Chorus: Someone]\nOne")!!.lines.map { it.text },
+        )
+        val lyrics = parseLyrics("[ti:Song]\n[00:00.00]One\n[00:00.00]\n[00:00.00]Two\n[00:00.00]One")!!
+        assertFalse(lyrics.synced)
+        assertEquals(listOf("One", "", "Two", "One"), lyrics.lines.map { it.text })
+    }
+
+    @Test
+    fun findsLyricsInEveryPlaceTheyCanBe() {
+        val song = temp.newFile("Song.mp3")
+        var inside = emptyList<String>()
+        fun first() = findLyrics(song) { inside }?.lines?.first()?.text
+
+        assertNull(first())
+        File(temp.root, "Song.txt").writeText("from the text file")
+        assertEquals("from the text file", first())
+        inside = listOf("inside")
+        assertEquals("inside", first())
+        inside = listOf("inside", "[00:01.00]with times")
+        assertEquals("with times", first())
+        File(temp.root, "Song.lrc").writeText("from the lrc file")
+        assertEquals("from the lrc file", first())
     }
 
     @Test
