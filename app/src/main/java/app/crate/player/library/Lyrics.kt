@@ -23,6 +23,11 @@ private val time = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 private val wordTime = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
 private val label = Regex("""\[([A-Za-z#]+):(.*)]""")
 
+/** What .lrc files say about themselves. Anything else, such as "[Chorus: Someone]", is part of the words. */
+private val labels = setOf(
+    "ti", "ar", "al", "au", "lr", "by", "re", "tool", "ve", "la", "id", "length", "offset", "total", "encoding", "hash", "sign", "qq", "kana", "language", "#",
+)
+
 /** Reads the text of an .lrc file, or plain lyrics. Null when there is nothing to show. */
 fun parseLyrics(text: String): Lyrics? {
     val timed = mutableListOf<LyricLine>()
@@ -39,18 +44,16 @@ fun parseLyrics(text: String): Lyrics? {
             rest = rest.substring(match.range.last + 1).trimStart()
         }
         rest = rest.replace(wordTime, "").trim()
-        if (times.isNotEmpty()) {
-            times.mapTo(timed) { LyricLine(it, rest) }
-            continue
-        }
-        val (name, value) = label.matchEntire(line)?.destructured ?: run {
+        times.mapTo(timed) { LyricLine(it, rest) }
+        val (name, value) = label.matchEntire(rest)?.destructured?.takeIf { it.component1().lowercase() in labels } ?: run {
             plain += rest
             continue
         }
         if (name.equals("offset", ignoreCase = true)) offsetMs = value.trim().toLongOrNull() ?: 0
     }
 
-    if (timed.any { it.text.isNotEmpty() }) {
+    // Some programs put 0 in front of every line when they don't know the times.
+    if (timed.any { it.text.isNotEmpty() } && timed.any { it.startMs > 0 }) {
         val lines = timed.groupBy { it.startMs }.toSortedMap().map { (start, together) ->
             // A positive offset means the words should come sooner.
             val words = together.map { it.text }.filter(String::isNotEmpty).distinct().joinToString("\n")
@@ -62,11 +65,16 @@ fun parseLyrics(text: String): Lyrics? {
     return if (words.isEmpty()) null else Lyrics(words.map { LyricLine(0, it) }, synced = false)
 }
 
-/** The .lrc file next to the song, or else the lyrics inside the song itself. */
-fun findLyrics(song: File, embedded: (File) -> String? = TagLibReader::lyrics): Lyrics? {
-    val beside = listOf("lrc", "LRC").map { File(song.parentFile, "${song.nameWithoutExtension}.$it") }
-        .firstOrNull(File::isFile)
-    return beside?.let { readText(it) }?.let(::parseLyrics) ?: embedded(song)?.let(::parseLyrics)
+/**
+ * The .lrc file next to the song, or else the lyrics inside the song itself, or else a .txt file next to it.
+ * Of several inside the song, those with times win.
+ */
+fun findLyrics(song: File, embedded: (File) -> List<String> = TagLibReader::lyrics): Lyrics? {
+    fun beside(vararg types: String) = types.map { File(song.parentFile, "${song.nameWithoutExtension}.$it") }
+        .firstOrNull(File::isFile)?.let(::readText)?.let(::parseLyrics)
+
+    fun inside() = embedded(song).mapNotNull(::parseLyrics).let { all -> all.find(Lyrics::synced) ?: all.firstOrNull() }
+    return beside("lrc", "LRC") ?: inside() ?: beside("txt", "TXT")
 }
 
 private fun readText(file: File): String? = try {

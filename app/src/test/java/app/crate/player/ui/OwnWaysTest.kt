@@ -159,6 +159,20 @@ class OwnWaysTest : ScreenTest() {
     }
 
     @Test
+    fun addingToHomeLeavesThePageWhereItIs() {
+        button("Settings").performClick()
+        tap("Home & tabs")
+        button("Show Playlists").performScrollTo()
+        fun place() = screen.onNodeWithText("Pinned folders").fetchSemanticsNode().positionInRoot.y
+        for (part in listOf("Liked songs", "Playlists")) {
+            val before = place()
+            button("Show $part").performClick()
+            screen.waitForIdle()
+            assertEquals(before, place(), 1f)
+        }
+    }
+
+    @Test
     fun homeHoldsWhatWasChosen() {
         button("Settings").performClick()
         tap("Home & tabs")

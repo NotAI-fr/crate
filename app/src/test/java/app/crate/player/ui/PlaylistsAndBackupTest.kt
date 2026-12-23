@@ -3,11 +3,14 @@ package app.crate.player.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import java.io.ByteArrayOutputStream
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -77,8 +80,12 @@ class PlaylistsAndBackupTest : ScreenTest() {
         val list = Uri.parse("content://somewhere/Gym.m3u")
         files.registerInputStream(list, "/home/me/Music/Night Ferry/Cast Off.flac\n/home/me/No/Such/Song.mp3\n".byteInputStream())
         answer(list)
-        waitFor("Imported Gym, 1 of 2 songs found")
+        waitFor("Imported Gym")
+        assertTrue(shows("1 of 2 songs found") && shows("This song isn't in your music folders:"))
+        screen.onNodeWithText("Song").assertIsDisplayed()
         save("imported-playlist")
+        screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        screen.waitUntil(5000) { !shows("This song isn't in your music folders:") }
         waitForGym()
 
         back()

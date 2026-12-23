@@ -27,7 +27,8 @@ import kotlinx.coroutines.withContext
 
 /** What became of an imported file. */
 sealed interface Import {
-    class Done(val id: Long, val name: String, val found: Int, val total: Int) : Import
+    /** [missing] are the names of the songs that aren't in the library. */
+    class Done(val id: Long, val name: String, val total: Int, val missing: List<String>) : Import
     class NothingFound(val name: String, val total: Int) : Import
     class AlreadyThere(val name: String) : Import
     data object NotAPlaylist : Import
@@ -110,9 +111,9 @@ class PlaylistFiles(
         if (folder != null && folder == this.folder.value) return Import.AlreadyThere(name)
         val finderNow = finder.filterNotNull().first()
         val entries = withContext(Dispatchers.Default) { finderNow.entriesOf(m3u, folder, null) }
-        val found = entries.count { finderNow[it.path] != null }
-        if (found == 0) return Import.NothingFound(name, entries.size)
-        return Import.Done(playlists.insert(name, entries), name, found, entries.size)
+        val missing = entries.filter { finderNow[it.path] == null }
+        if (missing.size == entries.size) return Import.NothingFound(name, entries.size)
+        return Import.Done(playlists.insert(name, entries), name, entries.size, missing.map { it.title })
     }
 
     private class OnDisk(val file: FileText, val m3u: M3u)

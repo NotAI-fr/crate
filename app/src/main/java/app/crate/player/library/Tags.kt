@@ -49,9 +49,9 @@ object TagLibReader : TagReader {
     }
 
     /** The lyrics saved inside a file. Only needed one song at a time, so the library doesn't keep them. */
-    fun lyrics(file: File): String? = tags(file).entries
+    fun lyrics(file: File): List<String> = tags(file).entries
         .filter { isLyrics(it.key) }
-        .firstNotNullOfOrNull { (_, values) -> values.firstOrNull(String::isNotBlank) }
+        .flatMap { (_, values) -> values.filter(String::isNotBlank) }
 }
 
 fun isLyrics(tag: String) = tag.startsWith("LYRICS") || tag.startsWith("UNSYNCED")

@@ -24,8 +24,8 @@ android {
         applicationId = "app.crate.player"
         minSdk = 31
         targetSdk = 37
-        versionCode = 71
-        versionName = "0.13"
+        versionCode = 72
+        versionName = "0.14"
     }
 
     signingConfigs {

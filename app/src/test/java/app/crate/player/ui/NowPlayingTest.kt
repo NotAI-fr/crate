@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import java.io.File
 import org.junit.Assert.assertFalse
 import app.crate.player.settings.Settings
 import android.content.Context
@@ -95,6 +96,31 @@ class NowPlayingTest : ScreenTest() {
         queue.next()
         button("Lyrics").performClick()
         screen.waitUntil(10_000) { screen.onAllNodes(hasText("Words of Last Boat Out")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun lyricsWithoutTimesAreScrolledByHand() {
+        val song = File(songs[3].path)
+        song.resolveSibling("${song.nameWithoutExtension}.lrc").writeText(
+            (1..6).joinToString("\n\n") { verse -> "[Verse $verse: Mara Quill]\nThe last boat out is leaving slow\nWith nobody I used to know\nLine $verse of the tide" },
+        )
+        open()
+        queue.next()
+        button("Lyrics").performClick()
+        fun shows(text: String) = screen.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        screen.waitUntil(10_000) { shows("[Verse 1: Mara Quill]") }
+        // They stay where they are while the song plays.
+        queue.seekTo(200_000)
+        screen.mainClock.advanceTimeBy(3000)
+        screen.onNodeWithText("[Verse 1: Mara Quill]").assertIsDisplayed()
+        save("lyrics-plain")
+        screen.onNodeWithText("Line 1 of the tide").performTouchInput { swipeUp(startY = 0f, endY = -1500f, durationMillis = 400) }
+        screen.waitForIdle()
+        assertFalse(shows("[Verse 1: Mara Quill]"))
+        // They don't go back up by themselves either.
+        screen.mainClock.advanceTimeBy(6000)
+        assertFalse(shows("[Verse 1: Mara Quill]"))
+        save("lyrics-plain-below")
     }
 
     @Test
