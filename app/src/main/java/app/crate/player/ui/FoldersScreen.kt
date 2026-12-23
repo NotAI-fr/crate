@@ -41,6 +41,7 @@ import app.crate.player.R
 import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
 import app.crate.player.library.ScanState
+import app.crate.player.settings.Arranged
 
 /** The folders on Home, and how to change them. */
 class Pins(private val paths: List<String>, val toggle: (Folder) -> Unit) {
@@ -73,13 +74,20 @@ fun FoldersScreen(
             SortMenu("Sort folders and songs", sort, "By name and track", onSort)
             if (onSettings != null) SymbolButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
-        val columns = LocalArrangement.current.columns
+        val arrangement = LocalArrangement.current
+        val asGrid = LocalDetails.current.folders == Arranged.Grid
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "header", contentType = "header") { Header(folder, scan, actions) }
             if (folder.folders.isNotEmpty()) {
                 item(key = "folders", contentType = "title") { SectionTitle("Folders (${folder.folders.size})") }
-                rows(columns, folder.folders, { it.path!! }, "folder") { _, child ->
-                    FolderRow(child, actions, pins) { onOpen(child) }
+                if (asGrid) {
+                    tiles(arrangement.tiles, folder.folders, { it.path!! }, "folder tile") { child, space ->
+                        FolderTile(child, actions, pins, space) { onOpen(child) }
+                    }
+                } else {
+                    rows(arrangement.columns, folder.folders, { it.path!! }, "folder") { _, child ->
+                        FolderRow(child, actions, pins) { onOpen(child) }
+                    }
                 }
             }
             if (folder.songs.isNotEmpty()) {
@@ -87,7 +95,7 @@ fun FoldersScreen(
                     SectionTitle("Songs in this folder (${folder.songs.size})")
                 }
                 itemsIndexed(folder.songs, key = { _, song -> song.path }, contentType = { _, _ -> "song" }) { index, song ->
-                    NumberedSongRow(index + 1, song, song.path == playingPath, actions) { actions.play(folder.songs, index) }
+                    NumberedSongRow(index + 1, song, song.path == playingPath, actions) { actions.tap(folder.songs, index) }
                 }
             }
             if (folder.songCount == 0 && scan == ScanState.Idle) {
@@ -177,6 +185,15 @@ fun ScanProgress(scan: ScanState, showLooking: Boolean) {
     }
 }
 
+fun folderEntries(folder: Folder, actions: SongActions, pins: Pins?): List<MenuEntry> {
+    val pinned = pins != null && folder.path in pins
+    return groupEntries(folder.allSongs, actions) + listOfNotNull(
+        pins?.let {
+            MenuEntry(if (pinned) "Unpin from Home" else "Pin to Home", if (pinned) R.drawable.ic_unpin else R.drawable.ic_pin) { it.toggle(folder) }
+        },
+    )
+}
+
 @Composable
 fun FolderRow(
     folder: Folder,
@@ -211,9 +228,7 @@ fun FolderRow(
             MoreMenu(
                 "More for ${folder.name}",
                 { SheetHeader(folder.name, describe(folder)) { IconTile(R.drawable.ic_folder_filled) } },
-            ) {
-                groupEntries(folder.allSongs, actions) + listOfNotNull(pins?.let { MenuEntry(pinLabel, pinIcon) { it.toggle(folder) } })
-            }
+            ) { folderEntries(folder, actions, pins) }
         }
     }
 }

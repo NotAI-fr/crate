@@ -23,7 +23,12 @@ class IgnoredFoldersTest : ScreenTest() {
         Song(file.path, file.length(), file.lastModified(), file.nameWithoutExtension, durationMs = 60_000)
     }
 
-    private fun shows(text: String) = screen.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(text: String, part: Boolean = false) = screen.onAllNodes(hasText(text, substring = part)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun up() {
+        button("Back").performClick()
+        screen.waitForIdle()
+    }
 
     private fun waitFor(text: String) = screen.waitUntil(10_000) { shows(text) }
 
@@ -43,7 +48,7 @@ class IgnoredFoldersTest : ScreenTest() {
     @Test
     fun aFolderCanBeIgnoredAndUsedAgain() {
         button("Settings").performClick()
-        tap("Music folders")
+        tap("Music & backup")
         save("ignored-none")
 
         tap("Ignore a folder")
@@ -65,20 +70,20 @@ class IgnoredFoldersTest : ScreenTest() {
         assertTrue(!shows("Demos"))
         tap("Cancel")
 
-        tap("Settings")
-        assertTrue(shows("1 folder, 1 ignored"))
-        tap("Back")
+        up()
+        assertTrue(shows("1 folder, 1 ignored", part = true))
+        up()
         tab("Folders")
         waitFor("Voice notes")
         screen.waitUntil(10_000) { !shows("Demos") }
 
         tab("Home")
         button("Settings").performClick()
-        tap("Music folders")
+        tap("Music & backup")
         button("Stop ignoring $demos").performScrollTo().performClick()
-        tap("Settings")
-        assertTrue(shows("1 folder"))
-        tap("Back")
+        up()
+        assertTrue(!shows("ignored", part = true))
+        up()
         tab("Folders")
         waitFor("Demos")
     }

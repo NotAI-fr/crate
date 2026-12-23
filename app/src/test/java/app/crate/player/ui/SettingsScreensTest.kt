@@ -9,7 +9,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,22 +48,32 @@ class SettingsScreensTest : ScreenTest() {
     private fun openAppearance() {
         button("Settings").performClick()
         screen.waitForIdle()
-        tap("Appearance")
+        tap("Look")
     }
 
     @Test
     fun everyScreenLeadsBackToTheOneAbove() {
         button("Settings").performClick()
         save("settings")
-        tap("Music folders")
-        save("music-folders")
-        screen.onNodeWithText("Crate only looks inside these folders.").assertIsDisplayed()
-        tap("Settings")
-        tap("Appearance")
+        for (page in listOf("Look", "Home & tabs", "Now playing", "Lyrics", "Playback", "Queue & gestures", "Music & backup")) {
+            tap(page)
+            save("settings-$page")
+            screen.onAllNodes(hasScrollToNodeAction() or SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)).onFirst()
+                .performTouchInput { swipeUp(durationMillis = 100) }
+            screen.waitForIdle()
+            save("settings-$page-below")
+            button("Back").performClick()
+            screen.waitForIdle()
+        }
+        tap("Look")
         tap("Custom")
-        tap("Appearance")
-        tap("Settings")
-        tap("Back")
+        button("Back").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("Pure black background").assertIsDisplayed()
+        button("Back").performClick()
+        screen.waitForIdle()
+        button("Back").performClick()
+        screen.waitForIdle()
         button("Settings").assertIsDisplayed()
     }
 
@@ -79,7 +92,7 @@ class SettingsScreensTest : ScreenTest() {
         button("Strength").performTouchInput { down(center); up() }
         button("Strength").performTouchInput { down(Offset(GRIP_PX, centerY)); up() }
         screen.waitForIdle()
-        assertEquals(Strength.Low, appearance.strengths.of(Colours.Monochrome, dark = false))
+        assertEquals(Strength.VeryLow, appearance.strengths.of(Colours.Monochrome, dark = false))
         assertEquals(Strength.Medium, appearance.strengths.of(Colours.Monochrome, dark = true))
         tap("Pure black background")
         assertTrue(appearance.pureBlack)
@@ -125,6 +138,7 @@ class SettingsScreensTest : ScreenTest() {
     @Test
     fun pausingCanBeSwitched() {
         button("Settings").performClick()
+        tap("Playback")
         tap("The volume reaches zero")
         tap("Headphones or Bluetooth disconnect")
         assertTrue(settings.behaviour.value.pauseAtZeroVolume)
@@ -149,6 +163,7 @@ class SettingsScreensTest : ScreenTest() {
         queue.togglePlaying()
         screen.waitForIdle()
         button("Settings").performClick()
+        tap("Queue & gestures")
         tap("Pop-up messages")
         save("messages-off")
         assertFalse(settings.behaviour.value.messages)

@@ -97,3 +97,20 @@ fun fileLine(song: Song, bits: Int?): String = listOfNotNull(
     song.sampleRate?.let { "${(it / 1000.0).toBigDecimal().stripTrailingZeros().toPlainString()} kHz" },
     bits?.let { "$it-bit" },
 ).joinToString(", ")
+
+/** "Very gentle" for VeryGentle. */
+val Enum<*>.words: String
+    get() = name.replace(Regex("(?<=.)[A-Z]")) { " " + it.value.lowercase() }
+
+/** "1 tab", "4 tabs". */
+fun count(number: Int, what: String) = if (number == 1) "1 $what" else "$number ${what}s"
+
+/** "Checked today". */
+fun whenChecked(time: Long, today: LocalDate = LocalDate.now()): String {
+    val days = ChronoUnit.DAYS.between(dayOf(time), today)
+    return when {
+        days <= 0 -> "Checked today"
+        days == 1L -> "Checked yesterday"
+        else -> "Checked $days days ago"
+    }
+}

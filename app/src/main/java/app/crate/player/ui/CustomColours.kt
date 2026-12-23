@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.settings.Appearance
 import app.crate.player.settings.ColourPair
+import app.crate.player.settings.Settings
 import app.crate.player.settings.colourFrom
 import app.crate.player.settings.hex
 
@@ -75,12 +77,9 @@ private enum class Part(val title: String, val use: String) {
 }
 
 @Composable
-fun CustomColoursScreen(
-    appearance: Appearance,
-    onChange: (Appearance.() -> Appearance) -> Unit,
-    announce: Announce,
-    onUp: () -> Unit,
-) = SettingsFrame(SettingsPage.CustomColours, onUp) {
+fun CustomColoursSettings(settings: Settings, announce: Announce) {
+    val appearance by settings.appearance.collectAsState()
+    val onChange = settings::change
     var picking by remember { mutableStateOf<Part?>(null) }
     val pair = appearance.custom
     Example()

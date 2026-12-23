@@ -50,9 +50,9 @@ class PlaylistsAndBackupTest : ScreenTest() {
         playlists.create("Gym", songs)
         button("Settings").performClick()
         save("settings-with-playlists")
-        tap("Playlists and backup")
+        tap("Music & backup")
         save("playlists-and-backup")
-        tap("Choose a folder")
+        tap("Playlist folder")
         waitFor("Choose your playlist folder")
         save("playlist-folder-picker")
         tap("Cancel")
@@ -65,14 +65,14 @@ class PlaylistsAndBackupTest : ScreenTest() {
             File(folder, "Gym.m3u8").exists() && playlists.all.value!!.own.size == 2
         }
         button("Stop using ${folder.path}").performClick()
-        waitFor("Choose a folder")
+        waitFor("Keeps your playlists as .m3u files")
         assertEquals(2, playlists.all.value!!.own.size)
     }
 
     @Test
     fun aFileCanBeImportedAndABackupRestored() {
         button("Settings").performClick()
-        tap("Playlists and backup")
+        tap("Music & backup")
         tap("Import a playlist")
         val list = Uri.parse("content://somewhere/Gym.m3u")
         files.registerInputStream(list, "/home/me/Music/Night Ferry/Cast Off.flac\n/home/me/No/Such/Song.mp3\n".byteInputStream())
@@ -87,8 +87,8 @@ class PlaylistsAndBackupTest : ScreenTest() {
         save("library-import")
         back()
         button("Settings").performClick()
-        tap("Playlists and backup")
-        tap("Back up")
+        tap("Music & backup")
+        tap("Back up now")
         val place = Uri.parse("content://somewhere/backup.json")
         val written = ByteArrayOutputStream()
         files.registerOutputStream(place, written)
@@ -96,13 +96,13 @@ class PlaylistsAndBackupTest : ScreenTest() {
         waitFor("Backup saved")
 
         playlists.delete(playlists.all.value!!.own.single().id)
-        tap("Restore")
+        tap("Restore a backup")
         files.registerInputStream(place, written.toByteArray().inputStream())
         answer(place)
         waitFor("Restore this backup?")
         assertTrue(shows("1 playlist"))
         save("restore-backup")
-        screen.onAllNodes(hasText("Restore"))[1].performClick()
+        screen.onAllNodes(hasText("Restore"))[0].performClick()
         waitFor("Backup restored")
         waitForGym()
     }

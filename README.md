@@ -12,7 +12,7 @@ Android 12 or newer · [what's new](https://github.com/NotAI-fr/crate/releases)
 
 </div>
 
-Crate plays the music files on your phone, and it's built around folders. Queue a whole folder, shuffle it, clear it and carry on. It has no accounts, ads or tracking, and it can't go online at all.
+Crate plays the music files on your phone, and it's built around folders. Queue a whole folder, shuffle it, clear it and carry on. It has no accounts, ads or tracking. The only thing it goes online for is to see if there's a new version of itself, and you can turn that off.
 
 <p align="center">
   <img src="docs/pictures/home.png" width="31%" alt="Home, with the last queue, pinned folders and recently added songs">
@@ -37,7 +37,8 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 - **Backup.** Save your likes, playlists and settings in one file, and get them back on another device.
 - **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
 - **Fits your screen.** Tablets and phones held sideways get their own layout.
-- **Your tabs.** Choose which ones are in the bottom bar, and in what order.
+- **Your Home and tabs.** Choose what's on Home, which tabs are in the bottom bar, and in what order.
+- **Your way of playing.** Pick what tapping and swiping a song does, blend songs into each other, or even out how loud they are.
 
 It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
 
@@ -52,7 +53,7 @@ It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
 
 **Does your phone say the developer isn't verified?** Google is bringing in this check country by country. [Google explains how to install the app anyway](https://support.google.com/android/answer/17588095). It includes a one-time wait of 24 hours.
 
-**Updating:** download the new version and install it over the old one. Your queue, playlists and settings stay.
+**Updating:** Crate shows on Home when there's a new version. Tap **Update**, and allow Crate to install apps if your phone asks. Your queue, playlists and settings stay. Versions before 0.13 don't do this yet, so download the new one here and install it over the old one.
 
 ## Still being tested
 

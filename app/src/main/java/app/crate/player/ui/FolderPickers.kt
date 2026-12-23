@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -30,71 +31,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
-import app.crate.player.library.ScanState
+import app.crate.player.library.Playlists
 import app.crate.player.library.naturalOrder
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/** The folders Crate looks in, and which ones inside them it skips. It never looks anywhere else. */
-@Composable
-fun MusicFoldersScreen(
-    roots: List<String>,
-    ignored: List<String>,
-    songCount: Int,
-    scan: ScanState,
-    onAdd: () -> Unit,
-    onRemove: (String) -> Unit,
-    onIgnore: () -> Unit,
-    onStopIgnoring: (String) -> Unit,
-    onRescan: () -> Unit,
-    onUp: () -> Unit,
-) = SettingsFrame(SettingsPage.MusicFolders, onUp) {
-    Explanation("Crate only looks inside these folders.")
-    roots.forEach { root ->
-        ItemRow(
-            title = root.substringAfterLast('/'),
-            subtitle = root,
-            leading = { IconTile(R.drawable.ic_folder_filled) },
-        ) {
-            // Taking out the last one would leave nothing to show. Add the right one first.
-            if (roots.size > 1) SymbolButton(R.drawable.ic_close, "Stop using $root") { onRemove(root) }
-        }
-    }
-    ItemRow(
-        title = "Add a folder",
-        subtitle = "",
-        onClick = onAdd,
-        leading = { IconTile(R.drawable.ic_add) },
-    )
-    SectionTitle("Ignored folders")
-    Explanation("Crate skips these. If you stop ignoring a folder, its songs return to your likes and playlists.")
-    ignored.forEach { folder ->
-        ItemRow(
-            title = folder.substringAfterLast('/'),
-            subtitle = folder,
-            leading = { IconTile(R.drawable.ic_folder) },
-        ) { SymbolButton(R.drawable.ic_close, "Stop ignoring $folder") { onStopIgnoring(folder) } }
-    }
-    ItemRow(
-        title = "Ignore a folder",
-        subtitle = "",
-        onClick = onIgnore,
-        leading = { IconTile(R.drawable.ic_add) },
-    )
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        ScanProgress(scan, showLooking = true)
-        if (scan == ScanState.Idle) {
-            Text(
-                "${songs(songCount)} found. Crate checks for changes when you open it.",
-                Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            TextButton(onRescan) { Text("Check for changes now") }
-        }
-    }
-}
 
 @Composable
 fun Explanation(text: String) = Text(

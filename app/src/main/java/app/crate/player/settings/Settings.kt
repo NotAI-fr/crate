@@ -13,7 +13,8 @@ enum class Colours { MaterialYou, Custom, Monochrome }
 
 enum class Mode { Light, Dark, FollowPhone }
 
-enum class Strength { Low, Medium, High }
+/** Low, Medium and High are from before there were seven, so those names are in saved settings. */
+enum class Strength { VeryLow, Low, FairlyLow, Medium, FairlyHigh, High, VeryHigh }
 
 /** A main and a second colour, as red, green and blue in one number: 0xFF8A65. */
 data class ColourPair(val main: Int, val second: Int)
@@ -57,7 +58,7 @@ private val startingPairs = listOf(
 )
 
 /** How soft the cover behind now playing is. Off leaves the plain background. */
-enum class Blur { Off, Slight, Strong }
+enum class Blur { Off, VerySlight, Slight, Medium, Strong, VeryStrong }
 
 enum class Corners { Square, Slight, Rounded, Round }
 
@@ -72,7 +73,18 @@ enum class LyricsSize { Small, Medium, Large, VeryLarge }
 enum class LyricsPosition { Left, Centre }
 
 /** How fast and soft the lyrics move on to the next line. */
-enum class Glide { Quick, Gentle, VeryGentle }
+enum class Glide { Instant, VeryQuick, Quick, Medium, Gentle, VeryGentle, Slowest }
+
+enum class Arranged { List, Grid }
+
+/** The small buttons on now playing, in their order. */
+enum class PlayerButton { Shuffle, Repeat, Consume, Like, Lyrics, Queue }
+
+/** What a tap on a song in a list does. */
+enum class SongTap { PlayFromThere, PlayNext, AddToQueue }
+
+/** What swiping a song in a list does. */
+enum class SongSwipe { Queue, Next, Like, Off }
 
 /** How everything looks apart from the colours. Kept apart from those, because new colours redraw every screen. */
 data class Details(
@@ -88,7 +100,18 @@ data class Details(
     val tabNames: Boolean = true,
     /** Titles that are too long for their line move along instead of being cut off. */
     val scrollTitles: Boolean = true,
+    val folders: Arranged = Arranged.List,
+    val library: Arranged = Arranged.List,
+    val hiddenButtons: Set<PlayerButton> = emptySet(),
+    /** While the lyrics are open. */
+    val keepScreenOn: Boolean = false,
+    val songTap: SongTap = SongTap.PlayFromThere,
+    val swipeRight: SongSwipe = SongSwipe.Queue,
+    val swipeLeft: SongSwipe = SongSwipe.Next,
 )
+
+/** Evens out how loud songs are, with what their ReplayGain tags say. */
+enum class Loudness { Off, PerSong, PerAlbum }
 
 /** What Crate does by itself. */
 data class Behaviour(
@@ -96,10 +119,32 @@ data class Behaviour(
     val pauseOnDisconnect: Boolean = true,
     /** Says what just happened, mostly with a way to undo it. */
     val messages: Boolean = true,
+    /** Only when disconnecting is what paused the music. */
+    val resumeOnReconnect: Boolean = false,
+    val loudness: Loudness = Loudness.Off,
+    /** For how long the end of a song and the start of the next are heard together. 0 is off. */
+    val crossfadeSeconds: Int = 0,
+    /** The only thing Crate goes online for. */
+    val checkForUpdates: Boolean = true,
 )
 
 /** What the bottom bar can lead to. */
 enum class Tab { Home, Folders, Library, Queue }
+
+/** What can be on Home. */
+enum class HomePart { CarryOn, ShuffleAll, Pinned, RecentSongs, RecentAlbums, Liked, Playlists }
+
+/** How something recently added is on Home: all there, behind a button, or folded up. */
+enum class RecentAs { List, Button, Dropdown }
+
+data class HomeLayout(
+    /** From top to bottom. */
+    val parts: List<HomePart> = listOf(
+        HomePart.CarryOn, HomePart.ShuffleAll, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums,
+    ),
+    val songs: RecentAs = RecentAs.List,
+    val albums: RecentAs = RecentAs.List,
+)
 
 /** What the user chose, kept on the phone. */
 class Settings(private val saved: SharedPreferences) {
@@ -116,6 +161,9 @@ class Settings(private val saved: SharedPreferences) {
 
     /** The tabs in the bottom bar, in order. Never empty. */
     val tabs: StateFlow<List<Tab>> = _tabs.asStateFlow()
+
+    private val _home = MutableStateFlow(readHome())
+    val home: StateFlow<HomeLayout> = _home.asStateFlow()
 
     private val _pinned = MutableStateFlow(readPinned())
 
@@ -153,6 +201,13 @@ class Settings(private val saved: SharedPreferences) {
             putString(LYRICS_POSITION, new.lyricsPosition.name)
             putString(GLIDE, new.glide.name)
             putBoolean(TAB_NAMES, new.tabNames)
+            putString(FOLDERS, new.folders.name)
+            putString(LIBRARY, new.library.name)
+            putString(HIDDEN_BUTTONS, new.hiddenButtons.joinToString(" ") { it.name })
+            putBoolean(KEEP_SCREEN_ON, new.keepScreenOn)
+            putString(SONG_TAP, new.songTap.name)
+            putString(SWIPE_RIGHT, new.swipeRight.name)
+            putString(SWIPE_LEFT, new.swipeLeft.name)
         }
     }
 
@@ -163,6 +218,10 @@ class Settings(private val saved: SharedPreferences) {
             putBoolean(ZERO_VOLUME, new.pauseAtZeroVolume)
             putBoolean(DISCONNECT, new.pauseOnDisconnect)
             putBoolean(MESSAGES, new.messages)
+            putBoolean(RECONNECT, new.resumeOnReconnect)
+            putString(LOUDNESS, new.loudness.name)
+            putString(CROSSFADE, new.crossfadeSeconds.toString())
+            putBoolean(UPDATES, new.checkForUpdates)
         }
     }
 
@@ -171,6 +230,16 @@ class Settings(private val saved: SharedPreferences) {
         if (new.isEmpty()) return
         _tabs.value = new
         saved.edit { putString(TABS, new.joinToString(" ") { it.name }) }
+    }
+
+    fun changeHome(change: HomeLayout.() -> HomeLayout) {
+        val new = _home.value.change()
+        _home.value = new
+        saved.edit {
+            putString(HOME, new.parts.joinToString(" ") { it.name })
+            putString(RECENT_SONGS, new.songs.name)
+            putString(RECENT_ALBUMS, new.albums.name)
+        }
     }
 
     fun changePinned(change: List<String>.() -> List<String>) {
@@ -212,11 +281,13 @@ class Settings(private val saved: SharedPreferences) {
         val details = readDetails()
         val behaviour = readBehaviour()
         val tabs = readTabs()
+        val home = readHome()
         val pinned = readPinned()
         _appearance.value = appearance
         _details.value = details
         _behaviour.value = behaviour
         _tabs.value = tabs
+        _home.value = home
         _pinned.value = pinned
     }
 
@@ -226,14 +297,27 @@ class Settings(private val saved: SharedPreferences) {
             saved.getBoolean(ZERO_VOLUME, start.pauseAtZeroVolume),
             saved.getBoolean(DISCONNECT, start.pauseOnDisconnect),
             saved.getBoolean(MESSAGES, start.messages),
+            saved.getBoolean(RECONNECT, start.resumeOnReconnect),
+            read(LOUDNESS, start.loudness),
+            saved.getString(CROSSFADE, null)?.toIntOrNull()?.coerceIn(0, 10) ?: start.crossfadeSeconds,
+            saved.getBoolean(UPDATES, start.checkForUpdates),
+        )
+    }
+
+    private fun readHome(): HomeLayout {
+        val start = HomeLayout()
+        return HomeLayout(
+            // Unlike the bottom bar, Home may be empty.
+            parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) } ?: start.parts,
+            songs = read(RECENT_SONGS, start.songs),
+            albums = read(RECENT_ALBUMS, start.albums),
         )
     }
 
     private fun readPinned(): List<String> = JSONArray(saved.getString(PINNED, "[]")).let { List(it.length(), it::getString) }
 
     private fun readTabs(): List<Tab> =
-        saved.getString(TABS, null).orEmpty().split(" ").mapNotNull { name -> Tab.entries.find { it.name == name } }
-            .ifEmpty { Tab.entries }
+        readAll<Tab>(saved.getString(TABS, null).orEmpty()).ifEmpty { Tab.entries }
 
     private fun readAppearance(): Appearance {
         val start = Appearance()
@@ -266,11 +350,22 @@ class Settings(private val saved: SharedPreferences) {
             lyricsPosition = read(LYRICS_POSITION, start.lyricsPosition),
             glide = read(GLIDE, start.glide),
             tabNames = saved.getBoolean(TAB_NAMES, start.tabNames),
+            folders = read(FOLDERS, start.folders),
+            library = read(LIBRARY, start.library),
+            hiddenButtons = readAll<PlayerButton>(saved.getString(HIDDEN_BUTTONS, null).orEmpty()).toSet(),
+            keepScreenOn = saved.getBoolean(KEEP_SCREEN_ON, start.keepScreenOn),
+            songTap = read(SONG_TAP, start.songTap),
+            swipeRight = read(SWIPE_RIGHT, start.swipeRight),
+            swipeLeft = read(SWIPE_LEFT, start.swipeLeft),
         )
     }
 
     private inline fun <reified T : Enum<T>> read(key: String, otherwise: T): T =
         saved.getString(key, null)?.let { name -> enumValues<T>().find { it.name == name } } ?: otherwise
+
+    /** The names in [text], each once, without any that this version doesn't know. */
+    private inline fun <reified T : Enum<T>> readAll(text: String): List<T> =
+        text.split(" ").mapNotNull { name -> enumValues<T>().find { it.name == name } }.distinct()
 
     private fun write(pairs: List<ColourPair>) = pairs.joinToString(" ") { "${hex(it.main)}-${hex(it.second)}" }
 
@@ -303,6 +398,20 @@ class Settings(private val saved: SharedPreferences) {
         const val LYRICS_POSITION = "lyrics position"
         const val GLIDE = "lyrics scrolling"
         const val TAB_NAMES = "tab names"
+        const val FOLDERS = "folders as"
+        const val LIBRARY = "library as"
+        const val HIDDEN_BUTTONS = "hidden player buttons"
+        const val KEEP_SCREEN_ON = "keep screen on"
+        const val SONG_TAP = "song tap"
+        const val SWIPE_RIGHT = "song swipe right"
+        const val SWIPE_LEFT = "song swipe left"
+        const val RECONNECT = "resume on reconnect"
+        const val LOUDNESS = "even loudness"
+        const val CROSSFADE = "crossfade seconds"
+        const val UPDATES = "check for updates"
+        const val HOME = "home parts"
+        const val RECENT_SONGS = "recent songs as"
+        const val RECENT_ALBUMS = "recent albums as"
         const val ZERO_VOLUME = "pause at zero volume"
         const val DISCONNECT = "pause on disconnect"
         const val MESSAGES = "messages"

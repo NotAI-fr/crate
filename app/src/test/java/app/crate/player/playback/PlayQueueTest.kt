@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -441,8 +442,10 @@ class PlayQueueTest {
         waitUntilPlaying()
         queue.seekTo(4_000)
         settle()
+        assertEquals(state.current!!.song.path, state.playingPath)
         val undo = queue.stop()
         settle()
+        assertNull(state.playingPath)
         assertTrue(state.stopped)
         assertFalse(state.playing)
         assertEquals("b", current)

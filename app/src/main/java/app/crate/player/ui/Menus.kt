@@ -103,16 +103,18 @@ fun SheetRow(label: String, @DrawableRes icon: Int?, chosen: Boolean = false, on
     }
 }
 
-class MenuEntry(val label: String, @DrawableRes val icon: Int, val action: () -> Unit)
+class MenuEntry(val label: String, @DrawableRes val icon: Int, val chosen: Boolean = false, val action: () -> Unit)
 
 /** The three dots at the end of a row. */
 @Composable
 fun MoreMenu(description: String, header: @Composable () -> Unit, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
     SymbolButton(R.drawable.ic_more, description) { open = true }
-    if (open) {
-        BottomSheet({ open = false }, header) { close ->
-            entries().forEach { entry -> SheetRow(entry.label, entry.icon) { close(entry.action) } }
-        }
-    }
+    if (open) MenuSheet({ open = false }, header, entries)
 }
+
+@Composable
+fun MenuSheet(onClosed: () -> Unit, header: @Composable () -> Unit, entries: () -> List<MenuEntry>) =
+    BottomSheet(onClosed, header) { close ->
+        entries().forEach { entry -> SheetRow(entry.label, entry.icon, entry.chosen) { close(entry.action) } }
+    }

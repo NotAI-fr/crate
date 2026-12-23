@@ -24,6 +24,7 @@ import app.crate.player.library.TagLibReader
 import app.crate.player.library.isLyrics
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueState
+import app.crate.player.settings.PlayerButton
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,7 +35,8 @@ class SongLinks(val folder: () -> Unit, val album: (() -> Unit)?, val artist: ((
 private enum class Page { Menu, SleepTimer, Details }
 
 /**
- * The three dots next to the title on now playing. Only for things without a button on the screen.
+ * The three dots next to the title on now playing. Only for things without a button on the screen, also when
+ * the user hid that button.
  */
 @Composable
 fun SongMenu(
@@ -47,15 +49,22 @@ fun SongMenu(
     onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What a button does, for the ones that the user took off the screen. */
+    entryFor: (PlayerButton) -> MenuEntry,
 ) {
     var page by remember { mutableStateOf<Page?>(null) }
     SymbolButton(R.drawable.ic_more, "More for ${song.title}", modifier) { page = Page.Menu }
     if (page == null) return
+    val hidden = LocalDetails.current.hiddenButtons
     BottomSheet({ page = null }, header = { SongHeader(song) }) { close ->
         Column(Modifier.animateContentSize()) {
             when (page) {
                 Page.Menu -> {
                     onFullScreen?.let { SheetRow("Full screen", R.drawable.ic_full_screen) { close(it) } }
+                    for (button in PlayerButton.entries.filter { it in hidden }) {
+                        val entry = entryFor(button)
+                        SheetRow(entry.label, entry.icon, entry.chosen) { close(entry.action) }
+                    }
                     SheetRow("Add to playlist", R.drawable.ic_playlist_add) { close(onAddToPlaylist) }
                     SheetRow("Go to folder", R.drawable.ic_folder) { close(links.folder) }
                     links.album?.let { SheetRow("Go to album", R.drawable.ic_album) { close(it) } }

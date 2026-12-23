@@ -48,6 +48,7 @@ import app.crate.player.library.Playlist
 import app.crate.player.library.Playlists
 import app.crate.player.library.ScanState
 import app.crate.player.library.Song
+import app.crate.player.settings.Arranged
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -181,7 +182,8 @@ private fun ArtistList(
     val sorted = remember(artists, sort) {
         if (sort == FolderSort.Newest) artists.all.sortedByDescending { it.newest } else artists.all
     }
-    val columns = LocalArrangement.current.columns
+    val arrangement = LocalArrangement.current
+    val asGrid = LocalDetails.current.library == Arranged.Grid
     PageList(state) {
         if (scan is ScanState.Reading || sorted.isEmpty()) {
             item(key = "scan") {
@@ -189,7 +191,14 @@ private fun ArtistList(
                 if (sorted.isEmpty() && scan == ScanState.Idle) NoMusic()
             }
         }
-        rows(columns, sorted, { LibraryPage.keyOf(it) }, "artist") { _, artist ->
+        if (asGrid) {
+            tiles(arrangement.tiles, sorted, { LibraryPage.keyOf(it) }, "artist tile") { artist, space ->
+                Tile(
+                    artist.label, describe(artist), { groupEntries(artist.inAlbumOrder, actions) }, "Show this artist", space, centred = true,
+                    { Cover(artist.cover, 48.dp, CircleShape) }, { onOpen(LibraryPage.keyOf(artist)) },
+                ) { TileCover(artist.cover, CircleShape) }
+            }
+        } else rows(arrangement.columns, sorted, { LibraryPage.keyOf(it) }, "artist") { _, artist ->
             GroupRow(
                 artist.label, describe(artist), { artist.inAlbumOrder }, actions,
                 { onOpen(LibraryPage.keyOf(artist)) },
@@ -344,7 +353,7 @@ private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongAction
     }
     item(key = "songs") { SectionTitle("Songs (${artist.songs.size})") }
     rows(arrangement.columns, artist.songs, { it.path }, "song") { index, song ->
-        SongRow(song, albumAndLength(song), song.path == playingPath, actions, { actions.play(artist.songs, index) })
+        SongRow(song, albumAndLength(song), song.path == playingPath, actions, { actions.tap(artist.songs, index) })
     }
 } }
 
@@ -397,7 +406,7 @@ private fun AlbumPage(album: Album, playingPath: String?, actions: SongActions, 
     itemsIndexed(songs, key = { _, song -> song.path }, contentType = { _, _ -> "song" }) { index, song ->
         val disc = song.disc ?: 1
         if (discs > 1 && disc != songs.getOrNull(index - 1)?.let { it.disc ?: 1 }) SectionTitle("Disc $disc")
-        NumberedSongRow(if (numbered) song.track else index + 1, song, song.path == playingPath, actions) { actions.play(songs, index) }
+        NumberedSongRow(if (numbered) song.track else index + 1, song, song.path == playingPath, actions) { actions.tap(songs, index) }
     }
 }
 
@@ -437,7 +446,7 @@ private fun PlaylistPage(playlist: Playlist, playingPath: String?, actions: Song
         itemsIndexed(songs, key = { _, song -> song.path }, contentType = { _, _ -> "song" }) { index, song ->
             val row = @Composable { extra: List<MenuEntry>, handle: @Composable () -> Unit ->
                 SongRow(
-                    song, artistAndLength(song), song.path == playingPath, actions, { actions.play(songs, index) },
+                    song, artistAndLength(song), song.path == playingPath, actions, { actions.tap(songs, index) },
                     extraEntries = extra,
                 ) { handle() }
             }

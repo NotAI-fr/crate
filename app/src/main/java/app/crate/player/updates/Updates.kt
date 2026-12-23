@@ -1,0 +1,231 @@
+package app.crate.player.updates
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import app.crate.player.settings.Settings
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
+
+private const val LATEST = "https://api.github.com/repos/NotAI-fr/crate/releases/latest"
+
+/** Opening Crate several times a day doesn't ask GitHub every time. */
+private const val BETWEEN_CHECKS = 12 * 60 * 60 * 1000L
+
+/** A version of Crate on GitHub. */
+data class Release(
+    val version: String,
+    /** Where it says what is new. */
+    val page: String,
+    val file: String,
+    val size: Long,
+    /** What the file has to add up to, in SHA-256. */
+    val sum: String?,
+)
+
+sealed interface Step {
+    data object Out : Step
+    data class Downloading(val bytes: Long) : Step
+    data object Downloaded : Step
+}
+
+data class UpdateState(
+    /** Null unless it is newer than the version that is installed. */
+    val release: Release? = null,
+    val step: Step = Step.Out,
+    /** The user has seen it and would rather not be reminded on Home. */
+    val later: Boolean = false,
+    val checking: Boolean = false,
+    /** 0 when that never worked. */
+    val checkedAt: Long = 0,
+)
+
+/**
+ * Looks on GitHub for a newer Crate, downloads it when asked to and hands it to Android, which only
+ * installs a file that was signed with the same key. Sends nothing about the user. Main thread only.
+ */
+class Updates(
+    private val scope: CoroutineScope,
+    private val settings: Settings,
+    private val saved: SharedPreferences,
+    /** Only for the downloaded file. */
+    private val folder: File,
+    val installed: String,
+    private val web: Web,
+    /** Shows Android's own question whether to install the file. */
+    private val installer: (File) -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val _state = MutableStateFlow(UpdateState(checkedAt = saved.getLong(CHECKED, 0)))
+    val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    private val _notices = Channel<String>(Channel.BUFFERED)
+
+    /** What the user should know, one line each. */
+    val notices: Flow<String> = _notices.receiveAsFlow()
+
+    private var download: Job? = null
+
+    init {
+        saved.getString(FOUND, null)?.let(::parseRelease)?.let(::found)
+        scope.launch(Dispatchers.IO) {
+            // What was installed since then, or came down only in part.
+            val keep = _state.value.release?.let(::fileOf)
+            folder.listFiles().orEmpty().filter { it != keep }.forEach(File::delete)
+        }
+    }
+
+    /** For when Crate is opened. Quiet when there is nothing new or no connection. */
+    fun checkIfDue() {
+        // A clock that was set back doesn't stop the checks for good.
+        val recently = now() - _state.value.checkedAt in 0 until BETWEEN_CHECKS
+        if (settings.behaviour.value.checkForUpdates && !recently) check(asked = false)
+    }
+
+    fun checkNow() = check(asked = true)
+
+    private fun check(asked: Boolean) {
+        if (_state.value.checking) return
+        _state.update { it.copy(checking = true) }
+        scope.launch {
+            val answer = try {
+                web.text(LATEST)
+            } catch (e: IOException) {
+                null
+            }
+            val release = answer?.let(::parseRelease)
+            _state.update { it.copy(checking = false) }
+            if (release == null) {
+                if (asked) _notices.trySend("GitHub can't be reached right now")
+                return@launch
+            }
+            val time = now()
+            saved.edit {
+                putLong(CHECKED, time)
+                putString(FOUND, answer)
+            }
+            _state.update { it.copy(checkedAt = time) }
+            found(release)
+            if (asked && _state.value.release == null) _notices.trySend("You have the newest version")
+        }
+    }
+
+    private fun found(release: Release) {
+        val current = _state.value
+        if (!isNewer(release.version, installed)) {
+            download?.cancel()
+            return _state.update { it.copy(release = null, step = Step.Out) }
+        }
+        // The same one as before, perhaps on its way down already.
+        if (current.release == release) return
+        download?.cancel()
+        _state.update {
+            it.copy(
+                release = release,
+                step = if (fileOf(release).exists()) Step.Downloaded else Step.Out,
+                later = saved.getString(LATER, null) == release.version,
+            )
+        }
+    }
+
+    fun later() {
+        val release = _state.value.release ?: return
+        saved.edit { putString(LATER, release.version) }
+        _state.update { it.copy(later = true) }
+    }
+
+    fun download() {
+        val release = _state.value.release ?: return
+        if (_state.value.step != Step.Out) return
+        _state.update { it.copy(step = Step.Downloading(0)) }
+        download = scope.launch {
+            val part = File(folder, "part")
+            val complete = try {
+                withContext(Dispatchers.IO) { folder.mkdirs() }
+                web.download(release.file, part) { bytes -> _state.update { if (it.step is Step.Downloading) it.copy(step = Step.Downloading(bytes)) else it } }
+                withContext(Dispatchers.IO) { fits(part, release) && part.renameTo(fileOf(release)) }
+            } catch (e: IOException) {
+                false
+            }
+            _state.update { it.copy(step = if (complete) Step.Downloaded else Step.Out) }
+            if (complete) install() else _notices.trySend("The download didn't work, try again later")
+        }
+    }
+
+    fun cancel() {
+        download?.cancel()
+        _state.update { it.copy(step = Step.Out) }
+    }
+
+    fun install() {
+        val file = _state.value.release?.let(::fileOf) ?: return
+        if (file.exists()) installer(file) else _state.update { it.copy(step = Step.Out) }
+    }
+
+    /** Named after the version, so that one from before is never taken for it. */
+    private fun fileOf(release: Release) = File(folder, "crate-${release.version}.apk")
+
+    private companion object {
+        const val CHECKED = "checked"
+        const val FOUND = "found"
+        const val LATER = "later"
+    }
+}
+
+private fun fits(file: File, release: Release): Boolean {
+    if (file.length() != release.size) return false
+    val wanted = release.sum ?: return true
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) } == wanted
+}
+
+/** GitHub's answer, or null when there is no version in it that can be installed. */
+fun parseRelease(answer: String): Release? = try {
+    val release = JSONObject(answer)
+    val assets = release.getJSONArray("assets")
+    val file = (0 until assets.length()).map(assets::getJSONObject).firstOrNull { it.getString("name").endsWith(".apk") }
+    val version = release.getString("tag_name").removePrefix("v")
+    // It becomes part of a file name.
+    if (file == null || !version.matches(Regex("""\d+(\.\d+)*"""))) null else Release(
+        version = version,
+        page = release.getString("html_url"),
+        file = file.getString("browser_download_url"),
+        size = file.getLong("size"),
+        sum = file.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
+    )
+} catch (e: JSONException) {
+    null
+}
+
+/** Compares number by number, because 0.9 comes before 0.13. */
+fun isNewer(version: String, than: String): Boolean {
+    fun numbers(text: String) = text.split('.').map { part -> part.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    val (new, old) = numbers(version) to numbers(than)
+    for (index in 0 until maxOf(new.size, old.size)) {
+        val difference = (new.getOrNull(index) ?: 0) - (old.getOrNull(index) ?: 0)
+        if (difference != 0) return difference > 0
+    }
+    return false
+}
