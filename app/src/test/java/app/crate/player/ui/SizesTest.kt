@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,11 +20,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import app.crate.player.library.Song
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -208,6 +213,70 @@ class SizesTest : SizesTests() {
         queue.clear()
         screen.waitForIdle()
         screen.onAllNodesWithContentDescription("Cover").assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun pushingNowPlayingOffTheScreenStops() {
+        val queueButton = hasContentDescription("Queue") and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        screen.onNode(queueButton).performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("Next songs (1)").assertIsDisplayed()
+        // A little isn't enough.
+        val title = screen.onNodeWithText("Night Ferry, 2024, track 3 of 12")
+        title.performTouchInput { swipe(center, center + Offset(80f, 0f), durationMillis = 800) }
+        screen.waitForIdle()
+        assertFalse(queue.state.value!!.stopped)
+        title.performTouchInput { down(center); repeat(6) { moveBy(Offset(40f, 0f)) } }
+        screen.waitForIdle()
+        save("wide-pushing")
+        title.performTouchInput { repeat(6) { moveBy(Offset(40f, 0f)) }; up() }
+        screen.waitForIdle()
+        assertTrue(queue.state.value!!.stopped)
+        screen.onAllNodes(queueButton).assertCountEquals(0)
+
+        // It comes back in its place, with the cover instead of the queue.
+        queue.play(songs)
+        screen.waitForIdle()
+        button("Cover").assertIsDisplayed()
+        screen.onAllNodes(hasText("Next songs (3)") and isShown).assertCountEquals(0)
+        val right = screen.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.right
+        assertTrue(screen.onNode(queueButton).fetchSemanticsNode().boundsInRoot.right < right)
+        save("wide-back")
+
+        // Undo brings it back as well.
+        button("Cover").performTouchInput { swipeRight() }
+        screen.waitForIdle()
+        assertFalse(queue.state.value!!.stopped)
+        screen.onNodeWithText("Night Ferry, 2024, track 1 of 12").performTouchInput { swipeRight() }
+        screen.waitForIdle()
+        assertTrue(queue.state.value!!.stopped)
+        tap("Undo")
+        button("Cover").assertIsDisplayed()
+    }
+
+    private val isShown = SemanticsMatcher("is shown") { it.boundsInRoot.height > 0 && it.boundsInRoot.width > 0 }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun settingsFillAWideScreen() {
+        val right = screen.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.right
+        queue.clear()
+        button("Settings").performClick()
+        screen.waitForIdle()
+        save("wide-settings-all")
+        for (page in listOf("Music folders", "Side bar", "Appearance")) {
+            tap(page)
+            save("wide-settings-$page")
+            back()
+        }
+        tap("Appearance")
+        // One column on either side.
+        val colours = screen.onNodeWithText("Colours").fetchSemanticsNode().boundsInRoot
+        val lists = screen.onNodeWithText("Row size").fetchSemanticsNode().boundsInRoot
+        assertTrue(colours.left < right / 2 && lists.left > right / 2)
+        tap("Custom")
+        save("wide-settings-custom")
     }
 }
 

@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -43,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.settings.Appearance
@@ -82,14 +83,40 @@ enum class SettingsPage(val label: String, val above: SettingsPage?) {
 val tabBarName: String
     @Composable get() = if (LocalArrangement.current.sideTabs) "Side bar" else "Bottom bar"
 
-/** What every settings screen shares: a way up at the top, a large title, and room to scroll. */
+/**
+ * What every settings screen shares: a way up at the top, a large title, and room to scroll. Where lists
+ * have several columns, the parts that start with a [SectionTitle] are divided over two.
+ */
 @Composable
-fun SettingsFrame(page: SettingsPage, onUp: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsFrame(page: SettingsPage, onUp: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SettingsWayUp(page, onUp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsTitle(page)
-            content()
+            Sections(if (LocalArrangement.current.columns > 1) 2 else 1, content)
+        }
+    }
+}
+
+/** Below each other in one or two columns, in reading order, with the columns about as high as each other. */
+@Composable
+private fun Sections(columns: Int, content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+    val width = constraints.maxWidth / columns
+    val rows = measurables.map { it.measure(Constraints(maxWidth = width)) }
+    val heights = rows.map { it.height }
+    // The first row of the second column. It has to be a title, because rows stay with theirs.
+    val split = if (columns == 1) {
+        rows.size
+    } else {
+        rows.indices.filter { it > 0 && measurables[it].layoutId == SECTION }
+            .minByOrNull { maxOf(heights.take(it).sum(), heights.drop(it).sum()) } ?: rows.size
+    }
+    layout(constraints.maxWidth, maxOf(heights.take(split).sum(), heights.drop(split).sum())) {
+        var y = 0
+        rows.forEachIndexed { index, row ->
+            if (index == split) y = 0
+            row.placeRelative(if (index < split) 0 else width, y)
+            y += row.height
         }
     }
 }

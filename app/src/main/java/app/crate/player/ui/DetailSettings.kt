@@ -55,6 +55,7 @@ fun DetailSettings(details: Details, onChange: (Details.() -> Details) -> Unit) 
     StepSlider("Cover corners", null, Corners.entries, details.corners, Corners::label) { onChange { copy(corners = it) } }
     TitledChoices("Progress bar", BarShape.entries, details.bar, BarShape::name) { onChange { copy(bar = it) } }
     TitledChoices("Info at the bottom", InfoLines.entries, details.info, InfoLines::label) { onChange { copy(info = it) } }
+    SwitchRow("Scroll long titles", "Turn off to cut them short instead", details.scrollTitles) { onChange { copy(scrollTitles = it) } }
     SectionTitle("Lists")
     TitledChoices("Row size", RowSize.entries, details.rows, RowSize::name) { onChange { copy(rows = it) } }
     SwitchRow("Covers in the queue", "Turn off for plain text rows", details.queueCovers) { onChange { copy(queueCovers = it) } }

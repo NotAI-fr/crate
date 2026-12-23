@@ -98,6 +98,8 @@ data class Details(
     val lyricsPosition: LyricsPosition = LyricsPosition.Left,
     val glide: Glide = Glide.Gentle,
     val tabNames: Boolean = true,
+    /** Titles that are too long for their line move along instead of being cut off. */
+    val scrollTitles: Boolean = true,
     val folders: Arranged = Arranged.List,
     val library: Arranged = Arranged.List,
     val hiddenButtons: Set<PlayerButton> = emptySet(),
@@ -192,6 +194,7 @@ class Settings(private val saved: SharedPreferences) {
             putString(CORNERS, new.corners.name)
             putString(BAR, new.bar.name)
             putString(INFO, new.info.name)
+            putBoolean(SCROLL_TITLES, new.scrollTitles)
             putString(ROWS, new.rows.name)
             putBoolean(QUEUE_COVERS, new.queueCovers)
             putString(LYRICS_SIZE, new.lyricsSize.name)
@@ -340,6 +343,7 @@ class Settings(private val saved: SharedPreferences) {
             corners = read(CORNERS, start.corners),
             bar = read(BAR, start.bar),
             info = read(INFO, start.info),
+            scrollTitles = saved.getBoolean(SCROLL_TITLES, start.scrollTitles),
             rows = read(ROWS, start.rows),
             queueCovers = saved.getBoolean(QUEUE_COVERS, start.queueCovers),
             lyricsSize = read(LYRICS_SIZE, start.lyricsSize),
@@ -387,6 +391,7 @@ class Settings(private val saved: SharedPreferences) {
         const val CORNERS = "cover corners"
         const val BAR = "progress bar"
         const val INFO = "info lines"
+        const val SCROLL_TITLES = "scrolling titles"
         const val ROWS = "row size"
         const val QUEUE_COVERS = "covers in the queue"
         const val LYRICS_SIZE = "lyrics size"
