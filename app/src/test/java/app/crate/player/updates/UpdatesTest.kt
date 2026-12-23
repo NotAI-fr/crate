@@ -91,7 +91,10 @@ class UpdatesTest {
         updates.checkIfDue()
         assertEquals(1, asked)
         assertEquals("0.14", updates.state.value.release!!.version)
-        time += 13 * 60 * 60 * 1000L
+        time += 59 * 60 * 1000L
+        updates.checkIfDue()
+        assertEquals(1, asked)
+        time += 60 * 1000L
         updates.checkIfDue()
         assertEquals(2, asked)
         // It is still known the next time, without asking again.

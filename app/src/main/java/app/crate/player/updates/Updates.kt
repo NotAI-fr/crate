@@ -23,8 +23,8 @@ import org.json.JSONObject
 
 private const val LATEST = "https://api.github.com/repos/NotAI-fr/crate/releases/latest"
 
-/** Opening Crate several times a day doesn't ask GitHub every time. */
-private const val BETWEEN_CHECKS = 12 * 60 * 60 * 1000L
+/** Opening Crate again and again doesn't ask GitHub every time. */
+private const val BETWEEN_CHECKS = 60 * 60 * 1000L
 
 /** A version of Crate on GitHub. */
 data class Release(
