@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import app.crate.player.library.Covers
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistDatabase
+import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.Playlists
 import app.crate.player.library.ScanState
 import app.crate.player.library.SongDatabase
@@ -37,6 +38,8 @@ class CrateApp : Application() {
         private set
     lateinit var playlists: Playlists
         private set
+    lateinit var playlistFiles: PlaylistFiles
+        private set
     lateinit var queue: PlayQueue
         private set
     lateinit var settings: Settings
@@ -55,12 +58,24 @@ class CrateApp : Application() {
             settings = saved,
             hasAccess = Environment::isExternalStorageManager,
         )
+        val playlistDao = PlaylistDatabase.open(this).playlists()
         playlists = Playlists(
             scope = scope,
-            dao = PlaylistDatabase.open(this).playlists(),
+            dao = playlistDao,
             songs = library.songs,
             complete = library.scan.map { it == ScanState.Idle },
             ignored = library.ignored,
+        )
+        playlistFiles = PlaylistFiles(
+            scope = scope,
+            playlists = playlists,
+            dao = playlistDao,
+            songs = library.songs,
+            complete = library.scan.map { it == ScanState.Idle },
+            roots = library.roots,
+            ignored = library.ignored,
+            settings = saved,
+            hasAccess = Environment::isExternalStorageManager,
         )
         val music = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -90,7 +105,10 @@ class CrateApp : Application() {
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = library.rescanIfStale()
+                override fun onStart(owner: LifecycleOwner) {
+                    library.rescanIfStale()
+                    playlistFiles.refresh()
+                }
 
                 override fun onStop(owner: LifecycleOwner) = queue.save()
             },

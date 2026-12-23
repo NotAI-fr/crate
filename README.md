@@ -33,6 +33,8 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 - **A queue you can see and change.** Drag songs around, swipe them away, or turn on Consume so songs leave the queue once they've played.
 - **Lyrics that scroll along,** from `.lrc` files next to your songs or from inside the songs.
 - **Your music by artist and album too,** plus playlists, liked songs and one search for everything.
+- **Playlists as files.** Pick a folder, and Crate reads the `.m3u` and `.m3u8` playlists in it and saves yours there too.
+- **Backup.** Save your likes, playlists and settings in one file, and get them back on another device.
 - **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
 - **Fits your screen.** Tablets and phones held sideways get their own layout.
 - **Your tabs.** Choose which ones are in the bottom bar, and in what order.
