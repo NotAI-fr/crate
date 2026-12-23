@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
  * How loud everything sounds: songs evened out, and the end of one blended into the start of the next.
  *
  * A player can only be in one song at a time. To blend, a second one plays the end of the old song, while
- * the real one already goes on to the next. That way the queue never has to know. Main thread only.
+ * the real one already goes on to the next. That way the queue never has to know. The second one first
+ * plays along without being heard until both are at the same point, or a word would be heard twice.
+ * Main thread only.
  */
 @OptIn(UnstableApi::class)
 class Sound(
@@ -35,7 +37,7 @@ class Sound(
     /** Whether the end of the current song can be read from its file. */
     private val mayBlend: () -> Boolean = { true },
     /** Makes the second player. Only called once blending is wanted. */
-    private val newTail: () -> ExoPlayer,
+    private val newTail: () -> Tail,
 ) {
     var loudness = Loudness.Off
         set(value) {
@@ -52,7 +54,7 @@ class Sound(
             field = value
             stopBlending()
             if (value == 0L) {
-                tail?.release()
+                tail?.player?.release()
                 tail = null
             }
             watch()
@@ -66,17 +68,22 @@ class Sound(
     private var volume = 1f
     private var fadedIn = 1f
 
-    private var tail: ExoPlayer? = null
+    private var tail: Tail? = null
 
-    /** The place in the queue whose end [tail] has ready, and where that starts. */
-    private var readyFor: String? = null
+    /** The place in the queue that [tail] plays along with, and whether it is at the same point yet. */
+    private var alongWith: String? = null
+    private var liningUp: Job? = null
+    private var linedUp = false
     private var watching: Job? = null
     private var blending: Job? = null
     private var movingOn = false
 
     init {
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(item: MediaItem?, reason: Int) = evenOut()
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                if (!movingOn) stopBlending()
+                evenOut()
+            }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 // The song that comes next may be another one now.
@@ -131,7 +138,7 @@ class Sound(
 
     private fun carryOnOrWait() {
         sounding.value = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
-        if (blending != null) tail?.playWhenReady = sounding.value
+        if (blending != null) tail?.player?.playWhenReady = sounding.value else if (!sounding.value) stopBlending()
         watch()
     }
 
@@ -142,29 +149,50 @@ class Sound(
         watching = scope.launch { while (true) delay(lookAhead()) }
     }
 
-    /** Gets the end of the song ready, and starts blending when it is time. Returns when to look again. */
-    private suspend fun lookAhead(): Long {
+    /** Gets the second player to play along, and starts blending when it is time. Returns when to look again. */
+    private fun lookAhead(): Long {
         if (blending != null || player.playbackState != Player.STATE_READY) return LOOK_MS
         val item = player.currentMediaItem ?: return LOOK_MS
-        val length = blendLength() ?: return LOOK_MS
-        val start = player.duration - length
-        val left = start - player.currentPosition
-        if (left > AHEAD_MS) return (left - AHEAD_MS).coerceAtMost(LOOK_MS)
-        if (readyFor != "${item.mediaId} $start") {
-            // After a jump to the very end there is no time for it.
-            if (left < 0) return LOOK_MS
-            val ending = tail ?: newTail().also { tail = it }
-            readyFor = "${item.mediaId} $start"
-            ending.volume = 0f
-            ending.playWhenReady = false
-            ending.setMediaItem(item, start)
-            ending.prepare()
+        val length = blendLength()
+        if (length == null) {
+            if (alongWith != null) stopBlending()
+            return LOOK_MS
         }
-        if (left > SOON_MS) return (left - SOON_MS).coerceAtMost(LOOK_MS)
-        if (left > 0) return left
-        // When it isn't ready, or this came too late, the next song just follows as usual.
-        if (left > -LATE_MS && tail?.playbackState == Player.STATE_READY) blend(tail!!, start, length)
+        val rest = player.duration - player.currentPosition
+        val left = rest - length
+        if (left > AHEAD_MS) return (left - AHEAD_MS).coerceAtMost(LOOK_MS)
+        // After a jump to the very end there is no time for it. The next song just follows as usual.
+        if (rest < SHORTEST_MS) return LOOK_MS
+        if (alongWith != item.mediaId) playAlong(item)
+        if (left > 0) return left.coerceAtMost(LOOK_MS)
+        // Better a shorter blend than a word heard twice.
+        if (!linedUp) return SOON_MS
+        blend(tail!!.player, minOf(length, rest))
         return LOOK_MS
+    }
+
+    private fun playAlong(item: MediaItem) {
+        stopBlending()
+        val along = tail ?: newTail().also { tail = it }
+        alongWith = item.mediaId
+        liningUp = scope.launch {
+            lineUp(object : Follower {
+                override suspend fun lead() = along.lead()
+
+                override fun pause() = along.player.pause()
+
+                override fun play() = along.player.play()
+
+                override fun startAhead(ms: Long) = along.player.run {
+                    volume = 0f
+                    stop()
+                    setMediaItem(item, player.currentPosition + ms)
+                    prepare()
+                    play()
+                }
+            })
+            linedUp = true
+        }
     }
 
     /** How long the current song and the next can be heard together. Null when they shouldn't. */
@@ -177,11 +205,10 @@ class Sound(
         return minOf(crossfadeMs, player.duration / 3, nextLength / 3).takeIf { it >= SHORTEST_MS }
     }
 
-    private fun blend(ending: ExoPlayer, start: Long, length: Long) {
+    private fun blend(ending: ExoPlayer, length: Long) {
         val loud = volume
+        val start = ending.currentPosition
         blending = scope.launch {
-            ending.volume = 0f
-            ending.play()
             // The same sound goes from one player to the other, quickly but without a click.
             for (step in 1..HAND_OVER_STEPS) {
                 delay(HAND_OVER_STEP_MS)
@@ -216,8 +243,11 @@ class Sound(
     private fun stopBlending() {
         blending?.cancel()
         blending = null
-        readyFor = null
-        tail?.run {
+        liningUp?.cancel()
+        liningUp = null
+        linedUp = false
+        alongWith = null
+        tail?.player?.run {
             stop()
             clearMediaItems()
         }
@@ -230,17 +260,16 @@ class Sound(
     fun release() {
         watching?.cancel()
         stopBlending()
-        tail?.release()
+        tail?.player?.release()
         tail = null
     }
 
     private companion object {
         const val LOOK_MS = 1000L
-        const val AHEAD_MS = 5000L
+        const val AHEAD_MS = 12_000L
         const val SOON_MS = 60L
-        const val LATE_MS = 500L
         const val SHORTEST_MS = 500L
-        const val HAND_OVER_STEPS = 6
+        const val HAND_OVER_STEPS = 3
         const val HAND_OVER_STEP_MS = 20L
         const val STEP_MS = 30L
     }

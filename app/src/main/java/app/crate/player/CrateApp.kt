@@ -23,9 +23,12 @@ import app.crate.player.library.Playlists
 import app.crate.player.library.ScanState
 import app.crate.player.library.SongDatabase
 import app.crate.player.library.TagLibReader
+import app.crate.player.playback.Comparison
+import app.crate.player.playback.Ear
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.PlaybackService
 import app.crate.player.playback.Sound
+import app.crate.player.playback.Tail
 import app.crate.player.playback.volumeFrom
 import app.crate.player.settings.Settings
 import app.crate.player.updates.RealWeb
@@ -110,7 +113,8 @@ class CrateApp : Application() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val player = ExoPlayer.Builder(this)
+        val ear = Ear()
+        val player = ExoPlayer.Builder(this, ear.renderers(this))
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
             // Only to hear about changes of the volume. Crate never sets it.
             .setDeviceVolumeControlEnabled(true)
@@ -129,7 +133,13 @@ class CrateApp : Application() {
             volumeOf = { song, loudness -> withContext(Dispatchers.IO) { volumeFrom(TagLibReader.tags(File(song.path)), loudness) } },
             mayBlend = { queue.isIntact },
             // Leaves asking for the right to play to the first one, or they would take it from each other.
-            newTail = { ExoPlayer.Builder(this).setAudioAttributes(music, /* handleAudioFocus = */ false).build() },
+            newTail = {
+                val tailEar = Ear()
+                val tail = ExoPlayer.Builder(this, tailEar.renderers(this))
+                    .setAudioAttributes(music, /* handleAudioFocus = */ false)
+                    .build()
+                Tail(tail, Comparison(player, ear, tail, tailEar)::lead)
+            },
         )
         scope.launch {
             settings.behaviour.collect {
