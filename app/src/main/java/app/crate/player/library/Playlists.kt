@@ -27,6 +27,9 @@ class AllPlaylists(val liked: Playlist, val own: List<Playlist>) {
     fun find(id: Long): Playlist? = if (id == liked.id) liked else own.find { it.id == id }
 }
 
+/** A list as it is saved. [edited] says that its file, if it has one, has yet to follow. */
+data class StoredPlaylist(val name: String, val entries: List<SavedEntry>, val edited: Boolean = false)
+
 /**
  * Likes and playlists. A song that has gone keeps its place out of sight, so that it is back in the
  * lists when the file is, or when its folder is no longer ignored. When it turns up elsewhere it is
@@ -41,12 +44,13 @@ class Playlists(
     /** Folders to ignore. Songs in there haven't moved, so they aren't looked for elsewhere. */
     ignored: Flow<List<String>>,
 ) {
-    private data class Stored(val name: String, val entries: List<SavedEntry>)
+    private class Known(val lists: Map<Long, StoredPlaylist>, val library: Map<String, Song>, val complete: Boolean, val ignored: List<String>)
 
-    private class Known(val lists: Map<Long, Stored>, val library: Map<String, Song>, val complete: Boolean, val ignored: List<String>)
+    private val stored = MutableStateFlow<Map<Long, StoredPlaylist>?>(null)
 
-    /** By id. Null until it is loaded. */
-    private val stored = MutableStateFlow<Map<Long, Stored>?>(null)
+    /** By id, with the songs that are out of sight. Null until it is loaded. */
+    val saved: StateFlow<Map<Long, StoredPlaylist>?> = stored.asStateFlow()
+
     private val saving = Mutex()
 
     private val _all = MutableStateFlow<AllPlaylists?>(null)
@@ -63,7 +67,7 @@ class Playlists(
         scope.launch {
             stored.value = withContext(Dispatchers.IO) {
                 val entries = dao.entries().groupBy { it.playlist }
-                dao.playlists().associate { it.id to Stored(it.name, entries[it.id].orEmpty()) }
+                dao.playlists().associate { it.id to StoredPlaylist(it.name, entries[it.id].orEmpty(), it.edited) }
             }
         }
         scope.launch {
@@ -89,12 +93,37 @@ class Playlists(
     }
 
     /** Makes a playlist and returns its id. */
-    fun create(name: String, songs: List<Song> = emptyList()): Long {
+    fun create(name: String, songs: List<Song> = emptyList()): Long = insert(name, songs.map { it.toEntry(0) })
+
+    /** Like [create], for songs that may not be there. */
+    fun insert(name: String, entries: List<SavedEntry>, edited: Boolean = true): Long {
         // Never one that was used before, because a deleted playlist can still come back.
         val id = maxOf(System.currentTimeMillis(), stored.value.orEmpty().keys.maxOrNull()?.plus(1) ?: 0)
-        change { this + (id to Stored(name, songs.distinctBy { it.path }.map { it.toEntry(id) })) }
+        change { this + (id to StoredPlaylist(name, entries.distinctBy { it.path }.map { it.copy(playlist = id) }, edited)) }
         return id
     }
+
+    /** Puts [new] in place of [old], or takes it out when null. Does nothing when it was changed in the meantime. */
+    fun update(id: Long, old: StoredPlaylist, new: StoredPlaylist?): Boolean {
+        if (stored.value?.get(id) != old) return false
+        change { if (new == null) this - id else this + (id to new.copy(entries = new.entries.map { it.copy(playlist = id) })) }
+        return true
+    }
+
+    /** Adds what isn't there yet and leaves the rest alone. Returns how many playlists were added. */
+    fun bringBack(likes: List<SavedEntry>, own: List<StoredPlaylist>): Int {
+        change(LIKED) { copy(entries = (entries + likes.map { it.copy(playlist = LIKED) }).distinctBy { it.path }) }
+        return own.count { list ->
+            val there = (stored.value.orEmpty() - LIKED).values
+            fun isThere(name: String) = there.any { it.name == name && it.paths() == list.paths() }
+            val otherName = "${list.name} (backup)"
+            val new = !isThere(list.name) && !isThere(otherName)
+            if (new) insert(if (there.any { it.name == list.name }) otherName else list.name, list.entries)
+            new
+        }
+    }
+
+    private fun StoredPlaylist.paths() = entries.map { it.path }
 
     /** Leaves out what is in there already. */
     fun add(id: Long, songs: List<Song>): () -> Unit = change(id) { copy(entries = entries + newTo(this, songs).map { it.toEntry(id) }) }
@@ -102,7 +131,7 @@ class Playlists(
     /** How many of [songs] aren't in the playlist yet. */
     fun countNew(id: Long, songs: List<Song>): Int = stored.value?.get(id)?.let { newTo(it, songs).size } ?: 0
 
-    private fun newTo(list: Stored, songs: List<Song>): List<Song> {
+    private fun newTo(list: StoredPlaylist, songs: List<Song>): List<Song> {
         val there = list.entries.mapTo(HashSet()) { it.path }
         return songs.filter { there.add(it.path) }
     }
@@ -127,15 +156,17 @@ class Playlists(
         return { change { this + (id to before) } }
     }
 
-    private fun Stored.without(path: String) = copy(entries = entries.filter { it.path != path })
+    private fun StoredPlaylist.without(path: String) = copy(entries = entries.filter { it.path != path })
 
-    private fun change(id: Long, change: Stored.() -> Stored): () -> Unit {
-        val before = stored.value?.get(id) ?: Stored(if (id == LIKED) LIKED_NAME else return {}, emptyList())
-        change { this + (id to before.change()) }
-        return { change { this + (id to before) } }
+    private fun change(id: Long, change: StoredPlaylist.() -> StoredPlaylist): () -> Unit {
+        val before = stored.value?.get(id) ?: StoredPlaylist(if (id == LIKED) LIKED_NAME else return {}, emptyList())
+        val after = before.change()
+        if (after == before) return {}
+        change { this + (id to after.copy(edited = true)) }
+        return { change { this + (id to before.copy(edited = true)) } }
     }
 
-    private fun change(change: Map<Long, Stored>.() -> Map<Long, Stored>) {
+    private fun change(change: Map<Long, StoredPlaylist>.() -> Map<Long, StoredPlaylist>) {
         val before = stored.value ?: return
         val after = before.change()
         if (after == before) return
@@ -150,17 +181,15 @@ class Playlists(
                     if (list == null) {
                         dao.delete(id)
                     } else {
-                        dao.replace(SavedPlaylist(id, list.name), list.entries.mapIndexed { place, entry -> entry.copy(place = place) })
+                        dao.replace(SavedPlaylist(id, list.name, list.edited), list.entries.mapIndexed { place, entry -> entry.copy(place = place) })
                     }
                 }
             }
         }
     }
 
-    private fun Song.toEntry(playlist: Long) = SavedEntry(playlist, 0, path, title, artist, album, durationMs)
-
     /** Points entries at where their songs are now, and keeps up with corrected tags. */
-    private fun Map<Long, Stored>.findAgain(library: Map<String, Song>, ignored: List<String>): Map<Long, Stored> {
+    private fun Map<Long, StoredPlaylist>.findAgain(library: Map<String, Song>, ignored: List<String>): Map<Long, StoredPlaylist> {
         // Most of the time nothing has moved.
         val byTitle by lazy(LazyThreadSafetyMode.NONE) { library.values.groupBy { it.title } }
         return mapValues { (id, list) ->
@@ -177,10 +206,10 @@ class Playlists(
         }
     }
 
-    private fun Map<Long, Stored>.toPlaylists(library: Map<String, Song>): AllPlaylists {
-        fun of(id: Long, list: Stored) = Playlist(id, list.name, list.entries.mapNotNull { library[it.path] })
+    private fun Map<Long, StoredPlaylist>.toPlaylists(library: Map<String, Song>): AllPlaylists {
+        fun of(id: Long, list: StoredPlaylist) = Playlist(id, list.name, list.entries.mapNotNull { library[it.path] })
         return AllPlaylists(
-            liked = of(LIKED, this[LIKED] ?: Stored(LIKED_NAME, emptyList())),
+            liked = of(LIKED, this[LIKED] ?: StoredPlaylist(LIKED_NAME, emptyList())),
             own = (this - LIKED).map { (id, list) -> of(id, list) }.sortedWith(compareBy(naturalOrder, Playlist::name)),
         )
     }
@@ -190,3 +219,5 @@ class Playlists(
         const val LIKED_NAME = "Liked songs"
     }
 }
+
+fun Song.toEntry(playlist: Long) = SavedEntry(playlist, 0, path, title, artist, album, durationMs)

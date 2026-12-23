@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import android.app.Activity
 import android.app.AppOpsManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -9,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Process
 import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.OptIn
 import androidx.compose.material3.LocalRippleConfiguration
@@ -37,6 +39,7 @@ import app.crate.player.library.Covers
 import app.crate.player.library.FileTags
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistDatabase
+import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.Playlists
 import app.crate.player.library.ScanState
 import app.crate.player.library.Song
@@ -85,9 +88,12 @@ abstract class ScreenTest {
     private lateinit var playlistDatabase: PlaylistDatabase
     protected lateinit var library: Library
     protected lateinit var playlists: Playlists
+    protected lateinit var playlistFiles: PlaylistFiles
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var songs: List<Song>
+    protected lateinit var activity: Activity
+        private set
     private lateinit var backButton: OnBackPressedDispatcher
 
     @Before
@@ -127,6 +133,10 @@ abstract class ScreenTest {
         library.addRoot(folder.parent!!)
         playlistDatabase = Room.inMemoryDatabaseBuilder(context, PlaylistDatabase::class.java).allowMainThreadQueries().build()
         playlists = Playlists(scope, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle }, library.ignored)
+        playlistFiles = PlaylistFiles(
+            scope, playlists, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle }, library.roots,
+            library.ignored, context.getSharedPreferences("ui", Context.MODE_PRIVATE), hasAccess = { true },
+        )
         val player = TestExoPlayerBuilder(context).build()
         queue = PlayQueue(player, scope, File(temp.root, "queue.json"))
         scope.launch { queue.restore(songs.associateBy { it.path }) }
@@ -136,12 +146,13 @@ abstract class ScreenTest {
 
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         screen.setContent {
+            activity = LocalActivity.current!!
             backButton = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val appearance by settings.appearance.collectAsState()
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, queue, covers, settings) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, queue, covers, settings) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {

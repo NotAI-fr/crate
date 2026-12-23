@@ -97,7 +97,7 @@ fun MusicFoldersScreen(
 }
 
 @Composable
-private fun Explanation(text: String) = Text(
+fun Explanation(text: String) = Text(
     text,
     Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -119,7 +119,7 @@ private fun storages(context: Context): List<Storage> =
     }
 
 /** What the user is choosing a folder for. */
-enum class Picking { Music, Ignored }
+enum class Picking { Music, Ignored, Playlists }
 
 /** Lets the user walk through the phone's folders and choose one with music. */
 @Composable
@@ -146,6 +146,30 @@ fun FolderPicker(onPick: (String) -> Unit, onCancel: (() -> Unit)?) {
         },
         button = "Use this folder",
         // All of the phone's storage would bring in ringtones and voice messages.
+        canPick = { it != phoneStorage },
+        onPick = onPick,
+        onCancel = onCancel,
+    )
+}
+
+/** Lets the user choose the folder that playlists are read from and saved in. */
+@Composable
+fun PlaylistFolderPicker(onPick: (String) -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val storages = remember { storages(context) }
+    val phoneStorage = remember { Environment.getExternalStorageDirectory().path }
+    FolderPicker(
+        starts = storages,
+        startIcon = R.drawable.ic_storage,
+        title = { here -> "Choose your playlist folder".takeIf { here == null || here == phoneStorage } },
+        subtitle = { here ->
+            when (here) {
+                null -> "Choose a storage, then a folder."
+                phoneStorage -> "Tap the folder that holds your .m3u files, or where Crate should save them."
+                else -> null
+            }
+        },
+        button = "Use this folder",
         canPick = { it != phoneStorage },
         onPick = onPick,
         onCancel = onCancel,

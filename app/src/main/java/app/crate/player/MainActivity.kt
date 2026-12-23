@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
             val appearance by app.settings.appearance.collectAsState()
             LaunchedEffect(appearance.mode) { tellPhone(appearance.mode) }
             CrateTheme(appearance, onDark = ::colourSystemBars) {
-                CrateScreen(app.library, app.playlists, app.queue, app.covers, app.settings)
+                CrateScreen(app.library, app.playlists, app.playlistFiles, app.queue, app.covers, app.settings)
             }
         }
     }

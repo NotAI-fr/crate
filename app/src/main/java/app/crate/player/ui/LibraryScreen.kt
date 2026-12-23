@@ -82,7 +82,10 @@ sealed class LibraryPage(val key: String?, val depth: Int, val above: String?) {
 
 /** What can be done to a playlist, besides playing it. */
 interface PlaylistActions {
+    /** Whether each playlist also is a file in the user's playlist folder. */
+    val areFiles: Boolean
     fun create()
+    fun import()
     fun rename(playlist: Playlist)
     fun delete(playlist: Playlist)
     fun remove(playlist: Playlist, song: Song)
@@ -242,6 +245,12 @@ private fun PlaylistList(
         item(key = "create") {
             ItemRow("New playlist", "", Modifier.animateItem(), onClick = playlistActions::create, leading = { IconTile(R.drawable.ic_add) })
         }
+        item(key = "import") {
+            ItemRow(
+                "Import a playlist", "From an .m3u or .m3u8 file", Modifier.animateItem(),
+                onClick = playlistActions::import, leading = { IconTile(R.drawable.ic_folder_open) },
+            )
+        }
     }
 }
 
@@ -269,7 +278,7 @@ private fun playlistEntries(playlist: Playlist, actions: SongActions, playlistAc
     if (playlist.id == Playlists.LIKED) return forSongs
     return forSongs + listOf(
         MenuEntry("Rename", R.drawable.ic_edit) { playlistActions.rename(playlist) },
-        MenuEntry("Delete playlist", R.drawable.ic_delete) { playlistActions.delete(playlist) },
+        MenuEntry(if (playlistActions.areFiles) "Delete playlist and its file" else "Delete playlist", R.drawable.ic_delete) { playlistActions.delete(playlist) },
     )
 }
 
