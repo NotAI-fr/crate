@@ -37,18 +37,15 @@ private val LyricsSize.label
         LyricsSize.VeryLarge -> "Very large"
     }
 
-private val Glide.label
-    get() = when (this) {
-        Glide.Quick -> "Quick"
-        Glide.Gentle -> "Gentle"
-        Glide.VeryGentle -> "Very gentle"
-    }
+/** "Very gentle" for VeryGentle. */
+val Enum<*>.words: String
+    get() = name.replace(Regex("(?<=.)[A-Z]")) { " " + it.value.lowercase() }
 
 /** Everything about how Crate looks apart from its colours. */
 @Composable
 fun DetailSettings(details: Details, onChange: (Details.() -> Details) -> Unit) {
     SectionTitle("Background")
-    StepSlider("Cover blur", "The soft cover behind now playing", Blur.entries, details.blur, Blur::name) {
+    StepSlider("Cover blur", "The soft cover behind now playing", Blur.entries, details.blur, Blur::words) {
         onChange { copy(blur = it) }
     }
     SectionTitle("Now playing")
@@ -64,7 +61,7 @@ fun DetailSettings(details: Details, onChange: (Details.() -> Details) -> Unit) 
     TitledChoices("Position", LyricsPosition.entries, details.lyricsPosition, LyricsPosition::name) {
         onChange { copy(lyricsPosition = it) }
     }
-    StepSlider("Scrolling", "How the lyrics move on to the next line", Glide.entries, details.glide, Glide::label) {
+    StepSlider("Scrolling", "How the lyrics move on to the next line", Glide.entries, details.glide, Glide::words) {
         onChange { copy(glide = it) }
     }
     SectionTitle(tabBarName)

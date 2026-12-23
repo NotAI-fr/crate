@@ -247,7 +247,7 @@ fun AppearanceScreen(
         },
         choices = Strength.entries,
         chosen = strength,
-        label = Strength::name,
+        label = Strength::words,
     ) { onChange { copy(strengths = strengths.with(colours, dark, it)) } }
     DetailSettings(details, onDetails)
 }

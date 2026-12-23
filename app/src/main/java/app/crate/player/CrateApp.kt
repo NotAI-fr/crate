@@ -1,6 +1,9 @@
 package app.crate.player
 
 import android.app.Application
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Environment
 import androidx.annotation.OptIn
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -17,16 +20,23 @@ import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.Playlists
 import app.crate.player.library.ScanState
 import app.crate.player.library.SongDatabase
+import app.crate.player.library.TagLibReader
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.PlaybackService
+import app.crate.player.playback.Sound
+import app.crate.player.playback.volumeFrom
 import app.crate.player.settings.Settings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val bluetooth = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
 /** Holds the parts that live as long as the app: the library, the covers and the queue. */
 class CrateApp : Application() {
@@ -94,12 +104,30 @@ class CrateApp : Application() {
             onStarted = { PlaybackService.start(this) },
             onStopped = PlaybackService::stop,
         )
+        val sound = Sound(
+            player = player,
+            scope = scope,
+            volumeOf = { song, loudness -> withContext(Dispatchers.IO) { volumeFrom(TagLibReader.tags(File(song.path)), loudness) } },
+            // Leaves asking for the right to play to the first one, or they would take it from each other.
+            newTail = { ExoPlayer.Builder(this).setAudioAttributes(music, /* handleAudioFocus = */ false).build() },
+        )
         scope.launch {
             settings.behaviour.collect {
                 player.setHandleAudioBecomingNoisy(it.pauseOnDisconnect)
                 queue.pauseAtZeroVolume = it.pauseAtZeroVolume
+                queue.resumeOnReconnect = it.resumeOnReconnect
+                sound.loudness = it.loudness
+                sound.crossfadeMs = it.crossfadeSeconds * 1000L
             }
         }
+        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(
+            object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) {
+                    if (added.any { it.isSink && it.type in bluetooth }) queue.reconnected()
+                }
+            },
+            null,
+        )
         // Songs whose folder was ignored stay in the queue until they have had their turn.
         scope.launch { queue.restore(library.known.filterNotNull().first()) }
 
