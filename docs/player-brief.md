@@ -257,6 +257,20 @@ Choices made in 0.9, not yet judged by David. Everything starts as it looked in 
 
 **Messages** (asked for 22 December: the bars at the bottom stayed "way too long", in "an annoying spot"): a small pill at the top of the screen, as wide as its text, for 1.5 seconds, or 2.5 with an Undo button. A tap sends it away. One switch in the settings turns them off. Two still show then: a song that can't be played, and Undo after deleting a playlist, because a playlist can't be brought back any other way. The place and the times are proposed.
 
+### The settings since 0.13
+
+David asked for "a settings overhaul" and approved a clickable mockup of it on 23 December 2026, so this replaces the older lists above where they differ. Seven pages: Look, Home & tabs, Now playing, Lyrics, Playback, Queue & gestures, Music & backup. Each has an arrow back beside its title. Where there is room, the list of pages stays open on the left. The open page is always one column, with names on the left and what to choose on the right when it is wide.
+
+- **Home & tabs:** two separate panels, one for what is on Home and one for the tabs. Only the tabs have icons. Recently added songs and albums can each be a list, a button that opens a page, or a dropdown. Liked songs and Playlists can be added.
+- **More steps** (asked for): seven for strength and for lyrics scrolling, and six for cover blur.
+- **Now playing:** any of the six small buttons can be hidden. Hidden ones move to the three dots.
+- **Lists:** Folders and Library as a list or a grid of covers. In a grid, holding a cover opens its menu.
+- **Gestures:** a tap on a song plays from there, plays it next, or adds it to the queue. Each swipe direction adds to the queue, plays next, likes, or does nothing. Folders keep their own swipes.
+- **Playback:** start again when Bluetooth reconnects (only when disconnecting paused it), even loudness from ReplayGain tags (it can only make songs quieter, never louder), and crossfade up to 10 seconds.
+- **Updates:** Crate looks at GitHub when it is opened, at most every 12 hours. A card on Home offers the new version. After Later it is only in the settings. The download is checked against GitHub's checksum, and Android asks before installing.
+
+Everything new starts as Crate worked before, except the update check, which starts on.
+
 ## 7. How playback should behave
 
 The features are decided. The exact rules are proposed, so confirm them by letting David try them.
@@ -295,7 +309,7 @@ The features are decided. The exact rules are proposed, so confirm them by letti
 
 **Speed on 3 GB:** lists load only what's on screen, no heavy work while scrolling, small images. Judge speed on release builds on the Redmi, because debug builds of Compose apps are much slower.
 
-**Privacy:** no accounts, ads or tracking. The first version doesn't need internet permission.
+**Privacy:** no accounts, ads or tracking. Since 0.13, Crate goes online for one thing: looking at its GitHub releases for a new version (David said yes on 23 December 2026). It has an off switch.
 
 ### Building and installing
 
@@ -311,7 +325,7 @@ Goal: David can use it instead of Booming Music for a few days.
 
 **Next:** Home with Shuffle all, Library (album artists, playlists, liked songs), search (built in 0.8), choosing tabs, the remaining gestures, and the rest of the appearance settings (built in 0.9).
 
-**Later, only if wanted:** a home screen widget, ReplayGain, gapless and crossfade settings, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
+**Later, only if wanted:** a home screen widget, an equaliser, tag editing, and a local listening log for a future stats app. The log idea was offered and David hasn't answered. Streaming and Last.fm are not part of this app.
 
 Note that choosing tabs is one of the two reasons David uses Booming, so it should come early in the second round. Until then, the first version's tab bar only needs Folders and Queue.
 

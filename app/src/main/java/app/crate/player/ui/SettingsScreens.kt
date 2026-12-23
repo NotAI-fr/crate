@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.crate.player.R
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
@@ -153,7 +155,16 @@ fun ScreenTop(title: String, onUp: (() -> Unit)?) = Row(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (onUp != null) SymbolButton(R.drawable.ic_back, "Back", onClick = onUp)
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Text(
+        title,
+        Modifier.semantics { heading() },
+        // The longest ones get a little smaller instead of taking a second line.
+        autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 28.sp),
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Every page with what is chosen there. [open] is the one beside this list, if there is one. */
