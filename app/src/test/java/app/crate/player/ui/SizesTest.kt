@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -105,10 +106,21 @@ abstract class SizesTests : ScreenTest() {
         save("$name-songs")
         tab("Home")
         button("Settings").performClick()
-        tap("Appearance")
+        screen.waitForIdle()
+        save("$name-settings-list")
+        settingsPage("Home & tabs")
+        save("$name-settings-home")
+        settingsPage("Look")
         save("$name-settings")
-        back()
-        back()
+        while (screen.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isNotEmpty()) back()
+    }
+
+    /** From the list of settings, which is on screen already where it stays open beside the page. */
+    protected fun settingsPage(name: String) {
+        val row = hasText(name) and hasClickAction()
+        if (screen.onAllNodes(row).fetchSemanticsNodes().isEmpty()) back()
+        screen.onAllNodes(row).onFirst().performScrollTo().performClick()
+        screen.waitForIdle()
     }
 
     /** Everything on now playing can be reached, and the last line of its menu too. */
@@ -265,17 +277,21 @@ class SizesTest : SizesTests() {
         button("Settings").performClick()
         screen.waitForIdle()
         save("wide-settings-all")
-        for (page in listOf("Music folders", "Side bar", "Appearance")) {
-            tap(page)
+        for (page in listOf("Home & tabs", "Now playing", "Lyrics", "Playback", "Queue & gestures", "Music & backup", "Look")) {
+            settingsPage(page)
             save("wide-settings-$page")
-            back()
         }
-        tap("Appearance")
-        // One column over the whole width.
-        val mode = screen.onNodeWithText("Follow phone").fetchSemanticsNode().boundsInRoot
-        assertTrue(mode.right > right * 0.95f)
+        // Names on the left of the page, and what to choose at its right edge.
+        val name = screen.onNodeWithText("Mode").fetchSemanticsNode().boundsInRoot
+        val choice = screen.onNodeWithText("Follow phone").fetchSemanticsNode().boundsInRoot
+        assertTrue(name.left < right / 2 && choice.right > right * 0.95f)
         tap("Custom")
         save("wide-settings-custom")
+        back()
+        screen.onNodeWithText("Mode").assertExists()
+        // The list is beside every page, so there is nothing in between.
+        back()
+        screen.onNodeWithText("Mode").assertDoesNotExist()
     }
 }
 

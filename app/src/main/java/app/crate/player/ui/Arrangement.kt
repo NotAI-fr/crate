@@ -31,6 +31,10 @@ data class Arrangement(
     val playerWidth: Dp? = null,
     /** How many rows fit next to each other in a list. */
     val columns: Int = 1,
+    /** How many covers fit next to each other in a grid. */
+    val tiles: Int = 2,
+    /** The list of settings stays open beside the page that was chosen from it. */
+    val settingsBeside: Boolean = false,
 )
 
 /** [playing] is whether there is a song to show beside everything else. */
@@ -45,6 +49,8 @@ fun arrange(width: Dp, height: Dp, playing: Boolean): Arrangement {
         roomy = width >= 600.dp && height >= 600.dp,
         playerWidth = playerWidth,
         columns = (forLists / 340.dp).toInt().coerceIn(1, 3),
+        tiles = (forLists / 180.dp).toInt().coerceIn(2, 6),
+        settingsBeside = forLists >= 600.dp,
     )
 }
 

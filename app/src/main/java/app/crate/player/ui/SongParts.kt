@@ -22,10 +22,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.library.Song
+import app.crate.player.settings.SongSwipe
 
 /** What can be done with songs from any list. */
 interface SongActions {
     fun play(songs: List<Song>, startAt: Int = 0)
+
+    /** The song at [index] was tapped. What that does is up to the user. */
+    fun tap(songs: List<Song>, index: Int)
     fun shuffle(songs: List<Song>)
     fun add(songs: List<Song>)
     fun playNext(songs: List<Song>)
@@ -89,6 +93,13 @@ fun NumberedSongRow(number: Int?, song: Song, playing: Boolean, actions: SongAct
     }
 }
 
+private fun swipe(does: SongSwipe, liked: Boolean, add: () -> Unit, playNext: () -> Unit, like: () -> Unit) = when (does) {
+    SongSwipe.Queue -> SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add)
+    SongSwipe.Next -> SwipeAction("Play next", R.drawable.ic_play_next, action = playNext)
+    SongSwipe.Like -> SwipeAction(if (liked) "Unlike" else "Like", if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, action = like)
+    SongSwipe.Off -> null
+}
+
 /** A song anywhere but in the queue. [trailing] comes between the heart and the three dots. */
 @Composable
 fun SongRow(
@@ -104,11 +115,13 @@ fun SongRow(
 ) {
     val add = { actions.add(listOf(song)) }
     val playNext = { actions.playNext(listOf(song)) }
+    val like = { actions.toggleLiked(song) }
     val liked = actions.isLiked(song)
+    val details = LocalDetails.current
     SwipeRow(
         modifier,
-        right = SwipeAction("Add to queue", R.drawable.ic_queue_add, action = add),
-        left = SwipeAction("Play next", R.drawable.ic_play_next, action = playNext),
+        right = swipe(details.swipeRight, liked, add, playNext, like),
+        left = swipe(details.swipeLeft, liked, add, playNext, like),
     ) {
         ItemRow(title = song.title, subtitle = subtitle, highlighted = playing, onClick = onPlay, leading = leading) {
             AnimatedVisibility(liked, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
@@ -122,11 +135,9 @@ fun SongRow(
             trailing()
             MoreMenu("More for ${song.title}", { SongHeader(song) }) {
                 listOf(
-                    MenuEntry("Play next", R.drawable.ic_play_next, playNext),
-                    MenuEntry("Add to queue", R.drawable.ic_queue_add, add),
-                    MenuEntry(if (liked) "Unlike" else "Like", if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart) {
-                        actions.toggleLiked(song)
-                    },
+                    MenuEntry("Play next", R.drawable.ic_play_next, action = playNext),
+                    MenuEntry("Add to queue", R.drawable.ic_queue_add, action = add),
+                    MenuEntry(if (liked) "Unlike" else "Like", if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, action = like),
                     MenuEntry("Add to playlist", R.drawable.ic_playlist_add) { actions.addToPlaylist(listOf(song)) },
                 ) + extraEntries
             }

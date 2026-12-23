@@ -71,6 +71,8 @@ data class QueueState(
 
 typealias Undo = () -> Unit
 
+internal val MediaItem.songOrNull: Song? get() = localConfiguration?.tag as? Song
+
 /**
  * The queue and its modes. The player's own list is the only copy of the queue: everything shown
  * on screen, in the notification and saved to disk is derived from it. Main thread only.
@@ -122,6 +124,10 @@ class PlayQueue(
     /** Pauses when the volume is turned all the way down. */
     var pauseAtZeroVolume = false
 
+    /** Carries on when what it was playing on comes back, see [reconnected]. */
+    var resumeOnReconnect = false
+    private var pausedByDisconnect = false
+
     val positionMs: Long get() = player.currentPosition
 
     init {
@@ -165,6 +171,7 @@ class PlayQueue(
     fun stop(): Undo {
         val wasPlaying = player.playWhenReady
         stopped = true
+        pausedByDisconnect = false
         player.pause()
         player.stop()
         setSleepTimer(null)
@@ -179,6 +186,12 @@ class PlayQueue(
                 publish()
             }
         }
+    }
+
+    /** Bluetooth headphones, a speaker or a car came back. Only matters when losing them is what paused the music. */
+    fun reconnected() {
+        if (resumeOnReconnect && pausedByDisconnect && !stopped && player.mediaItemCount > 0) resume()
+        pausedByDisconnect = false
     }
 
     fun next() = player.seekToNextMediaItem()
@@ -370,6 +383,7 @@ class PlayQueue(
         override fun onRepeatModeChanged(repeatMode: Int) = publish()
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            pausedByDisconnect = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
             if (playWhenReady) {
                 finished = false
                 stopped = false
@@ -505,7 +519,7 @@ class PlayQueue(
         )
         .build()
 
-    private val MediaItem.song: Song get() = localConfiguration!!.tag as Song
+    private val MediaItem.song: Song get() = songOrNull!!
 
     // Remembering
 

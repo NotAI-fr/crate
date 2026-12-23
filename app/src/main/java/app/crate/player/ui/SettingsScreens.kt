@@ -1,11 +1,14 @@
 package app.crate.player.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -31,231 +35,188 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.crate.player.R
-import app.crate.player.settings.Appearance
-import app.crate.player.settings.Behaviour
-import app.crate.player.settings.ColourPair
-import app.crate.player.settings.Colours
-import app.crate.player.settings.Details
-import app.crate.player.settings.Mode
-import app.crate.player.settings.Strength
+import app.crate.player.library.Library
+import app.crate.player.library.PlaylistFiles
+import app.crate.player.library.isInsideAny
+import app.crate.player.settings.Settings
+import app.crate.player.settings.SongTap
 import app.crate.player.settings.Tab
+import app.crate.player.updates.Updates
 import kotlin.math.roundToInt
 
-/** The settings screens, and which one the button at the top of each leads back to. */
-enum class SettingsPage(val label: String, val above: SettingsPage?) {
-    All("Settings", null),
-    Appearance("Appearance", All),
-    CustomColours("Custom", Appearance),
-    BottomBar("Bottom bar", All),
-    MusicFolders("Music folders", All),
-    PlaylistsAndBackup("Playlists and backup", All);
-
-    /** The bar with the tabs isn't always at the bottom. */
-    val title: String
-        @Composable get() = if (this == BottomBar) tabBarName else label
+/** The settings screens, and which one the arrow at the top of each leads back to. */
+enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val above: SettingsPage?) {
+    All("Settings", R.drawable.ic_settings, null),
+    Look("Look", R.drawable.ic_palette, All),
+    CustomColours("Custom colours", R.drawable.ic_palette, Look),
+    HomeAndTabs("Home & tabs", R.drawable.ic_home_filled, All),
+    NowPlaying("Now playing", R.drawable.ic_note, All),
+    Lyrics("Lyrics", R.drawable.ic_lyrics, All),
+    Playback("Playback", R.drawable.ic_play, All),
+    QueueAndGestures("Queue & gestures", R.drawable.ic_queue, All),
+    MusicAndBackup("Music & backup", R.drawable.ic_folder_filled, All);
 
     val depth: Int get() = 1 + (above?.depth ?: 0)
 }
 
-val tabBarName: String
-    @Composable get() = if (LocalArrangement.current.sideTabs) "Side bar" else "Bottom bar"
-
-/** What every settings screen shares: a way up at the top, a large title, and room to scroll. */
-@Composable
-fun SettingsFrame(page: SettingsPage, onUp: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SettingsWayUp(page, onUp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            SettingsTitle(page)
-            content()
-        }
-    }
-}
-
-@Composable
-fun SettingsWayUp(page: SettingsPage, onUp: () -> Unit) =
-    Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrailButton(page.above?.label ?: "Back", if (page.above == null) "Leave the settings" else "Go up", onUp)
-    }
-
-@Composable
-fun SettingsTitle(page: SettingsPage) = Text(
-    page.title,
-    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-    style = MaterialTheme.typography.headlineMedium,
-    fontWeight = FontWeight.SemiBold,
+/** What the settings screens show and change. */
+class SettingsParts(
+    val settings: Settings,
+    val library: Library,
+    val files: PlaylistFiles,
+    val updates: Updates,
+    val transfers: Transfers,
+    val announce: Announce,
+    val onPickFolder: (Picking) -> Unit,
+    val onTabs: (List<Tab>.() -> List<Tab>) -> Unit,
 )
 
+/** The list of settings on the left and the open page on the right, for a wide screen. */
 @Composable
-fun AllSettingsScreen(
-    appearance: Appearance,
-    behaviour: Behaviour,
-    tabs: List<Tab>,
-    musicFolders: Int,
-    ignoredFolders: Int,
-    playlistFolder: String?,
-    onBehaviour: (Behaviour.() -> Behaviour) -> Unit,
-    onOpen: (SettingsPage) -> Unit,
-    onUp: () -> Unit,
-) = SettingsFrame(SettingsPage.All, onUp) {
-    Spacer(Modifier.height(8.dp))
-    ItemRow(
-        title = "Appearance",
-        subtitle = "${appearance.colours.label}, ${appearance.mode.label.replaceFirstChar(Char::lowercase)}",
-        onClick = { onOpen(SettingsPage.Appearance) },
-        leading = { IconTile(R.drawable.ic_palette) },
-    )
-    ItemRow(
-        title = tabBarName,
-        subtitle = tabs.joinToString(", ") { it.label },
-        onClick = { onOpen(SettingsPage.BottomBar) },
-        leading = { IconTile(R.drawable.ic_bottom_bar) },
-    )
-    ItemRow(
-        title = "Music folders",
-        subtitle = (if (musicFolders == 1) "1 folder" else "$musicFolders folders") +
-            if (ignoredFolders > 0) ", $ignoredFolders ignored" else "",
-        onClick = { onOpen(SettingsPage.MusicFolders) },
-        leading = { IconTile(R.drawable.ic_folder_filled) },
-    )
-    ItemRow(
-        title = "Playlists and backup",
-        subtitle = if (playlistFolder == null) "Playlist files, back up and restore" else "Saved in ${playlistFolder.substringAfterLast('/')}",
-        onClick = { onOpen(SettingsPage.PlaylistsAndBackup) },
-        leading = { IconTile(R.drawable.ic_playlist) },
-    )
-    SectionTitle("Pause the music when")
-    SwitchRow("The volume reaches zero", null, behaviour.pauseAtZeroVolume) {
-        onBehaviour { copy(pauseAtZeroVolume = it) }
-    }
-    SwitchRow("Headphones or Bluetooth disconnect", null, behaviour.pauseOnDisconnect) {
-        onBehaviour { copy(pauseOnDisconnect = it) }
-    }
-    SectionTitle("Messages")
-    SwitchRow("Pop-up messages", "Such as \"Added to the queue\", with an Undo button", behaviour.messages) {
-        onBehaviour { copy(messages = it) }
-    }
-}
-
-private val Colours.label
-    get() = when (this) {
-        Colours.MaterialYou -> "Material You"
-        Colours.Custom -> "Custom"
-        Colours.Monochrome -> "Monochrome"
-    }
-
-private val Colours.explanation
-    get() = when (this) {
-        Colours.MaterialYou -> "Follows your wallpaper"
-        Colours.Custom -> "Pick your own colours"
-        Colours.Monochrome -> "Black and white"
-    }
-
-private val Mode.label
-    get() = when (this) {
-        Mode.Light -> "Light"
-        Mode.Dark -> "Dark"
-        Mode.FollowPhone -> "Follow phone"
-    }
-
-@Composable
-fun AppearanceScreen(
-    appearance: Appearance,
-    onChange: (Appearance.() -> Appearance) -> Unit,
-    details: Details,
-    onDetails: (Details.() -> Details) -> Unit,
-    onCustomColours: () -> Unit,
-    onUp: () -> Unit,
-) = SettingsFrame(SettingsPage.Appearance, onUp) {
-    val dark = appearance.isDark()
-    SectionTitle("Colours")
-    Column(Modifier.selectableGroup()) {
-        Colours.entries.forEach { choice ->
-            val chosen = choice == appearance.colours
-            ItemRow(
-                title = choice.label,
-                subtitle = choice.explanation,
-                modifier = Modifier.semantics { selected = chosen },
-                highlighted = chosen,
-                onClick = {
-                    onChange { copy(colours = choice) }
-                    if (choice == Colours.Custom) onCustomColours()
-                },
-                leading = { ColoursOf(choice, appearance, dark) },
-            ) { RadioButton(chosen, onClick = null, Modifier.padding(end = 16.dp)) }
+fun SettingsBeside(page: SettingsPage, parts: SettingsParts, onOpen: (SettingsPage) -> Unit, onLeave: () -> Unit) = Row(Modifier.fillMaxSize()) {
+    Box(Modifier.width(300.dp)) { AllSettings(parts, open = page, onOpen, onLeave) }
+    val screens = rememberSaveableStateHolder()
+    AnimatedContent(
+        page,
+        Modifier.weight(1f),
+        transitionSpec = { slideTowards(if (targetState > initialState) 1 else -1) },
+        label = "settings page",
+    ) { shown ->
+        screens.SaveableStateProvider(shown.name) {
+            // The other pages are always within reach on the left.
+            SettingsScreen(shown, parts, onOpen, if (shown.above == SettingsPage.All) null else ({ onOpen(shown.above!!) }))
         }
     }
-    SectionTitle("Light or dark")
-    TitledChoices("Mode", Mode.entries, appearance.mode, Mode::label) { onChange { copy(mode = it) } }
-    SwitchRow("Pure black background", "In dark mode", appearance.pureBlack) { onChange { copy(pureBlack = it) } }
-    val strength = appearance.strengths.of(appearance.colours, dark)
-    StepSlider(
-        title = "Strength",
-        subtitle = if (appearance.colours == Colours.Monochrome) {
-            "How bold the black and white are"
-        } else {
-            "Colour in the bars and background"
-        },
-        choices = Strength.entries,
-        chosen = strength,
-        label = Strength::name,
-    ) { onChange { copy(strengths = strengths.with(colours, dark, it)) } }
-    DetailSettings(details, onDetails)
 }
 
-/** Two overlapping circles in the colours that a choice would bring. */
 @Composable
-private fun ColoursOf(choice: Colours, appearance: Appearance, dark: Boolean) {
-    val context = LocalContext.current
-    val example = remember(choice, dark, appearance, context) {
-        if (choice == Colours.Custom) {
-            colourOf(appearance.custom.main) to colourOf(appearance.custom.second)
-        } else {
-            schemeFor(appearance.copy(colours = choice), dark, context).let {
-                it.primary to if (choice == Colours.Monochrome) it.surfaceContainerHighest else it.primaryContainer
+fun SettingsScreen(page: SettingsPage, parts: SettingsParts, onOpen: (SettingsPage) -> Unit, onUp: (() -> Unit)?) {
+    if (page == SettingsPage.All) return AllSettings(parts, open = null, onOpen, onUp)
+    SettingsFrame(page.title, onUp) {
+        when (page) {
+            SettingsPage.All -> Unit
+            SettingsPage.Look -> LookSettings(parts.settings) { onOpen(SettingsPage.CustomColours) }
+            SettingsPage.CustomColours -> CustomColoursSettings(parts.settings, parts.announce)
+            SettingsPage.HomeAndTabs -> HomeAndTabsSettings(parts.settings, parts.onTabs)
+            SettingsPage.NowPlaying -> NowPlayingSettings(parts.settings)
+            SettingsPage.Lyrics -> LyricsSettings(parts.settings)
+            SettingsPage.Playback -> PlaybackSettings(parts.settings)
+            SettingsPage.QueueAndGestures -> QueueAndGesturesSettings(parts.settings)
+            SettingsPage.MusicAndBackup -> MusicAndBackupSettings(parts)
+        }
+    }
+}
+
+/** Whether a page has room for the names of settings on the left and what to choose on the right. */
+val LocalWidePage = compositionLocalOf { false }
+
+/** What every page shares: a way up and the title on one line, and one column that scrolls. */
+@Composable
+fun SettingsFrame(title: String, onUp: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenTop(title, onUp)
+        BoxWithConstraints(Modifier.weight(1f)) {
+            CompositionLocalProvider(LocalWidePage provides (maxWidth >= 640.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), content = content)
             }
         }
     }
-    TwoCircles(example.first, example.second)
+
+/** A large title, with an arrow in front of it when there is somewhere to go back to. */
+@Composable
+fun ScreenTop(title: String, onUp: (() -> Unit)?) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onUp == null) 20.dp else 4.dp, end = 20.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (onUp != null) SymbolButton(R.drawable.ic_back, "Back", onClick = onUp)
+    Text(
+        title,
+        Modifier.semantics { heading() },
+        // The longest ones get a little smaller instead of taking a second line.
+        autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 28.sp),
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
-fun colourOf(rgb: Int) = Color(0xFF000000 or rgb.toLong())
-
+/** Every page with what is chosen there. [open] is the one beside this list, if there is one. */
 @Composable
-fun TwoCircles(pair: ColourPair) = TwoCircles(colourOf(pair.main), colourOf(pair.second))
-
-@Composable
-private fun TwoCircles(main: Color, second: Color) {
-    // A thin edge keeps a colour visible that is the same as what is behind it.
-    val edge = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-    Canvas(Modifier.size(width = 44.dp, height = 28.dp)) {
-        val radius = size.height / 2
-        for ((colour, x) in listOf(second to size.width - radius, main to radius)) {
-            drawCircle(edge, radius, Offset(x, radius))
-            drawCircle(colour, radius - 1.dp.toPx(), Offset(x, radius))
+private fun AllSettings(parts: SettingsParts, open: SettingsPage?, onOpen: (SettingsPage) -> Unit, onUp: (() -> Unit)?) {
+    val appearance by parts.settings.appearance.collectAsState()
+    val details by parts.settings.details.collectAsState()
+    val tabs by parts.settings.tabs.collectAsState()
+    val home by parts.settings.home.collectAsState()
+    val roots by parts.library.roots.collectAsState()
+    val ignored = ignoredInside(parts.library)
+    val songs by parts.library.songs.collectAsState()
+    SettingsFrame(SettingsPage.All.title, onUp) {
+        UpdateCard(parts.updates, onHome = false)
+        for (page in SettingsPage.entries.filter { it.above == SettingsPage.All }) {
+            val chosen = open == page || open?.above == page
+            ItemRow(
+                title = page.title,
+                subtitle = when (page) {
+                    SettingsPage.Look -> "${appearance.colours.label}, ${appearance.mode.label.lowercase()}"
+                    SettingsPage.HomeAndTabs ->
+                        "${count(home.parts.size, "part")} on Home, ${count(tabs.size, "tab")}"
+                    SettingsPage.NowPlaying -> "Cover, buttons, progress bar"
+                    SettingsPage.Lyrics -> "${details.lyricsSize.words} text, ${details.glide.words.lowercase()} scrolling"
+                    SettingsPage.Playback -> "Pausing, loudness, crossfade"
+                    SettingsPage.QueueAndGestures -> when (details.songTap) {
+                        SongTap.PlayFromThere -> "Tap plays from there"
+                        SongTap.PlayNext -> "Tap plays next"
+                        SongTap.AddToQueue -> "Tap adds to the queue"
+                    }
+                    SettingsPage.MusicAndBackup -> listOfNotNull(
+                        folders(roots.size),
+                        ignored.size.takeIf { it > 0 }?.let { "$it ignored" },
+                        songs(songs?.size ?: 0),
+                    ).joinToString(", ")
+                    else -> ""
+                },
+                modifier = if (open == null) Modifier else Modifier.semantics { selected = chosen },
+                highlighted = chosen,
+                onClick = { onOpen(page) },
+                leading = { IconTile(page.icon) },
+            )
         }
     }
+}
+
+/** The ignored folders that are in a music folder. The others have no effect. */
+@Composable
+fun ignoredInside(library: Library): List<String> {
+    val roots by library.roots.collectAsState()
+    val all by library.ignored.collectAsState()
+    return remember(roots, all) { all.filter { isInsideAny(it, roots) } }
 }
 
 @Composable
@@ -288,19 +249,55 @@ fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean)
     }
 }
 
+/** One of a few, with what they mean. */
 @Composable
-fun <T> TitledChoices(title: String, choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) =
-    Column(Modifier.padding(horizontal = 20.dp)) {
-        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
-        Choices(choices, chosen, label, onChoose)
+fun RadioRow(title: String, subtitle: String, chosen: Boolean, leading: (@Composable () -> Unit)? = null, onChoose: () -> Unit) = ItemRow(
+    title = title,
+    subtitle = subtitle,
+    modifier = Modifier.semantics {
+        selected = chosen
+        role = Role.RadioButton
+    },
+    highlighted = chosen,
+    onClick = onChoose,
+    leading = leading,
+) { RadioButton(chosen, onClick = null, Modifier.padding(end = 16.dp)) }
+
+/** The name of a setting, and below it or on the right where it is chosen. */
+@Composable
+private fun Setting(title: String, subtitle: String?, value: String?, control: @Composable () -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    val about = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            if (value != null) Text(value, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (subtitle != null) Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
+    if (LocalWidePage.current) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { about() }
+            Spacer(Modifier.width(24.dp))
+            Box(Modifier.width(400.dp)) { control() }
+        }
+    } else {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
+            about()
+            control()
+        }
+    }
+}
+
+@Composable
+fun <T> TitledChoices(title: String, choices: List<T>, chosen: T, label: (T) -> String, subtitle: String? = null, onChoose: (T) -> Unit) =
+    Setting(title, subtitle, null) { Choices(choices, chosen, label, onChoose) }
 
 /** A joined row of buttons, of which one is chosen. */
 @Composable
-fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
+fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit, small: Boolean = false) {
     val colours = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).selectableGroup(),
+        Modifier.fillMaxWidth().padding(vertical = if (small) 4.dp else 8.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         choices.forEachIndexed { index, choice ->
@@ -310,7 +307,7 @@ fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T)
             Box(
                 Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .height(if (small) 36.dp else 44.dp)
                     .clip(joined(start = index == 0, end = index == choices.lastIndex))
                     .background(background)
                     .clickable(role = Role.RadioButton) { onChoose(choice) }
@@ -320,7 +317,7 @@ fun <T> Choices(choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T)
                 Text(
                     label(choice),
                     color = content,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -339,13 +336,8 @@ fun <T> StepSlider(
     chosen: T,
     label: (T) -> String,
     onChoose: (T) -> Unit,
-) = Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+) = Setting(title, subtitle, label(chosen)) {
     val colours = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(label(chosen), color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    }
-    if (subtitle != null) Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     val last = choices.lastIndex
     val slider = remember { SliderState(choices.indexOf(chosen).toFloat(), steps = last - 1, trackRange = 0f..last.toFloat()) }
     SideEffect { slider.value = choices.indexOf(chosen).toFloat() }

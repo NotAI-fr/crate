@@ -56,10 +56,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.crate.player.R
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.settings.BarShape
+import app.crate.player.settings.PlayerButton
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -341,3 +343,13 @@ fun Wave(fraction: Float, playing: Boolean) {
         drawRoundRect(played, Offset(mark - line / 2, 0f), Size(line, size.height), CornerRadius(line / 2))
     }
 }
+
+val PlayerButton.icon: Int
+    get() = when (this) {
+        PlayerButton.Shuffle -> R.drawable.ic_shuffle
+        PlayerButton.Repeat -> R.drawable.ic_repeat
+        PlayerButton.Consume -> R.drawable.ic_consume
+        PlayerButton.Like -> R.drawable.ic_heart
+        PlayerButton.Lyrics -> R.drawable.ic_lyrics
+        PlayerButton.Queue -> R.drawable.ic_queue
+    }

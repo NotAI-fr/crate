@@ -36,9 +36,13 @@ fun schemeFor(appearance: Appearance, dark: Boolean, context: Context): ColorSch
 private class Spread(val bar: Float, val soft: Float)
 
 private fun spread(strength: Strength) = when (strength) {
+    Strength.VeryLow -> Spread(0.1f, 0.3f)
     Strength.Low -> Spread(0.22f, 0.42f)
+    Strength.FairlyLow -> Spread(0.32f, 0.52f)
     Strength.Medium -> Spread(0.42f, 0.62f)
+    Strength.FairlyHigh -> Spread(0.54f, 0.73f)
     Strength.High -> Spread(0.66f, 0.84f)
+    Strength.VeryHigh -> Spread(0.78f, 0.95f)
 }
 
 /** Android's own wallpaper colours. Medium leaves the background as Android hands it out. */
@@ -46,8 +50,23 @@ private fun wallpaperScheme(context: Context, dark: Boolean, strength: Strength,
     val given = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     val surface = when {
         black -> Color.Black
-        strength == Strength.Low -> mix(given.surface, greyLike(given.surface), 0.7f)
-        strength == Strength.High -> mix(given.surface, given.primaryContainer, if (dark) 0.16f else 0.3f)
+        strength < Strength.Medium -> mix(
+            given.surface,
+            greyLike(given.surface),
+            when (strength) {
+                Strength.VeryLow -> 1f
+                Strength.Low -> 0.7f
+                else -> 0.35f
+            },
+        )
+        strength > Strength.Medium -> {
+            val much = when (strength) {
+                Strength.FairlyHigh -> 0.5f
+                Strength.High -> 1f
+                else -> 1.5f
+            }
+            mix(given.surface, given.primaryContainer, much * if (dark) 0.16f else 0.3f)
+        }
         else -> given.surface
     }
     val spread = spread(strength)
@@ -66,9 +85,13 @@ fun customScheme(pair: ColourPair, dark: Boolean, strength: Strength, black: Boo
     val main = Color(0xFF000000 or pair.main.toLong())
     val second = Color(0xFF000000 or pair.second.toLong())
     val tint = when (strength) {
+        Strength.VeryLow -> 0f
         Strength.Low -> 0.025f
+        Strength.FairlyLow -> if (dark) 0.047f else 0.037f
         Strength.Medium -> if (dark) 0.07f else 0.05f
+        Strength.FairlyHigh -> if (dark) 0.11f else 0.09f
         Strength.High -> if (dark) 0.15f else 0.13f
+        Strength.VeryHigh -> if (dark) 0.21f else 0.2f
     }
     val base = if (dark) Color(0xFF0C0D10) else Color(0xFFFBFBFD)
     val surface = if (black) Color.Black else mix(base, second, tint)
@@ -105,23 +128,7 @@ fun customScheme(pair: ColourPair, dark: Boolean, strength: Strength, black: Boo
 
 /** Greys from the brief, all of them without a tint. */
 fun monochromeScheme(dark: Boolean, strength: Strength, black: Boolean): ColorScheme {
-    val greys = when (strength) {
-        Strength.Low -> if (dark) {
-            Greys(0xC9, 0x1E, 0x50, 0xE4, 0x26, 0x4A, 0xD6, 0xAB)
-        } else {
-            Greys(0x66, 0xFF, 0xCA, 0x2B, 0xE9, 0xC6, 0x33, 0x5A)
-        }
-        Strength.Medium -> if (dark) {
-            Greys(0xF2, 0x12, 0x42, 0xFF, 0x14, 0x35, 0xE4, 0xA0)
-        } else {
-            Greys(0x45, 0xFF, 0xD6, 0x2A, 0xF5, 0xCD, 0x26, 0x5C)
-        }
-        Strength.High -> if (dark) {
-            Greys(0xFF, 0x0A, 0x33, 0xFF, 0x09, 0x2A, 0xF4, 0xA6)
-        } else {
-            Greys(0x00, 0xFF, 0xD2, 0x00, 0xFF, 0xCF, 0x0A, 0x57)
-        }
-    }
+    val greys = greysFor(strength, dark)
     return scheme(
         dark = dark,
         // The strength is already in the greys.
@@ -138,6 +145,48 @@ fun monochromeScheme(dark: Boolean, strength: Strength, black: Boolean): ColorSc
         onInverse = if (dark) grey(0x14) else grey(0xF5),
         inversePrimary = if (dark) grey(0x14) else grey(0xF5),
     )
+}
+
+private fun between(a: Strength, b: Strength, dark: Boolean): Greys {
+    val one = greysFor(a, dark)
+    val other = greysFor(b, dark)
+    fun half(of: (Greys) -> Int) = (of(one) + of(other)) / 2
+    return Greys(
+        half(Greys::primary), half(Greys::onPrimary), half(Greys::container), half(Greys::onContainer),
+        half(Greys::surface), half(Greys::highest), half(Greys::text), half(Greys::dim),
+    )
+}
+
+private fun greysFor(strength: Strength, dark: Boolean): Greys = when (strength) {
+    // Even softer than what the brief has, and still readable.
+    Strength.VeryLow -> if (dark) {
+        Greys(0xC2, 0x24, 0x56, 0xEA, 0x2E, 0x52, 0xD2, 0xB8)
+    } else {
+        Greys(0x6A, 0xFF, 0xC2, 0x2E, 0xE1, 0xBE, 0x36, 0x50)
+    }
+    Strength.FairlyLow -> between(Strength.Low, Strength.Medium, dark)
+    Strength.FairlyHigh -> between(Strength.Medium, Strength.High, dark)
+    // As far as black and white go.
+    Strength.VeryHigh -> if (dark) {
+        Greys(0xFF, 0x00, 0x3A, 0xFF, 0x00, 0x30, 0xFF, 0xB4)
+    } else {
+        Greys(0x00, 0xFF, 0xC4, 0x00, 0xFF, 0xC0, 0x00, 0x42)
+    }
+    Strength.Low -> if (dark) {
+        Greys(0xC9, 0x1E, 0x50, 0xE4, 0x26, 0x4A, 0xD6, 0xAB)
+    } else {
+        Greys(0x66, 0xFF, 0xCA, 0x2B, 0xE9, 0xC6, 0x33, 0x5A)
+    }
+    Strength.Medium -> if (dark) {
+        Greys(0xF2, 0x12, 0x42, 0xFF, 0x14, 0x35, 0xE4, 0xA0)
+    } else {
+        Greys(0x45, 0xFF, 0xD6, 0x2A, 0xF5, 0xCD, 0x26, 0x5C)
+    }
+    Strength.High -> if (dark) {
+        Greys(0xFF, 0x0A, 0x33, 0xFF, 0x09, 0x2A, 0xF4, 0xA6)
+    } else {
+        Greys(0x00, 0xFF, 0xD2, 0x00, 0xFF, 0xCF, 0x0A, 0x57)
+    }
 }
 
 private class Greys(

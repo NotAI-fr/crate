@@ -16,6 +16,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import app.crate.player.settings.BarShape
 import app.crate.player.settings.Blur
+import app.crate.player.settings.Arranged
+import app.crate.player.settings.Behaviour
+import app.crate.player.settings.Loudness
+import app.crate.player.settings.PlayerButton
+import app.crate.player.settings.SongSwipe
+import app.crate.player.settings.SongTap
 import app.crate.player.settings.Corners
 import app.crate.player.settings.Details
 import app.crate.player.settings.Glide
@@ -64,27 +70,62 @@ class DetailSettingsTest : ScreenTest() {
 
     @Test
     fun everyChoiceIsRemembered() {
-        button("Settings").performClick()
-        screen.onNodeWithText("Appearance").performClick()
-        for (part in listOf("Cover corners", "Tab names")) {
-            screen.onNodeWithText(part).performScrollTo()
-            save("details before $part")
+        fun page(name: String) {
+            screen.onNodeWithText(name).performClick()
+            screen.waitForIdle()
         }
-        slide("Cover blur", right = false)
+        fun switch(name: String) {
+            screen.onNodeWithText(name).performScrollTo().performClick()
+            screen.waitForIdle()
+        }
+        button("Settings").performClick()
+        page("Look")
+        screen.onAllNodes(hasText("Grid") and choice).let { grids ->
+            grids[0].performScrollTo().performClick()
+            grids[1].performScrollTo().performClick()
+        }
+        choose("Compact")
+        switch("Scroll long titles")
+        back()
+        page("Home & tabs")
+        switch("Tab names")
+        back()
+        page("Now playing")
         slide("Cover corners", right = true)
+        slide("Cover blur", right = false)
+        switch("Consume")
+        switch("Like")
         choose("Straight")
         choose("One line")
-        choose("Compact")
-        screen.onNodeWithText("Covers in the queue").performScrollTo().performClick()
+        save("details-changed")
+        back()
+        page("Lyrics")
         slide("Text size", right = true)
         choose("Centre")
         slide("Scrolling", right = true)
-        screen.onNodeWithText("Tab names").performScrollTo().performClick()
-        save("details-changed")
+        switch("Keep the screen on")
+        back()
+        page("Queue & gestures")
+        choose("Adds it to the queue")
+        screen.onAllNodes(hasText("Like") and choice)[0].performScrollTo().performClick()
+        screen.onAllNodes(hasText("Off") and choice)[1].performScrollTo().performClick()
+        switch("Covers in the queue")
+        save("gestures-changed")
+        back()
+        page("Playback")
+        switch("Bluetooth reconnects")
+        choose("Per album")
+        slide("Crossfade", right = true)
+        save("playback-changed")
         val wanted = Details(
             Blur.Off, Corners.Round, BarShape.Straight, InfoLines.One, RowSize.Compact, queueCovers = false,
-            LyricsSize.VeryLarge, LyricsPosition.Centre, Glide.VeryGentle, tabNames = false,
+            LyricsSize.VeryLarge, LyricsPosition.Centre, Glide.Slowest, tabNames = false, scrollTitles = false,
+            Arranged.Grid, Arranged.Grid, setOf(PlayerButton.Consume, PlayerButton.Like), keepScreenOn = true,
+            SongTap.AddToQueue, SongSwipe.Like, SongSwipe.Off,
         )
+        val behaviour = Behaviour(resumeOnReconnect = true, loudness = Loudness.PerAlbum, crossfadeSeconds = 10)
+        assertEquals(behaviour, settings.behaviour.value)
+        assertEquals(behaviour, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).behaviour.value)
         assertEquals(wanted, details)
         assertEquals(wanted, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).details.value)
     }
