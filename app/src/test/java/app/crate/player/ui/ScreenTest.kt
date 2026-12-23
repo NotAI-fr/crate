@@ -83,6 +83,7 @@ abstract class ScreenTest {
     private lateinit var database: SongDatabase
     private lateinit var covers: Covers
     private lateinit var playlistDatabase: PlaylistDatabase
+    protected lateinit var library: Library
     protected lateinit var playlists: Playlists
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
@@ -119,13 +120,13 @@ abstract class ScreenTest {
         )
         database = Room.inMemoryDatabaseBuilder(context, SongDatabase::class.java).allowMainThreadQueries().build()
         runBlocking { database.songs().save(songs + moreSongs(folder.parentFile!!)) }
-        val library = Library(
+        library = Library(
             scope, database.songs(), covers, context.getSharedPreferences("ui", Context.MODE_PRIVATE),
             reader = { FileTags() }, hasAccess = { true },
         )
         library.addRoot(folder.parent!!)
         playlistDatabase = Room.inMemoryDatabaseBuilder(context, PlaylistDatabase::class.java).allowMainThreadQueries().build()
-        playlists = Playlists(scope, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle })
+        playlists = Playlists(scope, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle }, library.ignored)
         val player = TestExoPlayerBuilder(context).build()
         queue = PlayQueue(player, scope, File(temp.root, "queue.json"))
         scope.launch { queue.restore(songs.associateBy { it.path }) }

@@ -28,7 +28,7 @@ sealed interface ScanState {
 }
 
 /**
- * The songs in the folders the user chose. Shows what was saved last time at once, then looks for
+ * The songs in the folders the user chose, without those in folders to ignore. Shows what was saved last time at once, then looks for
  * changes in the background and only opens files that are new or changed.
  */
 class Library(
@@ -41,8 +41,21 @@ class Library(
     /** Without access every folder looks empty, which must not wipe the library. */
     private val hasAccess: () -> Boolean,
 ) {
-    private val _roots = MutableStateFlow(savedRoots())
+    private val _roots = MutableStateFlow(savedFolders(ROOTS))
     val roots: StateFlow<List<String>> = _roots.asStateFlow()
+
+    private val _ignored = MutableStateFlow(savedFolders(IGNORED))
+
+    /** Folders to skip. Kept when the music folder around them is taken out, in case that comes back. */
+    val ignored: StateFlow<List<String>> = _ignored.asStateFlow()
+
+    private val _known = MutableStateFlow<Map<String, Song>?>(null)
+
+    /**
+     * [songs] and what was read before its folder was ignored. Those are kept, so that a queue can still
+     * have them and they are back at once when the folder is.
+     */
+    val known: StateFlow<Map<String, Song>?> = _known.asStateFlow()
 
     private val _songs = MutableStateFlow<Map<String, Song>?>(null)
 
@@ -56,12 +69,41 @@ class Library(
     private var lastScan: Long? = null
 
     init {
-        scope.launch { _songs.value = withContext(Dispatchers.IO) { dao.all() }.associateBy(Song::path) }
+        scope.launch { setKnown(withContext(Dispatchers.IO) { dao.all() }.associateBy(Song::path)) }
     }
 
-    fun addRoot(folder: String) = setRoots(addRoot(_roots.value, folder))
+    private fun setKnown(songs: Map<String, Song>) {
+        _known.value = songs
+        showSongs()
+    }
+
+    @Synchronized
+    private fun showSongs() {
+        val ignored = _ignored.value
+        _songs.value = _known.value?.let { known ->
+            if (ignored.isEmpty()) known else known.filterKeys { !isInsideAny(it, ignored) }
+        }
+    }
+
+    fun addRoot(folder: String) {
+        // Choosing a folder says more than having ignored it, or one around it, before.
+        setIgnored(_ignored.value.filterNot { isInside(folder, it) })
+        setRoots(addFolder(_roots.value, folder))
+    }
 
     fun removeRoot(folder: String) = setRoots(_roots.value - folder)
+
+    fun ignore(folder: String) = setIgnored(addFolder(_ignored.value, folder))
+
+    fun stopIgnoring(folder: String) = setIgnored(_ignored.value - folder)
+
+    private fun setIgnored(folders: List<String>) {
+        if (folders == _ignored.value) return
+        settings.edit { putString(IGNORED, JSONArray(folders).toString()) }
+        _ignored.value = folders
+        showSongs()
+        rescan()
+    }
 
     private fun setRoots(roots: List<String>) {
         if (roots == _roots.value) return
@@ -70,8 +112,8 @@ class Library(
         rescan()
     }
 
-    private fun savedRoots(): List<String> {
-        val saved = JSONArray(settings.getString(ROOTS, "[]"))
+    private fun savedFolders(key: String): List<String> {
+        val saved = JSONArray(settings.getString(key, "[]"))
         return List(saved.length(), saved::getString)
     }
 
@@ -85,10 +127,12 @@ class Library(
         if (!hasAccess()) return
         val previous = job
         lastScan = SystemClock.elapsedRealtime()
+        // At once, so that nobody takes the songs for complete when folders were just changed.
+        _scan.value = ScanState.Looking
         job = scope.launch {
             previous?.cancelAndJoin()
             try {
-                scan(_roots.value)
+                scan(_roots.value, _ignored.value)
             } finally {
                 _scan.value = ScanState.Idle
             }
@@ -97,18 +141,18 @@ class Library(
 
     private class Changed(val file: File, val size: Long, val modified: Long)
 
-    private suspend fun scan(roots: List<String>) {
-        val known = songs.filterNotNull().first()
+    private suspend fun scan(roots: List<String>, ignored: List<String>) {
+        val known = this.known.filterNotNull().first()
         _scan.value = ScanState.Looking
 
         val gone = mutableListOf<String>()
         val undated = mutableListOf<Song>()
         val changed = withContext(Dispatchers.IO) {
-            val found = findSongs(roots.map(::File))
+            val found = findSongs(roots.map(::File), ignored.toSet())
             val present = found.songs.mapTo(HashSet(), File::getPath)
             known.keys.filterTo(gone) { path ->
-                roots.none { isInside(path, it) } ||
-                    (path !in present && found.unreadable.none { isInside(path, it.path) })
+                !isInsideAny(path, roots) ||
+                    (path !in present && !isInsideAny(path, ignored) && found.unreadable.none { isInside(path, it.path) })
             }
             // From before Crate kept this.
             known.values.filter { it.added == 0L && it.path in present }
@@ -120,11 +164,11 @@ class Library(
         }
         if (gone.isNotEmpty()) {
             withContext(Dispatchers.IO) { gone.chunked(500).forEach { dao.delete(it) } }
-            _songs.value = known - gone.toSet()
+            setKnown(known - gone.toSet())
         }
         if (undated.isNotEmpty()) {
             withContext(Dispatchers.IO) { dao.save(undated) }
-            _songs.value = _songs.value.orEmpty() + undated.associateBy(Song::path)
+            setKnown(_known.value.orEmpty() + undated.associateBy(Song::path))
         }
 
         val done = AtomicInteger()
@@ -146,17 +190,18 @@ class Library(
                 }.awaitAll().flatten()
             }
             withContext(Dispatchers.IO) { dao.save(read) }
-            _songs.value = _songs.value.orEmpty() + read.associateBy(Song::path)
+            setKnown(_known.value.orEmpty() + read.associateBy(Song::path))
         }
 
         if (gone.isNotEmpty() || changed.isNotEmpty()) {
-            val used = _songs.value.orEmpty().values.mapNotNullTo(HashSet(), Song::cover)
+            val used = _known.value.orEmpty().values.mapNotNullTo(HashSet(), Song::cover)
             withContext(Dispatchers.IO) { covers.deleteExcept(used) }
         }
     }
 
     private companion object {
         const val ROOTS = "musicFolders"
+        const val IGNORED = "ignoredFolders"
         const val STALE_MS = 5 * 60 * 1000L
         const val BATCH = 48
         const val READERS = 3

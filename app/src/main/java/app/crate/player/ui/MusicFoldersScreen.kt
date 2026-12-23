@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,23 +36,21 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The folders Crate looks in. It never looks anywhere else. */
+/** The folders Crate looks in, and which ones inside them it skips. It never looks anywhere else. */
 @Composable
 fun MusicFoldersScreen(
     roots: List<String>,
+    ignored: List<String>,
     songCount: Int,
     scan: ScanState,
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
+    onIgnore: () -> Unit,
+    onStopIgnoring: (String) -> Unit,
     onRescan: () -> Unit,
     onUp: () -> Unit,
 ) = SettingsFrame(SettingsPage.MusicFolders, onUp) {
-    Text(
-        "Crate only looks inside these folders.",
-        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    Explanation("Crate only looks inside these folders.")
     roots.forEach { root ->
         ItemRow(
             title = root.substringAfterLast('/'),
@@ -66,6 +65,21 @@ fun MusicFoldersScreen(
         title = "Add a folder",
         subtitle = "",
         onClick = onAdd,
+        leading = { IconTile(R.drawable.ic_add) },
+    )
+    SectionTitle("Ignored folders")
+    Explanation("Crate skips these. If you stop ignoring a folder, its songs return to your likes and playlists.")
+    ignored.forEach { folder ->
+        ItemRow(
+            title = folder.substringAfterLast('/'),
+            subtitle = folder,
+            leading = { IconTile(R.drawable.ic_folder) },
+        ) { SymbolButton(R.drawable.ic_close, "Stop ignoring $folder") { onStopIgnoring(folder) } }
+    }
+    ItemRow(
+        title = "Ignore a folder",
+        subtitle = "",
+        onClick = onIgnore,
         leading = { IconTile(R.drawable.ic_add) },
     )
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -83,6 +97,14 @@ fun MusicFoldersScreen(
 }
 
 @Composable
+private fun Explanation(text: String) = Text(
+    text,
+    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodyMedium,
+)
+
+@Composable
 fun ScreenTitle(title: String, subtitle: String) = Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
     Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
     Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -96,21 +118,87 @@ private fun storages(context: Context): List<Storage> =
         volume.directory?.let { Storage(volume.getDescription(context), it.path) }
     }
 
-/** Lets the user walk through the phone's folders and choose one. */
+/** What the user is choosing a folder for. */
+enum class Picking { Music, Ignored }
+
+/** Lets the user walk through the phone's folders and choose one with music. */
 @Composable
 fun FolderPicker(onPick: (String) -> Unit, onCancel: (() -> Unit)?) {
     val context = LocalContext.current
     val storages = remember { storages(context) }
     val phoneStorage = remember { Environment.getExternalStorageDirectory().path }
-    // Null is the choice between phone storage and SD card, skipped when there is only one.
-    val top = storages.singleOrNull()?.path
+    FolderPicker(
+        starts = storages,
+        startIcon = R.drawable.ic_storage,
+        title = { here ->
+            when (here) {
+                null -> "Where is your music?"
+                phoneStorage -> "Choose your music folder"
+                else -> null
+            }
+        },
+        subtitle = { here ->
+            when (here) {
+                null -> "Choose a storage, then a folder."
+                phoneStorage -> "Tap the folder that holds your music. Crate won't look anywhere else."
+                else -> null
+            }
+        },
+        button = "Use this folder",
+        // All of the phone's storage would bring in ringtones and voice messages.
+        canPick = { it != phoneStorage },
+        onPick = onPick,
+        onCancel = onCancel,
+    )
+}
+
+/** Lets the user choose a folder inside the music folders that isn't ignored yet. */
+@Composable
+fun IgnoredFolderPicker(roots: List<String>, ignored: List<String>, onPick: (String) -> Unit, onCancel: () -> Unit) {
+    val starts = remember(roots) { roots.map { Storage(it.substringAfterLast('/'), it) } }
+    val title = "Choose a folder to ignore"
+    FolderPicker(
+        starts = starts,
+        startIcon = R.drawable.ic_folder_filled,
+        title = { here -> title.takeIf { here == null || here == roots.singleOrNull() } },
+        subtitle = { here ->
+            when (here) {
+                null -> "Open a music folder, then the folder to skip."
+                roots.singleOrNull() -> "Open the folder that Crate should skip."
+                else -> null
+            }
+        },
+        button = "Ignore this folder",
+        hidden = ignored,
+        // A whole music folder can be taken out of the list instead.
+        canPick = { it !in roots },
+        onPick = onPick,
+        onCancel = onCancel,
+    )
+}
+
+@Composable
+private fun FolderPicker(
+    starts: List<Storage>,
+    @DrawableRes startIcon: Int,
+    /** For the folder that is open, or null for the choice between [starts]. When null, the folder's name and path. */
+    title: (String?) -> String?,
+    subtitle: (String?) -> String?,
+    button: String,
+    canPick: (String) -> Boolean,
+    onPick: (String) -> Unit,
+    onCancel: (() -> Unit)?,
+    hidden: List<String> = emptyList(),
+) {
+    // Null is the choice between several, such as phone storage and SD card. Skipped when there is only one.
+    val top = starts.singleOrNull()?.path
     var open by rememberSaveable { mutableStateOf(top) }
     val here = open
     val inside by produceState(emptyList<File>(), here) {
         value = emptyList()
         value = withContext(Dispatchers.IO) {
             here?.let(::File)?.listFiles().orEmpty()
-                .filter { !it.name.startsWith(".") && it.isDirectory }
+                .filter { !it.name.startsWith(".") && it.path !in hidden && it.isDirectory }
                 .sortedWith { a, b -> naturalOrder.compare(a.name, b.name) }
         }
     }
@@ -118,29 +206,21 @@ fun FolderPicker(onPick: (String) -> Unit, onCancel: (() -> Unit)?) {
     BackHandler(enabled = !atTop || onCancel != null) {
         open = when {
             atTop -> return@BackHandler onCancel!!()
-            storages.any { it.path == here } -> null
+            starts.any { it.path == here } -> null
             else -> here!!.substringBeforeLast('/')
         }
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().centred()) {
-        val storage = storages.find { it.path == here }
+        val start = starts.find { it.path == here }
         ScreenTitle(
-            title = when {
-                here == null -> "Where is your music?"
-                here == phoneStorage -> "Choose your music folder"
-                else -> storage?.name ?: here.substringAfterLast('/')
-            },
-            subtitle = when (here) {
-                null -> "Choose a storage, then a folder."
-                phoneStorage -> "Tap the folder that holds your music. Crate won't look anywhere else."
-                else -> here
-            },
+            title = title(here) ?: start?.name ?: here.orEmpty().substringAfterLast('/'),
+            subtitle = subtitle(here) ?: here.orEmpty(),
         )
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (here == null) {
-                items(storages, key = { it.path }) {
-                    ItemRow(it.name, "", onClick = { open = it.path }, leading = { IconTile(R.drawable.ic_storage) })
+                items(starts, key = { it.path }) {
+                    ItemRow(it.name, "", onClick = { open = it.path }, leading = { IconTile(startIcon) })
                 }
             } else {
                 items(inside, key = { it.path }) {
@@ -151,12 +231,11 @@ fun FolderPicker(onPick: (String) -> Unit, onCancel: (() -> Unit)?) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!atTop || onCancel != null) {
                 TextButton({
-                    if (atTop) onCancel!!() else open = if (storage != null) null else here!!.substringBeforeLast('/')
+                    if (atTop) onCancel!!() else open = if (start != null) null else here!!.substringBeforeLast('/')
                 }) { Text(if (atTop) "Cancel" else "Back") }
             }
-            // All of the phone's storage would bring in ringtones and voice messages.
-            if (here != null && here != phoneStorage) {
-                Button({ onPick(here) }, Modifier.padding(start = 12.dp).weight(1f)) { Text("Use this folder") }
+            if (here != null && canPick(here)) {
+                Button({ onPick(here) }, Modifier.padding(start = 12.dp).weight(1f)) { Text(button) }
             }
         }
     }

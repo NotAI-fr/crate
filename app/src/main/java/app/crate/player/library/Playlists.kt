@@ -29,7 +29,8 @@ class AllPlaylists(val liked: Playlist, val own: List<Playlist>) {
 
 /**
  * Likes and playlists. A song that has gone keeps its place out of sight, so that it is back in the
- * lists when the file is. When it turns up elsewhere it is recognised by its tags. Main thread only.
+ * lists when the file is, or when its folder is no longer ignored. When it turns up elsewhere it is
+ * recognised by its tags. Main thread only.
  */
 class Playlists(
     private val scope: CoroutineScope,
@@ -37,8 +38,12 @@ class Playlists(
     songs: Flow<Map<String, Song>?>,
     /** Whether the library is complete. During a scan, a song that moved can't be told from a copy. */
     complete: Flow<Boolean>,
+    /** Folders to ignore. Songs in there haven't moved, so they aren't looked for elsewhere. */
+    ignored: Flow<List<String>>,
 ) {
     private data class Stored(val name: String, val entries: List<SavedEntry>)
+
+    private class Known(val lists: Map<Long, Stored>, val library: Map<String, Song>, val complete: Boolean, val ignored: List<String>)
 
     /** By id. Null until it is loaded. */
     private val stored = MutableStateFlow<Map<Long, Stored>?>(null)
@@ -62,11 +67,12 @@ class Playlists(
             }
         }
         scope.launch {
-            combine(stored.filterNotNull(), songs.filterNotNull(), complete.distinctUntilChanged(), ::Triple)
-                .collectLatest { (lists, library, isComplete) ->
+            combine(stored.filterNotNull(), songs.filterNotNull(), complete.distinctUntilChanged(), ignored, ::Known)
+                .collectLatest { now ->
+                    val lists = now.lists
                     val (found, shown) = withContext(Dispatchers.Default) {
-                        val found = if (isComplete) lists.findAgain(library) else lists
-                        found to found.toPlaylists(library)
+                        val found = if (now.complete) lists.findAgain(now.library, now.ignored) else lists
+                        found to found.toPlaylists(now.library)
                     }
                     _all.value = shown
                     // Something may have changed while this was busy. Then it runs again anyway.
@@ -154,14 +160,14 @@ class Playlists(
     private fun Song.toEntry(playlist: Long) = SavedEntry(playlist, 0, path, title, artist, album, durationMs)
 
     /** Points entries at where their songs are now, and keeps up with corrected tags. */
-    private fun Map<Long, Stored>.findAgain(library: Map<String, Song>): Map<Long, Stored> {
+    private fun Map<Long, Stored>.findAgain(library: Map<String, Song>, ignored: List<String>): Map<Long, Stored> {
         // Most of the time nothing has moved.
         val byTitle by lazy(LazyThreadSafetyMode.NONE) { library.values.groupBy { it.title } }
         return mapValues { (id, list) ->
             val taken = list.entries.mapTo(HashSet()) { it.path }
             list.copy(
                 entries = list.entries.map { entry ->
-                    val song = library[entry.path] ?: byTitle[entry.title].orEmpty().find {
+                    val song = library[entry.path] ?: if (isInsideAny(entry.path, ignored)) null else byTitle[entry.title].orEmpty().find {
                         it.artist == entry.artist && it.album == entry.album &&
                             abs(it.durationMs - entry.durationMs) < 2000 && taken.add(it.path)
                     }
