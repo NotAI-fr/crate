@@ -18,6 +18,7 @@ import app.crate.player.library.Song
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -311,7 +312,8 @@ class PlayQueue(
 
     /**
      * Shows new titles, covers and so on, and makes sure that a song whose file was changed is read
-     * again. The one that is playing isn't disturbed: it uses the new file the next time.
+     * again. The one that is playing goes over to the new file when it got longer or shorter. If it is
+     * past the new end, or still as long, it isn't disturbed and uses the new file the next time.
      */
     fun follow(library: Map<String, Song>) {
         this.library = library
@@ -330,6 +332,10 @@ class PlayQueue(
         if (index != player.currentMediaItemIndex) return player.replaceMediaItem(index, new.toMediaItem(item.mediaId))
         val sameFile = new.size == old.size && new.modified == old.modified
         if (sameFile || !player.playWhenReady || player.playbackState == Player.STATE_IDLE) return useLatest(index, player.currentPosition, reload = !sameFile)
+        val position = player.currentPosition
+        val cut = new.durationMs > 0 && abs(new.durationMs - old.durationMs) >= 500
+        // The file can be written over while the player reads it, so what is left of the old one may never be heard.
+        if (cut && position < new.durationMs - 1000) return useLatest(index, position)
         outdated = item.mediaId
         // It still sounds the way it did.
         val shown = new.copy(size = old.size, modified = old.modified, durationMs = old.durationMs, bitrate = old.bitrate, sampleRate = old.sampleRate)
