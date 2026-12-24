@@ -164,9 +164,9 @@ fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier, tint: Color =
 val LocalDetails = compositionLocalOf { Details() }
 
 @Composable
-fun SectionTitle(text: String) = Text(
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
     text,
-    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
     color = MaterialTheme.colorScheme.primary,
     style = MaterialTheme.typography.labelLarge,
 )
@@ -231,9 +231,9 @@ fun RowScope.BigButton(
     }
 }
 
-/** A wide button that leads to a page of its own, with how much is there. */
+/** A wide button that leads to a page of its own, with how much is there unless that says little. */
 @Composable
-fun LinkButton(label: String, @DrawableRes icon: Int, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun LinkButton(label: String, @DrawableRes icon: Int, count: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Row(
         modifier
@@ -249,7 +249,7 @@ fun LinkButton(label: String, @DrawableRes icon: Int, count: Int, modifier: Modi
         Symbol(icon, Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("$count", color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        if (count != null) Text("$count", color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Symbol(R.drawable.ic_chevron, Modifier.padding(start = 4.dp).size(22.dp))
     }
 }
