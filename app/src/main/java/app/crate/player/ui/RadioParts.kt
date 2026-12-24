@@ -24,7 +24,10 @@ import app.crate.player.settings.Analyse
 import app.crate.player.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val NOTICED_MS = 400L
 
 /** Starts a radio, or says why there is none. */
 class Tuner(
@@ -33,6 +36,8 @@ class Tuner(
     private val scope: CoroutineScope,
     private val announce: Announce,
     private val insist: Announce,
+    /** Shows a message until this is cancelled. */
+    private val keepSaying: suspend (String) -> Unit,
     private val onTooSoon: (Song) -> Unit,
 ) {
     private var tuning: Job? = null
@@ -41,7 +46,17 @@ class Tuner(
         // The last one that was asked for counts.
         tuning?.cancel()
         tuning = scope.launch {
-            when (val found = radio.from(song)) {
+            // A song that isn't analysed yet takes a while, and without a word it would look as if nothing happened.
+            val waiting = launch {
+                delay(NOTICED_MS)
+                keepSaying("Analysing ${song.title} for its radio")
+            }
+            val found = try {
+                radio.from(song)
+            } finally {
+                waiting.cancel()
+            }
+            when (found) {
                 is Tuned.In -> announce("Radio from ${song.title}", queue.startRadio(song, found.songs))
                 Tuned.NotYet -> onTooSoon(song)
                 Tuned.Nothing -> insist("No radio for ${song.title}, it can't be analysed", null)
