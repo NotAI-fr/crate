@@ -95,4 +95,11 @@ class ShuffleTest {
             places.zipWithNext { a, b -> assertTrue("$places", b - a > 10) }
         }
     }
+
+    @Test
+    fun largeFoldersThatWereHeardBeforeCanBeShuffledEveryTime() {
+        val many = List(350) { "$it" }
+        val known = many.associateWith { Known(artist = "one", work = it, plays = it.toInt() % 7.0, lastAt = now - it.toInt() * day) }
+        for (kind in ShuffleKind.entries) repeat(500) { seed -> order(kind, known, seed, after = "3", songs = many) }
+    }
 }
