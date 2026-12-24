@@ -8,7 +8,7 @@ a not stupid android music player.
 
 <a href="https://github.com/NotAI-fr/crate/releases/latest/download/crate.apk"><img src="docs/pictures/download.svg" width="260" alt="Download the newest version for Android"></a>
 
-Android 12 or newer · [what's new](https://github.com/NotAI-fr/crate/releases)
+Android 12 or newer · [what's new](CHANGELOG.md)
 
 </div>
 
@@ -27,23 +27,57 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 
 <p align="center"><sub>The songs and covers in these pictures are made up.</sub></p>
 
-## What it does
+## Features
 
-- **Folders first.** Shuffle, play or queue any folder, with everything inside it. Pin your favourites to Home. Leave out folders you don't want to see.
-- **A queue you can see and change.** Drag songs around, swipe them away, or turn on Consume so songs leave the queue once they've played.
-- **Lyrics that scroll along,** from `.lrc` files next to your songs or from inside the songs. Lyrics without times show as plain text.
-- **Your music by artist and album too,** plus playlists, liked songs and one search for everything. Put a picture called `.artist.jpg` in an artist's folder to show it, or choose one in the app.
-- **Playlists as files.** Pick a folder, and Crate reads the `.m3u` and `.m3u8` playlists in it and saves yours there too.
-- **A listening history that stays with you.** Crate remembers what you play, only on your phone and in backups you make. Bring in your Last.fm history from a file, clear it, or turn it off.
-- **Three ways to shuffle.** Hold the shuffle button to choose: fully random, more of what you enjoy, or songs you haven't heard in a while.
-- **Song radio.** Start a radio from any song, and Crate plays songs of yours that sound like it. Autoplay does the same when your queue runs out, unless you turn it off. Crate listens through each song once for this, on your phone and while it's charging.
-- **Backup.** Save your likes, playlists, listening history, artist pictures and settings in one file, or only some of them, and get them back on another device.
-- **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
-- **Fits your screen.** Tablets and phones held sideways get their own layout.
-- **Your Home and tabs.** Choose what's on Home, which tabs are in the bottom bar, and in what order.
-- **Your way of playing.** Pick what tapping and swiping a song does, blend songs into each other, or even out how loud they are.
+Features marked **1.0** are finished but not in the download yet. They come with the next version.
+
+**Playing**
+- Shuffle, play or queue a whole folder, album, artist or playlist
+- A queue you can reorder, with the songs you've already played above it
+- Consume: songs leave the queue once they've played
+- Repeat, stop after this song, and a sleep timer
+- Crossfade, and even loudness from ReplayGain tags
+- Pause when headphones disconnect or the volume reaches zero
+- Smart shuffle (more of what you enjoy) and Fresh shuffle (what you haven't heard in a while) · **1.0**
+- Song radio and autoplay: songs of yours that sound alike, worked out on your phone · **1.0**
+
+**Your music**
+- Browse by folder, or by album artist, with one search for everything
+- Pin folders to Home, and ignore the ones you don't want to see
+- New, changed and deleted files show up while Crate is open
+- Synced lyrics from `.lrc` files or inside the song, and plain ones from `.txt` files too
+- Liked songs, and playlists that can be kept as `.m3u8` files
+- Listening history, with import from Last.fm
+- Backup of your likes, playlists, history and settings in one file
+- Pictures for artists, from `.artist.jpg` in their folder or chosen in the app · **1.0**
+
+**Your look**
+- Colours from your wallpaper, two of your own, or black and white
+- Choose what's on Home, which tabs you see, and what tapping and swiping a song does
+- Lists or grids, cover blur and corners, lyrics size and scrolling
+- Its own layout for tablets and phones held sideways
 
 It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.
+
+## Gestures
+
+Most of these are shortcuts for something that also has a button or a menu.
+
+| Where | Do this | What happens |
+|---|---|---|
+| Song | Swipe right / left | Add to queue / play next (you can change both) |
+| Folder | Swipe right / left | Add to queue / pin to Home |
+| Artist, album or playlist | Swipe right | Add to queue |
+| Song in the queue | Swipe either way | Remove it |
+| Queue | Pull down at the top | See the songs you've already played |
+| Mini player | Swipe left / right | Next / previous song |
+| Mini player | Swipe up / down | Open now playing / stop |
+| Cover on now playing | Swipe left / right | Next / previous song |
+| Cover on now playing | Tap / hold | Lyrics / like |
+| Now playing | Swipe up / down | Open the queue / close |
+| Shuffle button | Hold, or swipe sideways | Choose the kind of shuffle · **1.0** |
+| Tabs | Swipe along them | Next or previous tab |
+| Player beside the lists (tablets) | Push it off the right edge | Stop |
 
 ## Installing
 
