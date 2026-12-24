@@ -94,6 +94,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import app.crate.player.R
 import app.crate.player.history.History
 import app.crate.player.library.Artists
+import app.crate.player.library.ArtistPictures
 import app.crate.player.library.Covers
 import app.crate.player.library.Folder
 import app.crate.player.library.FolderSort
@@ -128,7 +129,7 @@ private const val RECENT_SONGS = 6
 private const val RECENT_ALBUMS = 10
 
 @Composable
-fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, settings: AppSettings, updates: Updates) {
+fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, pictures: ArtistPictures, settings: AppSettings, updates: Updates) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -139,9 +140,11 @@ fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, hi
     val roots by library.roots.collectAsState()
 
     val details by settings.details.collectAsState()
+    val artistPictures by pictures.keys.collectAsState()
 
     CompositionLocalProvider(
         LocalCovers provides remember(covers) { CoverLoader(covers) },
+        LocalArtistPictures provides artistPictures,
         LocalDetails provides details,
     ) {
         Surface(Modifier.fillMaxSize()) {
@@ -153,7 +156,7 @@ fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, hi
                     val playing by remember(queue) { queue.state.map { it?.current != null && !it.stopped } }.collectAsState(false)
                     val arrangement = with(LocalDensity.current) { arrange(window.width.toDp(), window.height.toDp(), playing) }
                     CompositionLocalProvider(LocalArrangement provides arrangement) {
-                        Main(library, playlists, files, history, queue, settings, updates)
+                        Main(library, playlists, files, history, queue, pictures, settings, updates)
                     }
                 }
             }
@@ -184,7 +187,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, settings: AppSettings, updates: Updates) {
+private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, pictures: ArtistPictures, settings: AppSettings, updates: Updates) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val ignored = ignoredInside(library)
@@ -258,6 +261,8 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
         section = Section.Playlists
         openInLibrary = LibraryPage.keyOf(it)
     }
+
+    val pictureActions = rememberPictureActions(pictures, announce, insist)
 
     when (picking) {
         Picking.Music -> return FolderPicker(
@@ -549,6 +554,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
                                         playingPath = behind.playingPath,
                                         scan = scan,
                                         actions = actions,
+                                        pictures = pictureActions,
                                         pins = pins,
                                         onOpenFolder = {
                                             goTo(Tab.Folders)
@@ -634,6 +640,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
                                             onSort = { artistSort = it },
                                             actions = actions,
                                             playlistActions = playlistActions,
+                                            pictures = pictureActions,
                                             onOpen = { openInLibrary = it },
                                             onSettings = onSettings,
                                             onSearch = ::openSearch,

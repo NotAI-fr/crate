@@ -6,7 +6,9 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +29,8 @@ import app.crate.player.R
 import app.crate.player.history.History
 import app.crate.player.history.SongFinder
 import app.crate.player.history.readScrobbles
+import app.crate.player.library.Artist
+import app.crate.player.library.ArtistPictures
 import app.crate.player.library.FileText
 import app.crate.player.library.Import
 import app.crate.player.library.Library
@@ -167,6 +172,33 @@ fun rememberTransfers(
             askHistory = { plays.launch(arrayOf("*/*")) },
             askWhereToBackUp = { newBackup.launch("Crate backup ${LocalDate.now()}.json") },
             askBackup = { oldBackup.launch(arrayOf("*/*")) },
+        )
+    }
+}
+
+/** Choosing and removing the picture of an artist. */
+class PictureActions(val choose: (Artist) -> Unit, val remove: (Artist) -> Unit)
+
+@Composable
+fun rememberPictureActions(pictures: ArtistPictures, announce: Announce, insist: Announce): PictureActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Kept, because Android may close Crate while its own screen for choosing is open.
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { chosen ->
+        val artist = asking
+        if (chosen != null && artist != null) scope.launch {
+            val file = context.read(chosen)
+            if (file == null || !pictures.choose(artist, file.bytes)) insist("That picture can't be opened", null)
+        }
+    }
+    return remember(pictures, picker, announce) {
+        PictureActions(
+            choose = {
+                asking = it.key
+                picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+            },
+            remove = { announce("Removed the picture of ${it.name}", pictures.remove(it.key)) },
         )
     }
 }

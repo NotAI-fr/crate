@@ -37,6 +37,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.crate.player.history.History
 import app.crate.player.history.PlayDatabase
+import app.crate.player.library.ArtistPictures
 import app.crate.player.library.Covers
 import app.crate.player.library.FileTags
 import app.crate.player.library.Library
@@ -93,6 +94,7 @@ abstract class ScreenTest {
     private lateinit var covers: Covers
     private lateinit var playlistDatabase: PlaylistDatabase
     protected lateinit var library: Library
+    protected lateinit var artistPictures: ArtistPictures
     protected lateinit var playlists: Playlists
     protected lateinit var playlistFiles: PlaylistFiles
     private lateinit var playDatabase: PlayDatabase
@@ -146,6 +148,7 @@ abstract class ScreenTest {
             reader = { FileTags() }, hasAccess = { true },
         )
         library.addRoot(folder.parent!!)
+        artistPictures = ArtistPictures(scope, library, covers, context.getSharedPreferences("artists", Context.MODE_PRIVATE))
         playlistDatabase = Room.inMemoryDatabaseBuilder(context, PlaylistDatabase::class.java).allowMainThreadQueries().build()
         playlists = Playlists(scope, playlistDatabase.playlists(), library.songs, library.scan.map { it == ScanState.Idle }, library.ignored)
         playlistFiles = PlaylistFiles(
@@ -181,7 +184,7 @@ abstract class ScreenTest {
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, settings, updates) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, artistPictures, settings, updates) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {
