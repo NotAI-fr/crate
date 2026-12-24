@@ -14,6 +14,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import app.crate.player.history.Known
 import app.crate.player.library.Song
 import java.io.File
 import java.io.IOException
@@ -50,6 +51,8 @@ data class QueueState(
     val playing: Boolean = false,
     /** The upcoming songs were put in random order. */
     val shuffled: Boolean = false,
+    /** How they are shuffled, now or the next time. */
+    val shuffleKind: ShuffleKind = ShuffleKind.Normal,
     val consume: Boolean = false,
     val repeat: Repeat = Repeat.Off,
     /** Stopped on purpose. The queue is kept, but the mini player and notification are gone. */
@@ -89,6 +92,8 @@ class PlayQueue(
     private val onStarted: () -> Unit = {},
     /** Called when the user is done listening, so the service and its notification can go. */
     private val onStopped: () -> Unit = {},
+    /** What the listening history says about each song, by its path. */
+    private val known: () -> Map<String, Known> = { emptyMap() },
 ) {
     private val _state = MutableStateFlow<QueueState?>(null)
 
@@ -108,6 +113,7 @@ class PlayQueue(
     /** While shuffled, the place of each song by its id in the normal order. Null when not shuffled. */
     private var normalPlaces: Map<String, Int>? = null
     private val shuffled get() = normalPlaces != null
+    private var shuffleKind = ShuffleKind.Normal
     private var consume = false
 
     /** Kept only to be looked at and played again. The player no longer knows these. */
@@ -166,7 +172,7 @@ class PlayQueue(
         consumed = emptyList()
         val items = songs.map { it.toMediaItem() }
         normalPlaces = if (shuffle) placesOf(items) else null
-        player.setMediaItems(if (shuffle) items.shuffled() else items, startAt, 0)
+        player.setMediaItems(if (shuffle) mixed(items) else items, startAt, 0)
         resume()
         return undo
     }
@@ -387,17 +393,37 @@ class PlayQueue(
     /** Puts the upcoming songs in a random order, or back in their normal one. The song that is playing stays. */
     fun toggleShuffle() {
         val places = normalPlaces
-        val first = player.currentMediaItemIndex + 1
-        val items = List(player.mediaItemCount, player::getMediaItemAt)
-        val upcoming = items.drop(first)
-        if (places == null && upcoming.isEmpty()) return
-        normalPlaces = if (places == null) placesOf(items) else null
-        if (upcoming.isNotEmpty()) {
-            val ordered = if (places == null) upcoming.shuffled() else upcoming.sortedBy { places[it.mediaId] }
-            player.replaceMediaItems(first, items.size, ordered)
+        if (places == null) {
+            shuffleUpcoming()
+        } else {
+            normalPlaces = null
+            orderUpcoming { upcoming -> upcoming.sortedBy { places[it.mediaId] } }
         }
         publish()
     }
+
+    /** Shuffles this way from now on, starting with the upcoming songs. */
+    fun shuffleAs(kind: ShuffleKind) {
+        if (shuffled && kind == shuffleKind) return
+        shuffleKind = kind
+        shuffleUpcoming()
+        publish()
+    }
+
+    private fun shuffleUpcoming() {
+        if (player.currentMediaItemIndex + 1 >= player.mediaItemCount) return
+        if (!shuffled) normalPlaces = placesOf(List(player.mediaItemCount, player::getMediaItemAt))
+        orderUpcoming(::mixed)
+    }
+
+    private fun orderUpcoming(order: (List<MediaItem>) -> List<MediaItem>) {
+        val first = player.currentMediaItemIndex + 1
+        val upcoming = (first until player.mediaItemCount).map(player::getMediaItemAt)
+        if (upcoming.isNotEmpty()) player.replaceMediaItems(first, player.mediaItemCount, order(upcoming))
+    }
+
+    private fun mixed(items: List<MediaItem>): List<MediaItem> =
+        Shuffle(known(), after = player.currentMediaItem?.song?.path).order(items, shuffleKind) { it.song.path }
 
     private fun placesOf(items: List<MediaItem>) = items.withIndex().associate { (place, item) -> item.mediaId to place }
 
@@ -535,6 +561,7 @@ class PlayQueue(
             consumed = consumed,
             playing = player.playWhenReady,
             shuffled = shuffled,
+            shuffleKind = shuffleKind,
             consume = consume,
             repeat = when (player.repeatMode) {
                 Player.REPEAT_MODE_ALL -> Repeat.All
@@ -632,6 +659,7 @@ class PlayQueue(
                 val places = saved.optJSONArray("normalPlaces")
                 normalPlaces = items.indices.associate { items[it].mediaId to (places?.getInt(kept[it]) ?: it) }
             }
+            shuffleKind = ShuffleKind.entries.find { it.name == saved.optString("shuffleKind") } ?: ShuffleKind.Normal
             consume = saved.getBoolean("consume")
             consumed = saved.optJSONArray("consumed")?.let { list -> List(list.length(), list::getString) }.orEmpty()
                 .mapNotNull(library::get).map { QueueEntry(UUID.randomUUID().toString(), it) }
@@ -680,6 +708,7 @@ class PlayQueue(
                     .put("position", position)
                     .put("shuffled", places != null)
                     .put("normalPlaces", places?.let { JSONArray(state.entries.map { entry -> it[entry.id] ?: 0 }) })
+                    .put("shuffleKind", state.shuffleKind.name)
                     .put("consume", state.consume)
                     .put("consumed", JSONArray(state.consumed.map { it.song.path }))
                     .put("finished", wasFinished)

@@ -52,6 +52,10 @@ interface PlayDao {
     @Query("SELECT * FROM plays ORDER BY startedAt, id")
     suspend fun all(): List<Play>
 
+    /** All of them again after each change. */
+    @Query("SELECT * FROM plays ORDER BY startedAt, id")
+    fun follow(): Flow<List<Play>>
+
     @Query("SELECT * FROM plays WHERE startedAt BETWEEN :from AND :to")
     suspend fun between(from: Long, to: Long): List<Play>
 

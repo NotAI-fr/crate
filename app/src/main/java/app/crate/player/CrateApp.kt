@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import app.crate.player.history.History
 import app.crate.player.history.Listening
 import app.crate.player.history.PlayDatabase
+import app.crate.player.history.tasteOf
 import app.crate.player.library.Covers
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistDatabase
@@ -125,14 +126,16 @@ class CrateApp : Application() {
             .setDeviceVolumeControlEnabled(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        history = History(scope, PlayDatabase.open(this).plays())
+        val taste = tasteOf(scope, history, library.songs, playlists.liked)
         queue = PlayQueue(
             player = player,
             scope = scope,
             file = File(filesDir, "queue.json"),
             onStarted = { PlaybackService.start(this) },
             onStopped = PlaybackService::stop,
+            known = taste::value,
         )
-        history = History(scope, PlayDatabase.open(this).plays())
         val listening = Listening(player, history)
         val sound = Sound(
             player = player,

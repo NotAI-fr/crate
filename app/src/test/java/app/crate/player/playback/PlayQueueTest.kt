@@ -14,6 +14,7 @@ import androidx.media3.test.utils.FakeMediaSourceFactory
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.test.core.app.ApplicationProvider
+import app.crate.player.history.Known
 import app.crate.player.library.Song
 import java.io.File
 import java.time.Duration
@@ -49,6 +50,7 @@ class PlayQueueTest {
     private val library = songs.associateBy { it.path }
     private lateinit var queue: PlayQueue
     private var stops = 0
+    private var known = emptyMap<String, Known>()
 
     private val state get() = queue.state.value!!
     private val current get() = state.current?.song?.title
@@ -67,7 +69,7 @@ class PlayQueueTest {
 
     private fun newQueue(): PlayQueue {
         val player = TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build()
-        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"), onStopped = { stops++ })
+        val queue = PlayQueue(player, scope, File(temp.root, "queue.json"), onStopped = { stops++ }, known = { known })
         scope.launch { queue.restore(library) }
         RobolectricUtil.runMainLooperUntil { queue.state.value != null }
         return queue
@@ -171,6 +173,39 @@ class PlayQueueTest {
     }
 
     @Test
+    fun aKindOfShuffleTurnsItOnAndIsRemembered() {
+        // Only c and f haven't been heard yet.
+        known = "abdegh".associate { "/m/$it.mp3" to Known(lastAt = 1L) }
+        queue.play(songs("abcdefgh"))
+        queue.shuffleAs(ShuffleKind.Fresh)
+        settle()
+        assertTrue(state.shuffled)
+        assertEquals("a", current)
+        assertEquals(setOf('c', 'f'), next.take(2).toSet())
+
+        assertEquals(ShuffleKind.Fresh, state.shuffleKind)
+        // Another kind mixes again, and the normal order is still known.
+        queue.shuffleAs(ShuffleKind.Smart)
+        queue.toggleShuffle()
+        settle()
+        assertEquals("bcdefgh", next)
+        assertFalse(state.shuffled)
+        assertEquals(ShuffleKind.Smart, state.shuffleKind)
+        // The next one is shuffled that way too.
+        queue.shuffleAs(ShuffleKind.Fresh)
+        queue.shuffle(songs("abcdefgh"))
+        settle()
+        assertEquals(setOf('c', 'f'), (current + next).take(2).toSet())
+    }
+
+    @Test
+    fun aKindCanBeChosenWithoutAQueue() {
+        queue.shuffleAs(ShuffleKind.Smart)
+        assertEquals(ShuffleKind.Smart, state.shuffleKind)
+        assertFalse(state.shuffled)
+    }
+
+    @Test
     fun turningShuffleOffSortsAShuffledFolderAndSongsAddedSince() {
         queue.shuffle(songs("abcdef"))
         queue.add(songs("g"))
@@ -249,7 +284,7 @@ class PlayQueueTest {
     @Test
     fun shuffleCanStillBeTurnedOffAfterARestart() {
         queue.play(songs("abcdefgh"), startAt = 1)
-        queue.toggleShuffle()
+        queue.shuffleAs(ShuffleKind.Fresh)
         settle()
         val order = next
         queue.save()
@@ -260,6 +295,7 @@ class PlayQueueTest {
         queue = newQueue()
         settle()
         assertEquals(order, next)
+        assertEquals(ShuffleKind.Fresh, state.shuffleKind)
         queue.toggleShuffle()
         settle()
         assertEquals("b", current)

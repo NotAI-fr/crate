@@ -109,6 +109,7 @@ import app.crate.player.library.recentlyAdded
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
+import app.crate.player.playback.ShuffleKind
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Backup
 import app.crate.player.settings.RecentAs
@@ -826,7 +827,12 @@ private class CrateActions(
 
     override fun play(songs: List<Song>, startAt: Int) = replace("Playing ${songs(songs.size)}") { queue.play(songs, startAt) }
 
-    override fun shuffle(songs: List<Song>) = replace("Shuffling ${songs(songs.size)}") { queue.shuffle(songs) }
+    override fun shuffle(songs: List<Song>) = replace(
+        when (val kind = queue.state.value?.shuffleKind ?: ShuffleKind.Normal) {
+            ShuffleKind.Normal -> "Shuffling ${songs(songs.size)}"
+            else -> "${kind.title}, ${songs(songs.size)}"
+        },
+    ) { queue.shuffle(songs) }
 
     override fun tap(songs: List<Song>, index: Int) {
         val tap = songTap()

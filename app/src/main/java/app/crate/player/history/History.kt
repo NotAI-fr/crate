@@ -37,6 +37,9 @@ class History(private val scope: CoroutineScope, private val dao: PlayDao) {
     /** How many plays there are. */
     val count: Flow<Int> = dao.count()
 
+    /** Every play, again after each change. */
+    val plays: Flow<List<Play>> = dao.follow()
+
     suspend fun all(): List<Play> = dao.all()
 
     fun clear() {

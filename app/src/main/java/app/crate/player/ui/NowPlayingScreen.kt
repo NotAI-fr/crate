@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +99,7 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Repeat
+import app.crate.player.playback.ShuffleKind
 import app.crate.player.settings.Blur
 import app.crate.player.settings.Corners
 import app.crate.player.settings.InfoLines
@@ -263,7 +265,7 @@ fun NowPlayingScreen(
                         Titles(written, links.artist, Modifier.weight(1f))
                         SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
                             when (button) {
-                                PlayerButton.Shuffle -> MenuEntry("Shuffle", R.drawable.ic_shuffle, state.shuffled, queue::toggleShuffle)
+                                PlayerButton.Shuffle -> MenuEntry(state.shuffleKind.title, state.shuffleKind.icon, state.shuffled, queue::toggleShuffle)
                                 PlayerButton.Repeat -> MenuEntry(
                                     when (state.repeat) {
                                         Repeat.Off -> "Repeat"
@@ -527,8 +529,44 @@ private fun glassFrom(cover: String?, blur: Blur): State<Color> {
 }
 
 @Composable
-fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
-    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::toggleShuffle)
+fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    ModeButton(
+        state.shuffleKind.icon,
+        "Shuffle",
+        state.shuffled,
+        if (state.shuffled) "On, ${state.shuffleKind.name}" else "Off",
+        Hold("Choose how to shuffle") { choosing = true },
+        queue::toggleShuffle,
+    )
+    if (choosing) ShuffleSheet(state, queue) { choosing = false }
+}
+
+@Composable
+private fun ShuffleSheet(state: QueueState, queue: PlayQueue, onClosed: () -> Unit) = BottomSheet(
+    onClosed,
+    header = { SheetHeader("Shuffle", "How to mix the songs") { IconTile(R.drawable.ic_shuffle) } },
+) { close ->
+    for (kind in ShuffleKind.entries) {
+        val about = when (kind) {
+            ShuffleKind.Normal -> "Fully random"
+            ShuffleKind.Smart -> "More of what you enjoy, with some rarely played songs in between"
+            ShuffleKind.Fresh -> "What you haven't heard in a while comes first"
+        }
+        SheetRow(kind.name, kind.icon, chosen = kind == state.shuffleKind, about) { close { queue.shuffleAs(kind) } }
+    }
+}
+
+@get:DrawableRes
+private val ShuffleKind.icon: Int
+    get() = when (this) {
+        ShuffleKind.Normal -> R.drawable.ic_shuffle
+        ShuffleKind.Smart -> R.drawable.ic_shuffle_smart
+        ShuffleKind.Fresh -> R.drawable.ic_shuffle_fresh
+    }
+
+/** What holding a button does. */
+class Hold(val label: String, val action: () -> Unit)
 
 @Composable
 fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
@@ -544,7 +582,7 @@ fun RowScope.RepeatButton(state: QueueState, queue: PlayQueue) = ModeButton(
         Repeat.All -> "All songs"
         Repeat.One -> "This song"
     },
-    queue::cycleRepeat,
+    onClick = queue::cycleRepeat,
 )
 
 @Composable
@@ -554,6 +592,7 @@ fun RowScope.ModeButton(
     on: Boolean,
     /** What is read out about it. Null when it only does something once. */
     spoken: String? = if (on) "On" else "Off",
+    hold: Hold? = null,
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
@@ -569,7 +608,14 @@ fun RowScope.ModeButton(
             .fillMaxWidth()
             .height(48.dp)
             .bouncy(touches)
-            .clickable(touches, indication = null, role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                touches,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.action,
+                onClick = onClick,
+            )
             .semantics { if (spoken != null) stateDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {

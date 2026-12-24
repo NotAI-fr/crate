@@ -7,6 +7,7 @@ import app.crate.player.library.Playlist
 import app.crate.player.library.Song
 import app.crate.player.library.dayOf
 import app.crate.player.playback.QueueState
+import app.crate.player.playback.ShuffleKind
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -73,9 +74,12 @@ fun whenAdded(time: Long, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/** "Shuffle", or "Smart shuffle". */
+val ShuffleKind.title: String get() = if (this == ShuffleKind.Normal) "Shuffle" else "$name shuffle"
+
 /** "Released on shuffle, 31 left". [from] is the folder that the queue is about, if there is one. */
 fun queueLine(state: QueueState, from: String?): String = listOfNotNull(
-    if (state.shuffled) listOfNotNull(from, "on shuffle").joinToString(" ") else from,
+    if (state.shuffled) listOfNotNull(from, "on ${state.shuffleKind.title.lowercase()}").joinToString(" ") else from,
     if (state.next.isEmpty()) "last song" else "${state.next.size} left",
 ).joinToString(", ").replaceFirstChar(Char::uppercase)
 
