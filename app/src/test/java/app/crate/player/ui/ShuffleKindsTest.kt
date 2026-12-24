@@ -65,7 +65,10 @@ class ShuffleKindsTest : ScreenTest() {
         button("Shuffle").performTouchInput { down(center) }
         screen.mainClock.advanceTimeBy(240)
         // The sheet slides in while the finger is still down.
-        screen.mainClock.advanceTimeBy(300)
+        repeat(20) {
+            screen.mainClock.advanceTimeByFrame()
+            screen.waitForIdle()
+        }
         screen.onNodeWithText("Fully random").assertIsDisplayed()
     }
 
