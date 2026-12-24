@@ -78,7 +78,10 @@ class Shuffle(
         val (never, heard) = songs.partition { it.known.lastAt == null }
         // Each moves by a part of the list at most, so what was heard last can't come up soon.
         val play = heard.size / 5.0
-        val oldest = heard.sortedBy { it.known.lastAt }.withIndex().sortedBy { (place, _) -> place + random.nextDouble() * play }.map { it.value }
+        // Drawn once for each song beforehand: sorting fails when a song gets another place each time it is compared.
+        val oldest = heard.sortedBy { it.known.lastAt }
+            .mapIndexed { place, song -> song to place + random.nextDouble() * play }
+            .sortedBy { it.second }.map { it.first }
         val first = apart(never, emptyList(), REACH)
         return first + apart(oldest, first, (heard.size / 5).coerceIn(2, REACH))
     }
