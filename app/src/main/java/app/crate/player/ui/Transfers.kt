@@ -23,7 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.history.History
+import app.crate.player.history.SongFinder
+import app.crate.player.history.readScrobbles
+import app.crate.player.library.FileText
 import app.crate.player.library.Import
+import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import app.crate.player.settings.Backup
 import app.crate.player.settings.BackupContent
@@ -36,14 +41,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Asks Android for files to read or write. */
-class Transfers(val askPlaylist: () -> Unit, val askWhereToBackUp: () -> Unit, val askBackup: () -> Unit)
+class Transfers(val askPlaylist: () -> Unit, val askHistory: () -> Unit, val askWhereToBackUp: () -> Unit, val askBackup: () -> Unit)
+
+/** What came of a file from Last.fm. [missing] are the songs in it that aren't in the library. */
+private class ImportedHistory(val added: Int, val found: Int, val total: Int, val missing: List<String>)
 
 @Composable
-fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, onImported: (Long) -> Unit): Transfers {
+fun rememberTransfers(
+    files: PlaylistFiles,
+    backup: Backup,
+    history: History,
+    library: Library,
+    insist: Announce,
+    onImported: (Long) -> Unit,
+): Transfers {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imported by rememberUpdatedState(onImported)
     var incomplete by remember { mutableStateOf<Import.Done?>(null) }
+    var importedHistory by remember { mutableStateOf<ImportedHistory?>(null) }
     var restoring by remember { mutableStateOf<BackupContent?>(null) }
 
     val playlist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
@@ -57,6 +73,21 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
                 is Import.NothingFound -> insist("None of the songs in ${result.name} are in your music folders", null)
                 is Import.AlreadyThere -> insist("${result.name} is already in your playlist folder", null)
                 Import.NotAPlaylist -> insist("That isn't an .m3u or .m3u8 playlist", null)
+            }
+        }
+    }
+    val plays = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
+        if (chosen != null) scope.launch {
+            val file = context.read(chosen) ?: return@launch insist("That file can't be opened", null)
+            val scrobbles = withContext(Dispatchers.Default) { FileText.decode(file.bytes)?.let { readScrobbles(it.text) } }
+                ?: return@launch insist("That isn't a Last.fm export that Crate can read", null)
+            val added = history.import(scrobbles)
+            if (added == 0) return@launch insist("Those plays are already in your history", null)
+            importedHistory = withContext(Dispatchers.Default) {
+                val finder = SongFinder(library.songs.value.orEmpty().values)
+                val (found, missing) = scrobbles.partition { finder.find(it.title, it.artist, it.album) != null }
+                val mostPlayed = missing.groupingBy { "${it.artist} - ${it.title}" }.eachCount().entries.sortedByDescending { it.value }
+                ImportedHistory(added, found.size, scrobbles.size, mostPlayed.map { it.key })
             }
         }
     }
@@ -87,11 +118,25 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
             },
         ) {
             Explanation(if (missing.size == 1) "This song isn't in your music folders:" else "These ${missing.size} songs aren't in your music folders:")
-            // Enough to find out what is wrong, without a sheet that is slow to open.
-            missing.take(MOST_MISSING).forEach { name ->
-                Text(name, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            MissingSongs(missing)
+        }
+    }
+    importedHistory?.let { result ->
+        BottomSheet(
+            onClosed = { importedHistory = null },
+            header = {
+                SheetHeader("Imported your Last.fm history", count(result.added, "new play")) { IconTile(R.drawable.ic_check) }
+            },
+        ) {
+            if (result.missing.isEmpty()) {
+                Explanation("All of them are songs in your music folders.")
+            } else {
+                Explanation(
+                    "${result.found} of the ${count(result.total, "play")} in the file are songs in your music folders. " +
+                        "The rest is kept, in case you add these songs:",
+                )
+                MissingSongs(result.missing)
             }
-            if (missing.size > MOST_MISSING) Explanation("And ${missing.size - MOST_MISSING} more")
         }
     }
     restoring?.let { content ->
@@ -116,9 +161,10 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
         }
     }
     // Android has no name for playlist files that all apps agree on, so any file can be chosen.
-    return remember(playlist, newBackup, oldBackup) {
+    return remember(playlist, plays, newBackup, oldBackup) {
         Transfers(
             askPlaylist = { playlist.launch(arrayOf("*/*")) },
+            askHistory = { plays.launch(arrayOf("*/*")) },
             askWhereToBackUp = { newBackup.launch("Crate backup ${LocalDate.now()}.json") },
             askBackup = { oldBackup.launch(arrayOf("*/*")) },
         )
@@ -126,6 +172,15 @@ fun rememberTransfers(files: PlaylistFiles, backup: Backup, insist: Announce, on
 }
 
 private const val MOST_MISSING = 200
+
+/** Enough to find out what is wrong, without a sheet that is slow to open. */
+@Composable
+private fun MissingSongs(names: List<String>) {
+    names.take(MOST_MISSING).forEach { name ->
+        Text(name, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (names.size > MOST_MISSING) Explanation("And ${names.size - MOST_MISSING} more")
+}
 
 /** "23 Dec 2026, 63 likes, 4 playlists". */
 private fun describe(backup: BackupContent): String {

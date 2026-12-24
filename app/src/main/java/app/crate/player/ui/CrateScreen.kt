@@ -92,6 +92,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.crate.player.R
+import app.crate.player.history.History
 import app.crate.player.library.Artists
 import app.crate.player.library.Covers
 import app.crate.player.library.Folder
@@ -127,7 +128,7 @@ private const val RECENT_SONGS = 6
 private const val RECENT_ALBUMS = 10
 
 @Composable
-fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, queue: PlayQueue, covers: Covers, settings: AppSettings, updates: Updates) {
+fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, settings: AppSettings, updates: Updates) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -152,7 +153,7 @@ fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, qu
                     val playing by remember(queue) { queue.state.map { it?.current != null && !it.stopped } }.collectAsState(false)
                     val arrangement = with(LocalDensity.current) { arrange(window.width.toDp(), window.height.toDp(), playing) }
                     CompositionLocalProvider(LocalArrangement provides arrangement) {
-                        Main(library, playlists, files, queue, settings, updates)
+                        Main(library, playlists, files, history, queue, settings, updates)
                     }
                 }
             }
@@ -183,7 +184,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, queue: PlayQueue, settings: AppSettings, updates: Updates) {
+private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, settings: AppSettings, updates: Updates) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val ignored = ignoredInside(library)
@@ -250,7 +251,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
     }
 
     // Before the pickers, so that an answer from Android always finds them.
-    val transfers = rememberTransfers(files, remember(library, playlists, files, settings) { Backup(library, playlists, files, settings) }, insist) {
+    val transfers = rememberTransfers(files, remember(library, playlists, files, settings) { Backup(library, playlists, files, settings) }, history, library, insist) {
         settingsPage = null
         searching = false
         tab = Tab.Library
@@ -420,9 +421,9 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, q
             }
         }
     }
-    val settingsParts = remember(settings, library, files, updates, transfers, announce) {
+    val settingsParts = remember(settings, library, files, history, updates, transfers, announce) {
         SettingsParts(
-            settings, library, files, updates, transfers, announce,
+            settings, library, files, history, updates, transfers, announce,
             onPickFolder = { picking = it },
             onTabs = {
                 settings.changeTabs(it)

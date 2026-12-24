@@ -86,7 +86,8 @@ fun buildArtists(songs: Collection<Song>): Artists {
     return Artists(artists.sortedWith(compareBy<Artist> { it.name == null }.thenBy(naturalOrder) { it.name.orEmpty() }))
 }
 
-private val guest = Regex("\\s+[(\\[]?(feat\\.?|ft\\.?|featuring)\\s.*", RegexOption.IGNORE_CASE)
+/** " (feat. Ossia)" and the like, at the end of a name. */
+internal val guest = Regex("\\s+[(\\[]?(feat\\.?|ft\\.?|featuring)\\s.*", RegexOption.IGNORE_CASE)
 
 /**
  * Who each song is filed under: the album artist, or the artist when there is no such tag. "Mara Quill
