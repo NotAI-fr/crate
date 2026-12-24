@@ -2,9 +2,11 @@ package app.crate.player.library
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.util.Log
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 /**
@@ -37,6 +39,9 @@ class Covers(
             }
         }
 
+    /** Saves a picture of an artist, which stays until [deleteArtistsExcept]. Null when it isn't a picture. */
+    fun saveArtist(picture: ByteArray): String? = save(picture, ARTIST, ::decodeUpright)
+
     private fun folderPicture(folder: File): File? {
         for (name in folderPictureNames) {
             for (spelling in listOf(name, name.replaceFirstChar(Char::uppercase))) {
@@ -46,8 +51,8 @@ class Covers(
         return null
     }
 
-    private fun save(picture: ByteArray): String? {
-        val key = MessageDigest.getInstance("MD5").digest(picture).joinToString("") { "%02x".format(it) }
+    private fun save(picture: ByteArray, prefix: String = "", decode: (ByteArray) -> Bitmap? = ::decode): String? {
+        val key = prefix + MessageDigest.getInstance("MD5").digest(picture).joinToString("") { "%02x".format(it) }
         synchronized(this) {
             if (small(key).exists()) return key
             val large = decode(picture) ?: return null
@@ -63,12 +68,24 @@ class Covers(
     private fun decode(picture: ByteArray): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
-        val shortest = minOf(options.outWidth, options.outHeight)
-        if (shortest <= 0) return null
+        if (minOf(options.outWidth, options.outHeight) <= 0) return null
         options.inJustDecodeBounds = false
-        options.inSampleSize = Integer.highestOneBit((shortest / largeSize).coerceAtLeast(1))
+        options.inSampleSize = reduction(options.outWidth, options.outHeight)
         return BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
     }
+
+    /** The same for photos, which can say that they have to be turned. */
+    private fun decodeUpright(picture: ByteArray): Bitmap? = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(picture))) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(reduction(info.size.width, info.size.height))
+        }
+    } catch (e: IOException) {
+        Log.w("Crate", "Not a picture that can be shown", e)
+        null
+    }
+
+    private fun reduction(width: Int, height: Int) = Integer.highestOneBit((minOf(width, height) / largeSize).coerceAtLeast(1))
 
     /** Cuts out the middle square and shrinks it. Never enlarges. */
     private fun scale(picture: Bitmap, size: Int): Bitmap {
@@ -83,11 +100,17 @@ class Covers(
         unfinished.renameTo(file)
     }
 
-    fun deleteExcept(used: Set<String>) {
-        directory.listFiles().orEmpty().filter { it.name.substringBeforeLast('-') !in used }.forEach(File::delete)
+    /** Pictures of artists stay. */
+    fun deleteExcept(used: Set<String>) = delete { !it.startsWith(ARTIST) && it !in used }
+
+    fun deleteArtistsExcept(used: Set<String>) = delete { it.startsWith(ARTIST) && it !in used }
+
+    private fun delete(which: (key: String) -> Boolean) {
+        directory.listFiles().orEmpty().filter { which(it.name.substringBeforeLast('-')) }.forEach(File::delete)
     }
 
     private companion object {
         const val SMALL = 160
+        const val ARTIST = "artist-"
     }
 }

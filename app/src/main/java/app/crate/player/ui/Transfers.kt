@@ -6,7 +6,9 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,12 +29,15 @@ import app.crate.player.R
 import app.crate.player.history.History
 import app.crate.player.history.SongFinder
 import app.crate.player.history.readScrobbles
+import app.crate.player.library.Artist
+import app.crate.player.library.ArtistPictures
 import app.crate.player.library.FileText
 import app.crate.player.library.Import
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import app.crate.player.settings.Backup
 import app.crate.player.settings.BackupContent
+import app.crate.player.settings.Part
 import java.io.IOException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -41,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Asks Android for files to read or write. */
-class Transfers(val askPlaylist: () -> Unit, val askHistory: () -> Unit, val askWhereToBackUp: () -> Unit, val askBackup: () -> Unit)
+class Transfers(val askPlaylist: () -> Unit, val askHistory: () -> Unit, val askWhatToBackUp: () -> Unit, val askBackup: () -> Unit)
 
 /** What came of a file from Last.fm. [missing] are the songs in it that aren't in the library. */
 private class ImportedHistory(val added: Int, val found: Int, val total: Int, val missing: List<String>)
@@ -61,6 +67,9 @@ fun rememberTransfers(
     var incomplete by remember { mutableStateOf<Import.Done?>(null) }
     var importedHistory by remember { mutableStateOf<ImportedHistory?>(null) }
     var restoring by remember { mutableStateOf<BackupContent?>(null) }
+    var backingUp by remember { mutableStateOf<Map<Part, Int>?>(null) }
+    // Kept, because Android may close Crate while its own screen for choosing a place is open.
+    var toBackUp by rememberSaveable { mutableStateOf(Part.entries.toList()) }
 
     val playlist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
         if (chosen != null) scope.launch {
@@ -91,18 +100,17 @@ fun rememberTransfers(
             }
         }
     }
-    val newBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { chosen ->
+    val newBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { chosen ->
         if (chosen != null) scope.launch {
-            val text = backup.write()
             val saved = withContext(Dispatchers.IO) {
-                attempt { context.contentResolver.openOutputStream(chosen, "wt")?.use { it.write(text.toByteArray()) } } != null
+                attempt { context.contentResolver.openOutputStream(chosen, "wt")?.use { backup.write(it, toBackUp.toSet()) } } != null
             }
             insist(if (saved) "Backup saved" else "The backup couldn't be saved there", null)
         }
     }
     val oldBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
         if (chosen != null) scope.launch {
-            val content = context.read(chosen)?.let { withContext(Dispatchers.Default) { backup.read(it.bytes.decodeToString()) } }
+            val content = context.read(chosen)?.let { withContext(Dispatchers.Default) { backup.read(it.bytes) } }
             if (content == null) insist("That isn't a backup made by Crate", null) else restoring = content
         }
     }
@@ -142,21 +150,32 @@ fun rememberTransfers(
     restoring?.let { content ->
         BottomSheet(
             onClosed = { restoring = null },
-            header = { SheetHeader("Restore this backup?", describe(content)) { IconTile(R.drawable.ic_storage) } },
+            header = { SheetHeader("Restore this backup?", "Made on ${dateOf(content)}") { IconTile(R.drawable.ic_storage) } },
         ) { close ->
-            Explanation(
-                "The likes, playlists and listening history in it are added to what you have now. Nothing is removed. " +
-                    "Your appearance and other settings are replaced.",
-            )
-            Row(Modifier.padding(horizontal = 20.dp)) {
-                BigButton("Restore", R.drawable.ic_check, CircleShape, main = true, onClick = {
-                    close {
-                        scope.launch {
-                            val complete = backup.restore(content)
-                            insist(if (complete) "Backup restored" else "Restored, except for the settings", null)
-                        }
+            ChooseParts(
+                content.sizes,
+                "Likes, playlists and history are added to what you have now. Settings, and pictures of the same artists, are replaced.",
+                "Restore",
+            ) { parts ->
+                close {
+                    scope.launch {
+                        val complete = backup.restore(content, parts)
+                        insist(if (complete) "Backup restored" else "Restored, except for the settings", null)
                     }
-                })
+                }
+            }
+        }
+    }
+    backingUp?.let { sizes ->
+        BottomSheet(
+            onClosed = { backingUp = null },
+            header = { SheetHeader("Back up", "All in one file") { IconTile(R.drawable.ic_storage) } },
+        ) { close ->
+            ChooseParts(sizes, "Choose what to save. The music itself isn't in a backup.", "Choose where to save") { parts ->
+                close {
+                    toBackUp = parts.toList()
+                    newBackup.launch("Crate backup ${LocalDate.now()}.zip")
+                }
             }
         }
     }
@@ -165,8 +184,35 @@ fun rememberTransfers(
         Transfers(
             askPlaylist = { playlist.launch(arrayOf("*/*")) },
             askHistory = { plays.launch(arrayOf("*/*")) },
-            askWhereToBackUp = { newBackup.launch("Crate backup ${LocalDate.now()}.json") },
+            askWhatToBackUp = { scope.launch { backingUp = backup.sizes() } },
             askBackup = { oldBackup.launch(arrayOf("*/*")) },
+        )
+    }
+}
+
+/** Choosing and removing the picture of an artist. */
+class PictureActions(val choose: (Artist) -> Unit, val remove: (Artist) -> Unit)
+
+@Composable
+fun rememberPictureActions(pictures: ArtistPictures, announce: Announce, insist: Announce): PictureActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Kept, because Android may close Crate while its own screen for choosing is open.
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { chosen ->
+        val artist = asking
+        if (chosen != null && artist != null) scope.launch {
+            val file = context.read(chosen)
+            if (file == null || !pictures.choose(artist, file.bytes)) insist("That picture can't be opened", null)
+        }
+    }
+    return remember(pictures, picker, announce) {
+        PictureActions(
+            choose = {
+                asking = it.key
+                picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+            },
+            remove = { announce("Removed the picture of ${it.name}", pictures.remove(it.key)) },
         )
     }
 }
@@ -182,13 +228,41 @@ private fun MissingSongs(names: List<String>) {
     if (names.size > MOST_MISSING) Explanation("And ${names.size - MOST_MISSING} more")
 }
 
-/** "23 Dec 2026, 63 likes, 4 playlists, 812 plays". */
-private fun describe(backup: BackupContent): String {
-    val date = runCatching { LocalDate.parse(backup.date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(backup.date)
-    val likes = if (backup.likes.size == 1) "1 like" else "${backup.likes.size} likes"
-    val playlists = if (backup.playlists.size == 1) "1 playlist" else "${backup.playlists.size} playlists"
-    val plays = if (backup.plays.isEmpty()) "" else ", ${count(backup.plays.size, "play")}"
-    return "$date, $likes, $playlists$plays"
+private fun dateOf(backup: BackupContent): String =
+    runCatching { LocalDate.parse(backup.date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(backup.date)
+
+/** A switch for each part there is, all of them on at first. */
+@Composable
+private fun ChooseParts(sizes: Map<Part, Int>, explanation: String, button: String, onDone: (Set<Part>) -> Unit) {
+    var chosen by remember { mutableStateOf(sizes.keys) }
+    Explanation(explanation)
+    for ((part, size) in sizes) {
+        SwitchRow(part.label, part.describe(size), part in chosen) { chosen = if (it) chosen + part else chosen - part }
+    }
+    if (chosen.isEmpty()) {
+        Explanation("Turn on at least one.")
+    } else {
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+            BigButton(button, R.drawable.ic_check, CircleShape, main = true, onClick = { onDone(chosen) })
+        }
+    }
+}
+
+private val Part.label
+    get() = when (this) {
+        Part.Likes -> "Liked songs"
+        Part.Playlists -> "Playlists"
+        Part.History -> "Listening history"
+        Part.Pictures -> "Artist pictures"
+        Part.Settings -> "Settings"
+    }
+
+private fun Part.describe(size: Int) = when (this) {
+    Part.Likes -> songs(size)
+    Part.Playlists -> count(size, "playlist")
+    Part.History -> count(size, "play")
+    Part.Pictures -> count(size, "picture")
+    Part.Settings -> "Look, tabs, chosen folders and the rest"
 }
 
 private class ChosenFile(val name: String, val bytes: ByteArray, val folder: String?)

@@ -11,7 +11,14 @@ class FoundFiles(
     val songs: List<File>,
     /** Folders that couldn't be read just now. Songs known to be in them must not be forgotten. */
     val unreadable: List<File>,
+    /** See [isArtistPicture]. */
+    val artistPictures: List<File>,
 )
+
+private val artistPictureNames = listOf("jpg", "jpeg", "png").flatMap { listOf(".artist.$it", "artist.$it") }.toSet()
+
+/** Whether a file with this [name] is a picture of the artist whose folder it is in. With a dot in front, other apps leave it alone. */
+fun isArtistPicture(name: String) = name.lowercase() in artistPictureNames
 
 fun isSongFile(name: String) = !name.startsWith(".") && name.substringAfterLast('.', "").lowercase() in songTypes
 
@@ -22,6 +29,7 @@ fun isSongFile(name: String) = !name.startsWith(".") && name.substringAfterLast(
 fun findSongs(roots: List<File>, ignored: Set<String> = emptySet(), beforeOpening: (File) -> Unit = {}): FoundFiles {
     val songs = mutableListOf<File>()
     val unreadable = mutableListOf<File>()
+    val artistPictures = mutableListOf<File>()
     val waiting = ArrayDeque(roots)
     while (waiting.isNotEmpty()) {
         val folder = waiting.removeFirst()
@@ -32,6 +40,10 @@ fun findSongs(roots: List<File>, ignored: Set<String> = emptySet(), beforeOpenin
             continue
         }
         for (child in children) {
+            if (isArtistPicture(child.name)) {
+                if (child.isFile) artistPictures += child
+                continue
+            }
             // Dots cover hidden files and Syncthing's temporary files, .stfolder and .stversions.
             if (child.name.startsWith(".")) continue
             // Checking the type by name first avoids asking the slow storage about most files.
@@ -42,7 +54,7 @@ fun findSongs(roots: List<File>, ignored: Set<String> = emptySet(), beforeOpenin
             }
         }
     }
-    return FoundFiles(songs, unreadable)
+    return FoundFiles(songs, unreadable, artistPictures)
 }
 
 /**

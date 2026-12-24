@@ -62,7 +62,8 @@ class HomeTest : ScreenTest() {
         screen.onNodeWithText("Night Ferry, 1 left").assertIsDisplayed()
         screen.onNodeWithText("Pinned folders").assertIsDisplayed()
         screen.onNodeWithText("Recently added songs").assertIsDisplayed()
-        screen.onAllNodesWithText("Ossia, added today").assertCountEquals(2)
+        // The songs of Night Ferry are new too, once the first look at the folders has noted when they came.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Ossia, added today").fetchSemanticsNodes().size == 2 }
         save("home-no-pins")
 
         tap("Shuffle all 46 songs")

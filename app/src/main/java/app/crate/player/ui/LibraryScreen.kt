@@ -108,6 +108,7 @@ fun LibraryScreen(
     onSort: (FolderSort) -> Unit,
     actions: SongActions,
     playlistActions: PlaylistActions,
+    pictures: PictureActions,
     onOpen: (String?) -> Unit,
     /** Null when the settings are reached from another tab. */
     onSettings: (() -> Unit)?,
@@ -132,13 +133,19 @@ fun LibraryScreen(
                 label = "section",
             ) { shown ->
                 when (shown) {
-                    Section.AlbumArtists -> ArtistList(artists, artistList, scan, sort, actions, onOpen)
+                    Section.AlbumArtists -> ArtistList(artists, artistList, scan, sort, actions, pictures, onOpen)
                     Section.Playlists -> PlaylistList(playlists, playlistList, actions, playlistActions, onOpen)
                 }
             }
         }
         is LibraryPage.OfArtist -> {
-            PageTop(onSearch, listOf("Library" to top(Section.AlbumArtists).second))
+            val artist = page.artist
+            val hasPicture = LocalArtistPictures.current[artist.key] != null
+            PageTop(onSearch, listOf("Library" to top(Section.AlbumArtists).second)) {
+                MoreMenu("More for ${artist.label}", { SheetHeader(artist.label, describe(artist)) { Cover(pictureOf(artist), 48.dp, CircleShape) } }) {
+                    artistEntries(artist, hasPicture, actions, pictures)
+                }
+            }
             ArtistPage(page.artist, playingPath, actions, onOpen)
         }
         is LibraryPage.OfAlbum -> {
@@ -177,8 +184,10 @@ private fun ArtistList(
     scan: ScanState,
     sort: FolderSort,
     actions: SongActions,
+    pictures: PictureActions,
     onOpen: (String?) -> Unit,
 ) {
+    val own = LocalArtistPictures.current
     val sorted = remember(artists, sort) {
         if (sort == FolderSort.Newest) artists.all.sortedByDescending { it.newest } else artists.all
     }
@@ -194,18 +203,28 @@ private fun ArtistList(
         if (asGrid) {
             tiles(arrangement.tiles, sorted, { LibraryPage.keyOf(it) }, "artist tile") { artist, space ->
                 Tile(
-                    artist.label, describe(artist), { groupEntries(artist.inAlbumOrder, actions) }, "Show this artist", space, centred = true,
-                    { Cover(artist.cover, 48.dp, CircleShape) }, { onOpen(LibraryPage.keyOf(artist)) },
-                ) { TileCover(artist.cover, CircleShape) }
+                    artist.label, describe(artist), { artistEntries(artist, own[artist.key] != null, actions, pictures) }, "Show this artist", space, centred = true,
+                    { Cover(pictureOf(artist), 48.dp, CircleShape) }, { onOpen(LibraryPage.keyOf(artist)) },
+                ) { TileCover(pictureOf(artist), CircleShape) }
             }
         } else rows(arrangement.columns, sorted, { LibraryPage.keyOf(it) }, "artist") { _, artist ->
             GroupRow(
                 artist.label, describe(artist), { artist.inAlbumOrder }, actions,
                 { onOpen(LibraryPage.keyOf(artist)) },
-                { groupEntries(artist.inAlbumOrder, actions) },
-            ) { Cover(artist.cover, 48.dp, CircleShape) }
+                { artistEntries(artist, own[artist.key] != null, actions, pictures) },
+            ) { Cover(pictureOf(artist), 48.dp, CircleShape) }
         }
     }
+}
+
+fun artistEntries(artist: Artist, hasPicture: Boolean, actions: SongActions, pictures: PictureActions): List<MenuEntry> {
+    val forSongs = groupEntries(artist.inAlbumOrder, actions)
+    // Songs without an artist have nobody to show.
+    if (artist.name == null) return forSongs
+    return forSongs + listOfNotNull(
+        MenuEntry("Choose picture", R.drawable.ic_picture) { pictures.choose(artist) },
+        MenuEntry("Remove picture", R.drawable.ic_delete) { pictures.remove(artist) }.takeIf { hasPicture },
+    )
 }
 
 /** An artist, album or playlist in a list. */
@@ -339,7 +358,7 @@ private fun ArtistPage(artist: Artist, playingPath: String?, actions: SongAction
     PageList {
         item(key = "header") {
             PageHeader(artist.label, listOf(describe(artist)), actions, { artist.inAlbumOrder }) {
-                MediumCover(artist.cover, if (arrangement.roomy) 104.dp else 72.dp, CircleShape)
+                MediumCover(pictureOf(artist), if (arrangement.roomy) 104.dp else 72.dp, CircleShape)
             }
         }
         if (artist.albums.isNotEmpty()) {

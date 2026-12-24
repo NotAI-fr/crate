@@ -95,6 +95,14 @@ class Library(
     /** Something else changed the playlist files. */
     val playlistFileChanges: SharedFlow<Unit> = _playlistFileChanges.asSharedFlow()
 
+    /**
+     * The pictures of artists in the music folders, each with something that is different once the file is.
+     * Complete whenever [edits] changes.
+     */
+    @Volatile
+    var artistPictures: Map<String, String> = emptyMap()
+        private set
+
     private val _edits = MutableStateFlow(0)
 
     /** Another number whenever songs, or files next to them such as lyrics, may have changed. */
@@ -198,6 +206,8 @@ class Library(
 
     private fun look(file: File) = Changed(file, file.length(), file.lastModified())
 
+    private fun List<File>.withMarks() = associate { it.path to "${it.length()} ${it.lastModified()}" }
+
     private fun Changed.differsFrom(old: Song?) = old == null || old.size != size || old.modified != modified
 
     private suspend fun scan(roots: List<String>, ignored: List<String>) {
@@ -214,6 +224,7 @@ class Library(
                 folders += it.path
                 if (isFollowing) watcher.watch(it)
             }
+            artistPictures = found.artistPictures.withMarks()
             watcher.stop { !isFollowing || (it !in folders && it != playlistFolder) }
             val present = found.songs.mapTo(HashSet(), File::getPath)
             known.keys.filterTo(gone) { path ->
@@ -269,10 +280,10 @@ class Library(
     /** On a thread of the watcher. */
     private fun onChange(path: String, isFolder: Boolean, gone: Boolean) {
         val name = path.substringAfterLast('/')
-        if (name.startsWith(".")) return
+        if (name.startsWith(".") && !isArtistPicture(name)) return
         // It may be somewhere else now, under a name that isn't known here.
         if (isFolder && gone) watcher.stop { isInside(it, path) && it != playlistFolder }
-        if (isFolder || isSongFile(name) || isLyricsFile(name) || isPlaylistFile(name) || covers.isFolderPicture(name)) changes.trySend(path)
+        if (isFolder || isSongFile(name) || isLyricsFile(name) || isPlaylistFile(name) || covers.isFolderPicture(name) || isArtistPicture(name)) changes.trySend(path)
     }
 
     /** Waits until nothing has happened to a file for a moment, because many programs save in several steps. */
@@ -305,9 +316,12 @@ class Library(
                 if (!isInsideAny(path, roots) || isInsideAny(path, ignored)) continue
                 val file = File(path)
                 val name = file.name
+                // What is there now is added below.
+                artistPictures = artistPictures.filterKeys { !isInside(it, path) }
                 when {
                     file.isDirectory -> {
                         val found = findSongs(listOf(file), ignored.toSet()) { if (isFollowing) watcher.watch(it) }
+                        artistPictures += found.artistPictures.withMarks()
                         val present = found.songs.mapTo(HashSet(), File::getPath)
                         known.keys.filterTo(gone) { song ->
                             isInside(song, path) && song !in present && !isInsideAny(song, ignored) &&
@@ -315,6 +329,7 @@ class Library(
                         }
                         found.songs.map(::look).filter { it.differsFrom(known[it.file.path]) }.forEach { changed[it.file.path] = it }
                     }
+                    isArtistPicture(name) && file.isFile -> artistPictures += listOf(file).withMarks()
                     // Also when its size and date are the same, because some programs keep both.
                     isSongFile(name) && file.isFile -> changed[path] = look(file)
                     covers.isFolderPicture(name) ->

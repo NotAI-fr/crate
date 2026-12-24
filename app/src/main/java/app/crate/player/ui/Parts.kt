@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.library.Artist
 import app.crate.player.library.Covers
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Blur
@@ -547,6 +548,13 @@ private fun blurred(picture: Bitmap, reach: Int): Bitmap {
     }
     return Bitmap.createBitmap(from, size, size, Bitmap.Config.ARGB_8888)
 }
+
+/** The pictures of artists that have one, by the key of the artist. */
+val LocalArtistPictures = compositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** Without a picture of their own, it is the cover of their newest album. */
+@Composable
+fun pictureOf(artist: Artist): String? = LocalArtistPictures.current[artist.key] ?: artist.cover
 
 val LocalCovers = compositionLocalOf<CoverLoader?> { null }
 

@@ -9,10 +9,13 @@ import app.crate.player.history.Play
 import app.crate.player.history.PlayDatabase
 import app.crate.player.history.Scrobble
 import app.crate.player.settings.Backup
+import app.crate.player.settings.Part
 import app.crate.player.settings.Behaviour
 import app.crate.player.settings.Mode
 import app.crate.player.settings.Settings
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -305,13 +308,16 @@ class PlaylistFilesTest {
     @Test
     fun aBackupBringsEverythingBackAndRemovesNothing() {
         val settings = Settings(saved)
-        val music = Library(scope, noSongs, Covers(temp.newFolder("covers")), saved, hasAccess = { false })
+        val covers = Covers(temp.newFolder("covers"))
+        val music = Library(scope, noSongs, covers, saved, hasAccess = { false })
+        val pictures = ArtistPictures(scope, music, covers, context.getSharedPreferences("artists", Context.MODE_PRIVATE))
         music.addRoot(temp.newFolder("Music").path)
         fun openHistory() = Room.inMemoryDatabaseBuilder(context, PlayDatabase::class.java).build().let { it to History(scope, it.plays()) }
         val (firstPlays, firstHistory) = openHistory()
         val (otherPlays, otherHistory) = openHistory()
         var history = firstHistory
-        fun backup() = Backup(music, playlists, files, settings, history)
+        fun backup() = Backup(music, playlists, files, settings, history, pictures)
+        val everything = Part.entries.toSet()
         val noted = Play(0, 1_766_572_523_000, cast.title, cast.artist, cast.album, cast.path, 200_000, 9_000, Ended.Skipped)
         val replayed = noted.copy(startedAt = noted.startedAt + 10_000, heardMs = 200_000, ended = Ended.Finished)
         val imported = Play(startedAt = 1_766_000_000_000, title = "Undertow", artist = "Ossia", album = null)
@@ -322,7 +328,9 @@ class PlaylistFilesTest {
         settings.change { copy(mode = Mode.Dark) }
         settings.changeBehaviour { copy(messages = false) }
         use()
-        val text = run { backup().write() }
+        val file = run { ByteArrayOutputStream().also { backup().write(it, everything) } }.toByteArray()
+        // Backups used to be only this text.
+        val text = ZipInputStream(file.inputStream()).apply { nextEntry }.readBytes().decodeToString()
 
         playlists.toggleLiked(cast)
         playlists.toggleLiked(salt)
@@ -334,8 +342,8 @@ class PlaylistFilesTest {
         // On another phone, where Last.fm had already told about one of the plays.
         history = otherHistory
         run { history.import(listOf(Scrobble(noted.startedAt - 23_000, "Cast Off", "Mara Quill", null))) }
-        val content = backup().read(text)!!
-        repeat(2) { assertTrue(run { backup().restore(content) }) }
+        val content = backup().read(file)!!
+        repeat(2) { assertTrue(run { backup().restore(content, everything) }) }
         assertEquals(
             mapOf("Bus" to listOf("Low Water"), "Gym" to listOf("Cast Off"), "Gym (backup)" to listOf("Cast Off", "Low Water")), shown(),
         )
@@ -347,16 +355,28 @@ class PlaylistFilesTest {
         assertEquals(1, music.roots.value.size)
         assertEquals(listOf(imported, noted, replayed), run { history.all() }.map { it.copy(id = 0) })
 
+        // Only what was chosen, on either side.
+        playlists.toggleLiked(cast)
+        playlists.delete(idOf("Bus"))
+        settings.change { copy(mode = Mode.Light) }
+        settle()
+        assertTrue(run { backup().restore(content, setOf(Part.Likes)) })
+        assertEquals(2, playlists.all.value!!.liked.songs.size)
+        assertFalse("Bus" in shown())
+        assertEquals(Mode.Light, settings.appearance.value.mode)
+        val few = run { ByteArrayOutputStream().also { backup().write(it, setOf(Part.Playlists, Part.History)) } }.toByteArray()
+        assertEquals(mapOf(Part.Playlists to 2, Part.History to 3), backup().read(few)!!.sizes)
+
         // Backups from before 0.15 have no history, and leave this one alone.
-        val old = backup().read(JSONObject(text).apply { remove("history") }.toString())!!
-        assertTrue(run { backup().restore(old) })
+        val old = backup().read(JSONObject(text).apply { remove("history") }.toString().toByteArray())!!
+        assertTrue(run { backup().restore(old, everything) })
         assertEquals(3, run { history.all() }.size)
 
-        assertNull(backup().read("{}"))
-        assertNull(backup().read("hello"))
+        assertNull(backup().read("{}".toByteArray()))
+        assertNull(backup().read("hello".toByteArray()))
         // A damaged one must not leave settings that can't be read.
-        val damaged = backup().read(text.replace("\"mode\": \"Dark\"", "\"mode\": true"))!!
-        assertFalse(run { backup().restore(damaged) })
+        val damaged = backup().read(text.replace("\"mode\": \"Dark\"", "\"mode\": true").toByteArray())!!
+        assertFalse(run { backup().restore(damaged, everything) })
         assertEquals(Mode.Dark, Settings(saved).appearance.value.mode)
         firstPlays.close()
         otherPlays.close()
