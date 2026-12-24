@@ -16,6 +16,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +58,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,11 +75,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -98,11 +107,13 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Repeat
+import app.crate.player.playback.ShuffleKind
 import app.crate.player.settings.Blur
 import app.crate.player.settings.Corners
 import app.crate.player.settings.InfoLines
 import app.crate.player.settings.PlayerButton
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -263,7 +274,7 @@ fun NowPlayingScreen(
                         Titles(written, links.artist, Modifier.weight(1f))
                         SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
                             when (button) {
-                                PlayerButton.Shuffle -> MenuEntry("Shuffle", R.drawable.ic_shuffle, state.shuffled, queue::toggleShuffle)
+                                PlayerButton.Shuffle -> MenuEntry(state.shuffleKind.title, state.shuffleKind.icon, state.shuffled, queue::toggleShuffle)
                                 PlayerButton.Repeat -> MenuEntry(
                                     when (state.repeat) {
                                         Repeat.Off -> "Repeat"
@@ -290,6 +301,7 @@ fun NowPlayingScreen(
                     Modes(
                         state,
                         queue,
+                        announce,
                         liked = liked,
                         onLike = onLike,
                         showLyrics = showLyrics && !queueSheet.isOpen,
@@ -484,6 +496,7 @@ private fun RowScope.SkipButton(@DrawableRes icon: Int, description: String, ena
 private fun Modes(
     state: QueueState,
     queue: PlayQueue,
+    announce: Announce,
     liked: Boolean,
     onLike: () -> Unit,
     showLyrics: Boolean,
@@ -498,7 +511,7 @@ private fun Modes(
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), spread) {
         for (button in shown) key(button) {
             when (button) {
-                PlayerButton.Shuffle -> ShuffleButton(state, queue)
+                PlayerButton.Shuffle -> ShuffleButton(state, queue, announce)
                 PlayerButton.Repeat -> RepeatButton(state, queue)
                 PlayerButton.Consume -> ConsumeButton(state, queue)
                 PlayerButton.Like -> ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
@@ -526,9 +539,88 @@ private fun glassFrom(cover: String?, blur: Blur): State<Color> {
     return animateColorAsState(glass, tween(400), label = "glass")
 }
 
+/** Holding it opens the kinds of shuffle. Swiping it sideways goes straight to the next or previous one. */
 @Composable
-fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue) =
-    ModeButton(R.drawable.ic_shuffle, "Shuffle", state.shuffled, onClick = queue::toggleShuffle)
+fun RowScope.ShuffleButton(state: QueueState, queue: PlayQueue, announce: Announce) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val say by rememberUpdatedState(announce)
+    val goOn = remember(queue) {
+        { steps: Int ->
+            val kinds = ShuffleKind.entries
+            val kind = kinds[(queue.state.value!!.shuffleKind.ordinal + steps).mod(kinds.size)]
+            queue.shuffleAs(kind)
+            say(if (kind == ShuffleKind.Normal) "Normal shuffle" else kind.title, null)
+        }
+    }
+    ModeButton(
+        state.shuffleKind.icon,
+        "Shuffle",
+        state.shuffled,
+        if (state.shuffled) "On, ${state.shuffleKind.name}" else "Off",
+        Hold("Choose how to shuffle", goOn) { choosing = true },
+        queue::toggleShuffle,
+    )
+    if (choosing) ShuffleSheet(state, queue) { choosing = false }
+}
+
+@Composable
+private fun ShuffleSheet(state: QueueState, queue: PlayQueue, onClosed: () -> Unit) = BottomSheet(
+    onClosed,
+    header = { SheetHeader("Shuffle", "How to mix the songs") { IconTile(R.drawable.ic_shuffle) } },
+) { close ->
+    for (kind in ShuffleKind.entries) {
+        val about = when (kind) {
+            ShuffleKind.Normal -> "Fully random"
+            ShuffleKind.Smart -> "More of what you enjoy, with some rarely played songs in between"
+            ShuffleKind.Fresh -> "Songs you haven't heard in a while"
+        }
+        SheetRow(kind.name, kind.icon, chosen = kind == state.shuffleKind, about) { close { queue.shuffleAs(kind) } }
+    }
+}
+
+@get:DrawableRes
+private val ShuffleKind.icon: Int
+    get() = when (this) {
+        ShuffleKind.Normal -> R.drawable.ic_shuffle
+        ShuffleKind.Smart -> R.drawable.ic_shuffle_smart
+        ShuffleKind.Fresh -> R.drawable.ic_shuffle_fresh
+    }
+
+/** What holding a button does, and swiping it sideways: 1 to go on like with a cover, -1 to go back. */
+class Hold(val label: String, val onSwipe: (steps: Int) -> Unit, val action: () -> Unit)
+
+/** Much shorter than Android's own, which feels slow for a button. Still longer than a calm tap. */
+private const val HOLD_MS = 220L
+
+/** Reacts as soon as the finger has gone far enough, once for each swipe. */
+@Composable
+private fun Modifier.sideSwipes(onSwipe: (steps: Int) -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return pointerInput(onSwipe) {
+        var moved = 0f
+        var done = false
+        detectHorizontalDragGestures(onDragStart = { moved = 0f; done = false }) { change, amount ->
+            change.consume()
+            moved += amount
+            if (!done && abs(moved) >= 12.dp.toPx()) {
+                done = true
+                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                onSwipe(if (moved < 0) 1 else -1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WithShortHold(content: @Composable () -> Unit) {
+    val usual = LocalViewConfiguration.current
+    val short = remember(usual) {
+        object : ViewConfiguration by usual {
+            override val longPressTimeoutMillis get() = HOLD_MS
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides short, content)
+}
 
 @Composable
 fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
@@ -544,7 +636,7 @@ fun RowScope.RepeatButton(state: QueueState, queue: PlayQueue) = ModeButton(
         Repeat.All -> "All songs"
         Repeat.One -> "This song"
     },
-    queue::cycleRepeat,
+    onClick = queue::cycleRepeat,
 )
 
 @Composable
@@ -554,6 +646,7 @@ fun RowScope.ModeButton(
     on: Boolean,
     /** What is read out about it. Null when it only does something once. */
     spoken: String? = if (on) "On" else "Off",
+    hold: Hold? = null,
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
@@ -562,29 +655,41 @@ fun RowScope.ModeButton(
     val filled = animateFloatAsState(if (on) 1f else 0f, label = "background")
     val content by animateColorAsState(if (on && glass == null) colours.onPrimaryContainer else colours.onSurface, label = "icon")
     val touches = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .weight(1f, fill = false)
-            .widthIn(max = 56.dp)
-            .fillMaxWidth()
-            .height(48.dp)
-            .bouncy(touches)
-            .clickable(touches, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { if (spoken != null) stateDescription = spoken },
-        contentAlignment = Alignment.Center,
-    ) {
-        // Smaller than what reacts to the finger, so that two next to each other don't touch.
+    val place = Modifier.weight(1f, fill = false)
+    val button = @Composable {
         Box(
-            Modifier
-                .matchParentSize()
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(15.dp))
-                // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
-                .drawBehind { drawRect(glass?.value ?: solid, alpha = filled.value) }
-                .indication(touches, LocalIndication.current),
-        )
-        Icon(painterResource(icon), description, Modifier.size(24.dp), content)
+            place
+                .widthIn(max = 56.dp)
+                .fillMaxWidth()
+                .height(48.dp)
+                // Its place at the edge of the screen would otherwise make a swipe go back.
+                .then(if (hold != null) Modifier.systemGestureExclusion().sideSwipes(hold.onSwipe) else Modifier)
+                .bouncy(touches)
+                .combinedClickable(
+                    touches,
+                    indication = null,
+                    role = Role.Button,
+                    onLongClickLabel = hold?.label,
+                    onLongClick = hold?.action,
+                    onClick = onClick,
+                )
+                .semantics { if (spoken != null) stateDescription = spoken },
+            contentAlignment = Alignment.Center,
+        ) {
+            // Smaller than what reacts to the finger, so that two next to each other don't touch.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
+                    .drawBehind { drawRect(glass?.value ?: solid, alpha = filled.value) }
+                    .indication(touches, LocalIndication.current),
+            )
+            Icon(painterResource(icon), description, Modifier.size(24.dp), content)
+        }
     }
+    if (hold != null) WithShortHold(button) else button()
 }
 
 @Composable

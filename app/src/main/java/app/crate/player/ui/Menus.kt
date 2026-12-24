@@ -82,7 +82,7 @@ fun SongHeader(song: Song) = SheetHeader(song.title, artistAndLength(song)) { Co
 
 /** One line in a sheet to tap. */
 @Composable
-fun SheetRow(label: String, @DrawableRes icon: Int?, chosen: Boolean = false, onClick: () -> Unit) {
+fun SheetRow(label: String, @DrawableRes icon: Int?, chosen: Boolean = false, about: String? = null, onClick: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -98,7 +98,10 @@ fun SheetRow(label: String, @DrawableRes icon: Int?, chosen: Boolean = false, on
             Box(Modifier.width(48.dp), Alignment.Center) { Symbol(icon, tint = colours.primary) }
             Spacer(Modifier.width(14.dp))
         }
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f).padding(vertical = if (about != null) 8.dp else 0.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (about != null) Text(about, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
         if (chosen) Symbol(R.drawable.ic_check, tint = colours.primary)
     }
 }
