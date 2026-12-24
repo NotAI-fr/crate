@@ -1,48 +1,43 @@
-# Changelog
+# What's new in Crate
 
 ## 1.0 (not released yet)
 
-**New**
-- Smart and Fresh shuffle. Hold the shuffle button to choose.
-- Song radio: start one from any song's menu.
-- Autoplay adds similar songs when the queue runs out.
-- Pictures for artists.
-- See everything recently added, and choose how much of it Home shows.
-- Choose what goes into a backup and what you restore.
+**Shuffle and radio that know your music, all on your phone.**
 
-**Fixed**
-- A song replaced while it plays now shows its new length.
+- **New:** Smart and Fresh shuffle. Hold the shuffle button to choose.
+- **New:** Start a radio from any song, and hear songs of yours that sound like it.
+- **New:** Autoplay carries on with similar songs when your queue runs out.
+- **New:** Pictures for artists.
+- **Better:** See everything you added recently, and choose what goes in a backup.
+- **Fixed:** A song replaced while it plays showed its old length.
 
 ## 0.15 (24 December 2026)
 
-**New**
-- New, changed and deleted songs show up while Crate is open.
-- Listening history, kept on your phone and in your backups.
-- Import your history from Last.fm.
+**Crate keeps up with your files, and remembers what you play.**
 
-**Fixed**
-- A word could be heard twice when crossfading.
+- **New:** Songs you add, change or delete show up while Crate is open.
+- **New:** A listening history that stays on your phone. You can bring in yours from Last.fm.
+- **Fixed:** A word could be heard twice when crossfading.
 
 ## 0.14 (23 December 2026)
 
-**New**
-- Plain lyrics from `.txt` files.
-- Importing a playlist lists the songs it couldn't find.
+**A small update for lyrics and playlists.**
+
+- **New:** Plain lyrics from `.txt` files.
+- **Better:** Importing a playlist shows which songs are missing.
 
 ## 0.13 (23 December 2026)
 
-**New**
-- Crate tells you when there's a new version.
-- Reorganised settings.
-- Choose what's on Home, and what tapping and swiping a song does.
-- Folders and Library as a grid.
-- Crossfade, even loudness, and starting again when Bluetooth reconnects.
-- Playlists as `.m3u8` files, and backups.
+**Make Crate your own.**
 
-**Fixed**
-- Now playing could keep showing the queue after you cleared it.
-- Settings didn't fill a tablet's screen.
+- **New:** Choose what's on Home, and what tapping and swiping a song does.
+- **New:** Folders and Library as a grid.
+- **New:** Crossfade, even loudness, and starting again when Bluetooth reconnects.
+- **New:** Backups, and playlists as `.m3u8` files.
+- **New:** Crate tells you when there's a new version.
+- **Better:** Settings are easier to find your way in, and fill a tablet's screen.
+- **Fixed:** Now playing kept showing the queue after you cleared it.
 
 ## 0.11 (23 December 2026)
 
-The first version to share: folders, the queue, lyrics, library, playlists, search, colours and tablet layouts.
+**The first version to share.** Folders, queue, lyrics, library, playlists, search, your own colours and tablet layouts.
