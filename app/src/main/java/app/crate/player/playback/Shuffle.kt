@@ -3,6 +3,7 @@ package app.crate.player.playback
 import app.crate.player.history.Known
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.random.Random
 
 enum class ShuffleKind {
@@ -67,10 +68,11 @@ class Shuffle(
     private fun score(song: Known): Double {
         // Starts out as if it was enjoyed a few times, so that a single skip hardly matters.
         val enjoyed = (song.plays + BENEFIT) / (song.plays + song.skips + BENEFIT)
-        val favourite = 1 + ln(1 + song.plays)
+        // Strong enough to notice when every song was played now and then, as in a folder one listens to a lot.
+        val favourite = (1 + ln(1 + song.plays)).pow(3)
         val liked = if (song.liked) 2.0 else 1.0
         val days = song.lastAt?.let { (now - it).coerceAtLeast(0) / DAY_MS }
-        val rested = if (days == null) 1.0 else 1 - 0.9 * exp(-days)
+        val rested = if (days == null) 1.0 else 1 - 0.98 * exp(-days)
         return enjoyed * favourite * liked * rested
     }
 
