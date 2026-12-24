@@ -26,6 +26,8 @@ data class Known(
     /** When it last came up. Null when it never did, as far as Crate knows. */
     val lastAt: Long? = null,
     val liked: Boolean = false,
+    /** Whether it was skipped early on when it last came up. */
+    val justSkipped: Boolean = false,
 )
 
 /** Keeps ready what is known about each song, by its path, so that shuffling never has to wait. */
@@ -53,7 +55,7 @@ internal fun learn(plays: List<Play>, songs: Map<String, Song>, liked: Set<Strin
         return found.getOrPut(Triple(play.title, artist, play.album)) { finder.find(play.title, artist, play.album) }
     }
 
-    class Sum(var plays: Double = 0.0, var skips: Double = 0.0, var lastAt: Long? = null)
+    class Sum(var plays: Double = 0.0, var skips: Double = 0.0, var lastAt: Long? = null, var justSkipped: Boolean = false)
     val sums = HashMap<String, Sum>()
     for (play in plays) {
         val sum = sums.getOrPut((songOf(play) ?: continue).path, ::Sum)
@@ -61,15 +63,19 @@ internal fun learn(plays: List<Play>, songs: Map<String, Song>, liked: Set<Strin
         val heard = play.howMuch()
         if (heard >= HALF) sum.plays += weight
         // Later on in the song it says little.
-        if (play.ended == Ended.Skipped && heard < EARLY) sum.skips += weight
+        val skipped = play.ended == Ended.Skipped && heard < EARLY
+        if (skipped) sum.skips += weight
         // A song that was only touched for a moment hasn't had its turn, but one that was skipped has.
         val cameUp = play.ended != Ended.Other || heard >= HALF || (play.heardMs ?: 0) >= HAD_ITS_TURN_MS
-        if (cameUp) sum.lastAt = maxOf(sum.lastAt ?: 0, play.startedAt)
+        if (cameUp && play.startedAt >= (sum.lastAt ?: 0)) {
+            sum.lastAt = play.startedAt
+            sum.justSkipped = skipped
+        }
     }
     return songs.mapValues { (path, song) ->
         val sum = sums[path]
         val artist = (song.artist ?: song.albumArtist)?.let { names.artists(it).last() }
-        Known(artist, workOf(song.title, artist, names), sum?.plays ?: 0.0, sum?.skips ?: 0.0, sum?.lastAt, path in liked)
+        Known(artist, workOf(song.title, artist, names), sum?.plays ?: 0.0, sum?.skips ?: 0.0, sum?.lastAt, path in liked, sum?.justSkipped == true)
     }
 }
 

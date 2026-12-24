@@ -59,6 +59,32 @@ class SoundMapTest {
     @Test
     fun isNotTheSameEveryTime() = assertTrue(wave(3, seed = 1).toSet() != wave(3, seed = 2).toSet())
 
+    /** How often the songs that [taste] knows about come up in forty radios. */
+    private fun comesUp(taste: Map<String, Known>): Int {
+        val map = SoundMap(songs, sounds, known)
+        return (0 until 40).sumOf { seed ->
+            map.wave(listOf(songs[3]), songs[3], emptySet(), taste = taste, now = NOW, random = Random(seed)).count { it.path in taste }
+        }
+    }
+
+    @Test
+    fun whatWasHeardLatelyOrIsAlwaysSkippedComesUpLess() {
+        // Of the kind that the radio is about.
+        fun some(what: Known) = songs.subList(5, 20).associate { it.path to what }
+        val usually = comesUp(some(Known()))
+        val lately = comesUp(some(Known(plays = 1.0, lastAt = NOW)))
+        val longAgo = comesUp(some(Known(plays = 1.0, lastAt = NOW - 30L * 24 * 60 * 60 * 1000)))
+        val skippedOnce = comesUp(some(Known(plays = 2.0, skips = 1.0)))
+        val alwaysSkipped = comesUp(some(Known(skips = 12.0)))
+        val all = "$usually usually, $lately lately, $longAgo long ago, $skippedOnce skipped once, $alwaysSkipped always skipped"
+        assertTrue(all, lately < usually * 0.8)
+        assertTrue(all, longAgo > usually * 0.9)
+        assertTrue(all, alwaysSkipped < usually * 0.8)
+        assertTrue(all, skippedOnce > alwaysSkipped)
+        // They aren't banned.
+        assertTrue(all, lately > 0 && alwaysSkipped > 0)
+    }
+
     @Test
     fun buildsUpAndComesBackDown() {
         // All alike, but from soft to loud.
@@ -80,5 +106,9 @@ class SoundMapTest {
         val one = songs.map { it.copy(artist = "One") }
         val same = List(120) { FloatArray(23) }
         assertEquals(10, SoundMap(one, same, emptyMap()).wave(listOf(one[0]), one[0], emptySet()).size)
+    }
+
+    private companion object {
+        const val NOW = 1_800_000_000_000L
     }
 }

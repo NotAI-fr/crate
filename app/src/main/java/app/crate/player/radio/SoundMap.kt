@@ -7,6 +7,7 @@ import app.crate.player.library.plain
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
@@ -78,19 +79,40 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
      *
      * @param after what is heard before them.
      * @param without paths of songs that had their turn. Versions of those are left out too.
+     * @param taste what the history says by now, by path.
      */
-    fun wave(like: List<Song>, after: Song, without: Set<String>, count: Int = WAVE, random: Random = Random.Default): List<Song> {
+    fun wave(
+        like: List<Song>,
+        after: Song,
+        without: Set<String>,
+        count: Int = WAVE,
+        taste: Map<String, Known> = known,
+        now: Long = System.currentTimeMillis(),
+        random: Random = Random.Default,
+    ): List<Song> {
         val start = like.mapNotNull { places[it.path] }.ifEmpty { return emptyList() }
-        val distances = distancesFrom(start)
+        val distances = distancesFrom(start, taste, now)
         val choice = choose(start, distances, without, random)
         if (choice.isEmpty()) return emptyList()
         return order(choice, distances, places[after.path] ?: start.first(), energy[start.first()], min(count, choice.size), random).map(songs::get)
     }
 
-    private fun distancesFrom(start: List<Int>) = FloatArray(songs.size) { song ->
+    private fun distancesFrom(start: List<Int>, taste: Map<String, Known>, now: Long) = FloatArray(songs.size) { song ->
         val distance = start.map { apart(it, song) / sqrt(crowd[it] * crowd[song]) }.average().toFloat()
         val shared = if (shareGuest(start.first(), song)) 0.9f else 1f
-        distance * shared
+        distance * shared * (taste[songs[song].path]?.let { reluctance(it, now) } ?: 1f)
+    }
+
+    /**
+     * How much further away a song seems for what is known about it. Only a little: twice as far down the list is
+     * about a tenth further away.
+     */
+    private fun reluctance(song: Known, now: Long): Float {
+        // One skip hardly counts, and even less for a song that is often heard to the end.
+        val skipped = song.skips / (song.plays + song.skips + BENEFIT)
+        val days = song.lastAt?.let { (now - it).coerceAtLeast(0) / DAY_MS }
+        val recent = if (days == null) 0.0 else exp(-days / RESTED_DAYS)
+        return (1 + SKIPPED * skipped + RECENT * recent).toFloat()
     }
 
     /** The songs that come into question, best first. */
@@ -210,6 +232,13 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
         const val CHOICE = 30
         const val CHOICE_PER_ARTIST = 6
         const val SITS_OUT = 0.25f
+
+        /** As if every song had been enjoyed a few times. */
+        const val BENEFIT = 4.0
+        const val SKIPPED = 0.3
+        const val RECENT = 0.2
+        const val RESTED_DAYS = 3.0
+        const val DAY_MS = 24 * 60 * 60 * 1000.0
         const val PER_ARTIST = 3
         const val WAVE = 10
         const val BEGINNINGS = 8
