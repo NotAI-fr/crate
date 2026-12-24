@@ -69,6 +69,7 @@ fun SearchScreen(
     playingPath: String?,
     scan: ScanState,
     actions: SongActions,
+    pictures: PictureActions,
     pins: Pins?,
     onOpenFolder: (Folder) -> Unit,
     onOpenInLibrary: (String) -> Unit,
@@ -100,7 +101,7 @@ fun SearchScreen(
             )
         }
     } else {
-        Results(results, playingPath, actions, pins, onOpenFolder, onOpenInLibrary, onPlay)
+        Results(results, playingPath, actions, pictures, pins, onOpenFolder, onOpenInLibrary, onPlay)
     }
 }
 
@@ -160,6 +161,7 @@ private fun Results(
     found: Found,
     playingPath: String?,
     actions: SongActions,
+    pictures: PictureActions,
     pins: Pins?,
     onOpenFolder: (Folder) -> Unit,
     onOpenInLibrary: (String) -> Unit,
@@ -181,6 +183,7 @@ private fun Results(
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) keyboard?.hide() }
     }
 
+    val own = LocalArtistPictures.current
     val columns = LocalArrangement.current.columns
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
         group(columns, "Folders", found.folders, allFolders, { allFolders = true }, { it.folder.path!! }) { (folder, inside) ->
@@ -197,8 +200,8 @@ private fun Results(
             GroupRow(
                 artist.name.orEmpty(), describe(artist), { artist.inAlbumOrder }, actions,
                 { onOpenInLibrary(LibraryPage.keyOf(artist)) },
-                { groupEntries(artist.inAlbumOrder, actions) }, queueButton = true,
-            ) { Cover(artist.cover, 48.dp, CircleShape) }
+                { artistEntries(artist, own[artist.key] != null, actions, pictures) }, queueButton = true,
+            ) { Cover(pictureOf(artist), 48.dp, CircleShape) }
         }
         group(columns, "Songs", found.songs, all = true, {}, Song::path) { song ->
             SongRow(song, artistAndLength(song), song.path == playingPath, actions, { keyboard?.hide(); onPlay(song) }) {

@@ -19,6 +19,7 @@ import app.crate.player.history.History
 import app.crate.player.history.Listening
 import app.crate.player.history.PlayDatabase
 import app.crate.player.history.tasteOf
+import app.crate.player.library.ArtistPictures
 import app.crate.player.library.Covers
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistDatabase
@@ -60,6 +61,8 @@ class CrateApp : Application() {
         private set
     lateinit var library: Library
         private set
+    lateinit var artistPictures: ArtistPictures
+        private set
     lateinit var playlists: Playlists
         private set
     lateinit var playlistFiles: PlaylistFiles
@@ -96,6 +99,7 @@ class CrateApp : Application() {
             settings = saved,
             hasAccess = Environment::isExternalStorageManager,
         )
+        artistPictures = ArtistPictures(scope, library, covers, getSharedPreferences("artists", MODE_PRIVATE))
         val playlistDao = PlaylistDatabase.open(this).playlists()
         playlists = Playlists(
             scope = scope,
