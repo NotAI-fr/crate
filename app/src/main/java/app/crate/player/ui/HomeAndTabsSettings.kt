@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.settings.HomeLayout
 import app.crate.player.settings.HomePart
 import app.crate.player.settings.RecentAs
 import app.crate.player.settings.Settings
@@ -80,8 +81,14 @@ fun HomeAndTabsSettings(settings: Settings, onTabs: (List<Tab>.() -> List<Tab>) 
             onChange = { change -> settings.changeHome { copy(parts = parts.change()) } },
         ) { part ->
             when (part) {
-                HomePart.RecentSongs -> Extra(home.songs) { settings.changeHome { copy(songs = it) } }
-                HomePart.RecentAlbums -> Extra(home.albums) { settings.changeHome { copy(albums = it) } }
+                HomePart.RecentSongs -> Extra(
+                    home.songs, { settings.changeHome { copy(songs = it) } },
+                    "Songs on Home", home.songCount, { settings.changeHome { copy(songCount = it) } },
+                )
+                HomePart.RecentAlbums -> Extra(
+                    home.albums, { settings.changeHome { copy(albums = it) } },
+                    "Albums on Home", home.albumCount, { settings.changeHome { copy(albumCount = it) } },
+                )
                 else -> null
             }
         }
@@ -120,8 +127,14 @@ private fun Panel(title: String, subtitle: String, content: @Composable ColumnSc
     content()
 }
 
-/** How something recently added is shown, which folds open below its row. */
-private class Extra(val chosen: RecentAs, val onChoose: (RecentAs) -> Unit)
+/** How something recently added is shown and how much of it, which folds open below its row. */
+private class Extra(
+    val chosen: RecentAs,
+    val onChoose: (RecentAs) -> Unit,
+    val countTitle: String,
+    val count: Int,
+    val onCount: (Int) -> Unit,
+)
 
 /** Rows to drag, hide and bring back. */
 @Composable
@@ -158,8 +171,14 @@ private fun <T : Enum<T>> Arrange(
                     }
                     if (more != null) {
                         AnimatedVisibility(open) {
-                            Box(Modifier.padding(horizontal = 20.dp).widthIn(max = 400.dp)) {
-                                Choices(RecentAs.entries, more.chosen, RecentAs::name, more.onChoose, small = true)
+                            Column {
+                                Box(Modifier.padding(horizontal = 20.dp).widthIn(max = 400.dp)) {
+                                    Choices(RecentAs.entries, more.chosen, RecentAs::name, more.onChoose, small = true)
+                                }
+                                // A button only leads to the page with everything.
+                                AnimatedVisibility(more.chosen != RecentAs.Button) {
+                                    StepSlider(more.countTitle, null, HomeLayout.COUNTS.toList(), more.count, Int::toString, more.onCount)
+                                }
                             }
                         }
                     }

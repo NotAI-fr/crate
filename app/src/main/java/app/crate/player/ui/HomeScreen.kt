@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +45,13 @@ import androidx.compose.ui.unit.dp
 import app.crate.player.R
 import app.crate.player.library.Album
 import app.crate.player.library.AllPlaylists
+import app.crate.player.library.Arrived
 import app.crate.player.library.Folder
 import app.crate.player.library.Playlist
 import app.crate.player.library.Recent
 import app.crate.player.library.ScanState
 import app.crate.player.library.Song
+import app.crate.player.library.byArrival
 import app.crate.player.library.sharedFolder
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
@@ -57,6 +60,7 @@ import app.crate.player.settings.HomeLayout
 import app.crate.player.settings.HomePart
 import app.crate.player.settings.RecentAs
 import app.crate.player.updates.Updates
+import java.time.LocalDate
 
 /** Something recently added that has a page of its own instead of a place on Home. */
 enum class RecentPage(val part: HomePart) { Songs(HomePart.RecentSongs), Albums(HomePart.RecentAlbums) }
@@ -88,7 +92,8 @@ fun HomeScreen(
     links: HomeLinks,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     val columns = LocalArrangement.current.columns
-    val recentSongs = recentSongs(recent)
+    val recentSongs = remember(recent, layout.songCount) { recent.songs.take(layout.songCount) }
+    val recentAlbums = remember(recent, layout.albumCount) { recent.albums.take(layout.albumCount) }
     var songsOpen by rememberSaveable { mutableStateOf(false) }
     var albumsOpen by rememberSaveable { mutableStateOf(false) }
     val playingPath = state.playingPath
@@ -138,18 +143,18 @@ fun HomeScreen(
                 }
                 HomePart.RecentSongs -> if (recentSongs.isNotEmpty()) {
                     recentPart(
-                        layout.songs, part, R.drawable.ic_note, recentSongs.size, songsOpen,
+                        layout.songs, part, R.drawable.ic_note, recentSongs.size, recent.songs.size, songsOpen,
                         onFold = { songsOpen = !songsOpen }, onOpen = { links.recent(RecentPage.Songs) },
                     ) { recentSongRows(columns, recentSongs, playingPath, actions) }
                 }
                 HomePart.RecentAlbums -> if (recent.albums.isNotEmpty()) {
                     recentPart(
-                        layout.albums, part, R.drawable.ic_album, recent.albums.size, albumsOpen,
+                        layout.albums, part, R.drawable.ic_album, recentAlbums.size, recent.albums.size, albumsOpen,
                         onFold = { albumsOpen = !albumsOpen }, onOpen = { links.recent(RecentPage.Albums) },
                     ) {
                         item(key = "albums") {
                             LazyRow(Modifier.animateItem(), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                                items(recent.albums, key = { it.key }) { album ->
+                                items(recentAlbums, key = { it.key }) { album ->
                                     AlbumTile(album, album.artist.orEmpty()) { links.album(album) }
                                 }
                             }
@@ -185,13 +190,6 @@ fun HomeScreen(
     }
 }
 
-/** An even number where two are next to each other. */
-@Composable
-private fun recentSongs(recent: Recent): List<Song> {
-    val columns = LocalArrangement.current.columns
-    return remember(recent, columns) { if (columns == 1) recent.songs.take(5) else recent.songs }
-}
-
 private fun LazyListScope.recentSongRows(columns: Int, songs: List<Song>, playingPath: String?, actions: SongActions) =
     rows(columns, songs, { "song ${it.path}" }, "song") { index, song ->
         SongRow(
@@ -210,6 +208,7 @@ private fun LazyListScope.recentPart(
     part: HomePart,
     @DrawableRes icon: Int,
     count: Int,
+    total: Int,
     open: Boolean,
     onFold: () -> Unit,
     onOpen: () -> Unit,
@@ -218,18 +217,39 @@ private fun LazyListScope.recentPart(
     item(key = part.name) {
         Box(Modifier.animateItem()) {
             when (shownAs) {
-                RecentAs.List -> SectionTitle(part.label)
-                RecentAs.Button -> LinkButton(part.label, icon, count, onClick = onOpen)
-                RecentAs.Dropdown -> FoldTitle(part.label, count, open, onFold)
+                RecentAs.List -> Row {
+                    SectionTitle(part.label, Modifier.weight(1f).alignByBaseline())
+                    if (total > count) ShowAll(part, Modifier.alignByBaseline().padding(end = 8.dp), onOpen)
+                }
+                RecentAs.Button -> LinkButton(part.label, icon, null, onClick = onOpen)
+                RecentAs.Dropdown -> FoldTitle(part.label, open, onFold) {
+                    if (open && total > count) ShowAll(part, onClick = onOpen) else CountText(count)
+                }
             }
         }
     }
     if (shownAs == RecentAs.List || shownAs == RecentAs.Dropdown && open) content()
 }
 
+@Composable
+private fun ShowAll(part: HomePart, modifier: Modifier = Modifier, onClick: () -> Unit) = Text(
+    "Show all",
+    modifier
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "Show all ${part.label.lowercase()}" }
+        .padding(12.dp),
+    color = MaterialTheme.colorScheme.primary,
+    style = MaterialTheme.typography.labelLarge,
+)
+
+@Composable
+private fun CountText(count: Int) =
+    Text("$count", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
 /** A title that folds what is below it open and closed. */
 @Composable
-private fun FoldTitle(title: String, count: Int, open: Boolean, onClick: () -> Unit) {
+private fun FoldTitle(title: String, open: Boolean, onClick: () -> Unit, beforeArrow: @Composable () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -241,7 +261,7 @@ private fun FoldTitle(title: String, count: Int, open: Boolean, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f), color = colours.primary, style = MaterialTheme.typography.labelLarge)
-        Text("$count", color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        beforeArrow()
         FoldArrow(open, colours.primary)
     }
 }
@@ -254,7 +274,7 @@ private fun Hint(text: String, modifier: Modifier = Modifier) = Text(
     style = MaterialTheme.typography.bodyMedium,
 )
 
-/** The page behind a button on Home. */
+/** Everything by when it was added. */
 @Composable
 fun RecentScreen(
     page: RecentPage,
@@ -265,17 +285,42 @@ fun RecentScreen(
     onUp: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     val arrangement = LocalArrangement.current
-    val songs = recentSongs(recent)
+    val today = LocalDate.now()
     ScreenTop(page.part.label, onUp)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-        when (page) {
-            RecentPage.Songs -> recentSongRows(arrangement.columns, songs, playingPath, actions)
-            RecentPage.Albums -> tiles(arrangement.tiles, recent.albums, { it.key }, "album tile") { album, space ->
-                AlbumInGrid(album, actions, space) { onOpenAlbum(album) }
+    when (page) {
+        RecentPage.Songs -> {
+            val groups = remember(recent, today) { byArrival(recent.songs, Song::added, today) }
+            Arrivals(groups) { group, before ->
+                rows(arrangement.columns, group, Song::path, "song") { index, song ->
+                    SongRow(
+                        song, artistAndLength(song), song.path == playingPath, actions,
+                        { actions.tap(recent.songs, before + index) }, Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+        RecentPage.Albums -> {
+            val groups = remember(recent, today) { byArrival(recent.albums, Album::added, today) }
+            Arrivals(groups) { group, _ ->
+                tiles(arrangement.tiles, group, { it.key }, "album tile") { album, space ->
+                    AlbumInGrid(album, actions, space) { onOpenAlbum(album) }
+                }
             }
         }
     }
 }
+
+/** Each group below its title. [content] also gets how many came before the group. */
+@Composable
+private fun <T> Arrivals(groups: List<Arrived<T>>, content: LazyListScope.(List<T>, before: Int) -> Unit) =
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+        var before = 0
+        for (group in groups) {
+            item(key = "title ${group.title}", contentType = "title") { SectionTitle(group.title, Modifier.animateItem()) }
+            content(group.items, before)
+            before += group.items.size
+        }
+    }
 
 /** The queue as it was left, with one button to go on. */
 @Composable

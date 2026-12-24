@@ -146,7 +146,14 @@ data class HomeLayout(
     ),
     val songs: RecentAs = RecentAs.List,
     val albums: RecentAs = RecentAs.List,
-)
+    /** How many Home shows. Everything is behind "Show all". */
+    val songCount: Int = 5,
+    val albumCount: Int = 3,
+) {
+    companion object {
+        val COUNTS = 3..20
+    }
+}
 
 /** What the user chose, kept on the phone. */
 class Settings(private val saved: SharedPreferences) {
@@ -242,6 +249,8 @@ class Settings(private val saved: SharedPreferences) {
             putString(HOME, new.parts.joinToString(" ") { it.name })
             putString(RECENT_SONGS, new.songs.name)
             putString(RECENT_ALBUMS, new.albums.name)
+            putString(SONG_COUNT, new.songCount.toString())
+            putString(ALBUM_COUNT, new.albumCount.toString())
         }
     }
 
@@ -315,8 +324,13 @@ class Settings(private val saved: SharedPreferences) {
             parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) } ?: start.parts,
             songs = read(RECENT_SONGS, start.songs),
             albums = read(RECENT_ALBUMS, start.albums),
+            songCount = readCount(SONG_COUNT, start.songCount),
+            albumCount = readCount(ALBUM_COUNT, start.albumCount),
         )
     }
+
+    private fun readCount(key: String, otherwise: Int) =
+        saved.getString(key, null)?.toIntOrNull()?.coerceIn(HomeLayout.COUNTS) ?: otherwise
 
     private fun readPinned(): List<String> = JSONArray(saved.getString(PINNED, "[]")).let { List(it.length(), it::getString) }
 
@@ -417,6 +431,8 @@ class Settings(private val saved: SharedPreferences) {
         const val HOME = "home parts"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"
+        const val SONG_COUNT = "recent songs on home"
+        const val ALBUM_COUNT = "recent albums on home"
         const val ZERO_VOLUME = "pause at zero volume"
         const val DISCONNECT = "pause on disconnect"
         const val MESSAGES = "messages"

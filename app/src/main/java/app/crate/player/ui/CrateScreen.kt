@@ -111,7 +111,6 @@ import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Backup
-import app.crate.player.settings.RecentAs
 import app.crate.player.settings.Settings as AppSettings
 import app.crate.player.settings.SongTap
 import app.crate.player.settings.Tab
@@ -123,9 +122,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Home shows one less where its rows aren't next to each other.
-private const val RECENT_SONGS = 6
-private const val RECENT_ALBUMS = 10
 
 @Composable
 fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, settings: AppSettings, updates: Updates) {
@@ -223,7 +219,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
         val known = songs ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val artists = buildArtists(known.values)
-            Shelves(artists, recentlyAdded(known.values, artists, RECENT_SONGS, RECENT_ALBUMS))
+            Shelves(artists, recentlyAdded(known.values, artists))
         }
     }
     val lists by playlists.all.collectAsState()
@@ -383,10 +379,8 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val inFolder = tab == Tab.Folders && trail.size > 1
     val libraryPage = remember(everyone, myLists, openInLibrary) { LibraryPage.find(openInLibrary, everyone, myLists) }
     val inLibrary = tab == Tab.Library && libraryPage != LibraryPage.Sections
-    // Its button may have gone from Home since.
-    val shownRecent = recentPage?.takeIf { page ->
-        page.part in home.parts && RecentAs.Button == if (page == RecentPage.Songs) home.songs else home.albums
-    }
+    // Its part may have gone from Home since.
+    val shownRecent = recentPage?.takeIf { it.part in home.parts }
     val inRecent = tab == Tab.Home && shownRecent != null
     val openedPage = when (tab) {
         Tab.Folders -> openFolder

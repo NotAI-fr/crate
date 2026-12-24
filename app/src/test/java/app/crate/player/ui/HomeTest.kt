@@ -3,10 +3,12 @@ package app.crate.player.ui
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -155,6 +158,51 @@ class HomeTest : ScreenTest() {
         back()
         screen.onNodeWithText("Recently added albums").assertIsDisplayed()
     }
+
+    @Test
+    fun homeShowsAsManyAsChosenAndTheRestIsBehindShowAll() {
+        fun scrollTo(text: String) {
+            screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+            screen.waitForIdle()
+        }
+        scrollTo("Recently added albums")
+        screen.onAllNodesWithText(", added today", substring = true).assertCountEquals(5)
+        save("recent-home")
+        button("Show all recently added songs").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("Today").assertIsDisplayed()
+        save("recent-all-songs")
+        scrollTo("Yesterday")
+        save("recent-all-songs-lower")
+        // Counted from the top of the page, not of the day: 11 came today.
+        val second = library.songs.value!!.values.filter { it.album == "Green Room" }.sortedByDescending { it.modified }
+        screen.onAllNodesWithText("Lena Voss, 3:00").onFirst().performClick()
+        screen.waitForIdle()
+        assertEquals("Green Room", queue.state.value!!.current!!.song.album)
+        assertEquals(second.size + 8 + 14 - 1, queue.state.value!!.next.size)
+        back()
+        scrollTo("Recently added albums")
+        button("Show all recently added albums").performClick()
+        screen.waitForIdle()
+        // The message about what plays now goes away.
+        screen.mainClock.advanceTimeBy(10_000)
+        save("recent-all-albums")
+        back()
+
+        button("Settings").performClick()
+        tap("Home & tabs")
+        tap("Recently added songs")
+        save("recent-settings")
+        screen.onNode(hasContentDescription("Songs on Home") and hasSetProgress).performSemanticsAction(SemanticsActions.SetProgress) { it(17f) }
+        screen.waitForIdle()
+        assertEquals(20, settings.home.value.songCount)
+        assertEquals(settings.home.value, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).home.value)
+        tap("Button")
+        screen.mainClock.advanceTimeBy(1000)
+        screen.onAllNodesWithText("Songs on Home").assertCountEquals(0)
+    }
+
+    private val hasSetProgress = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
 
     private fun pinHalfMeasures() {
         settings.changePinned { this + File(songs.first().path).parentFile!!.resolveSibling("Released/Half Measures").path }
