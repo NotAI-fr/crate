@@ -121,7 +121,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - A file is only written after a change in Crate. Comments, web addresses, repeated songs and songs that aren't on the phone stay in it, and new songs are written the way the rest of the file writes its paths. Without an example, paths are relative to the playlist.
 - When a file was changed elsewhere and in Crate at the same time, both versions are kept. When a file is deleted elsewhere, its playlist goes too, unless several playlists are all gone at once. Deleting a playlist in Crate deletes its file, and Undo brings it back.
 - Importing copies one file from anywhere. Songs are matched by path, then by how the path ends, then by name and length.
-- A backup is one file with likes, playlists and settings. Restoring adds likes and playlists and never removes any. Settings are replaced.
+- A backup is one file with likes, playlists, listening history and settings. Restoring adds likes, playlists and history and never removes any. Settings are replaced.
 
 **Liked songs** (David asked for liking, the place is proposed): like with the heart on now playing, by holding the cover, or from the song's menu. Liked songs show a small filled heart in lists. Likes are saved on the phone only. If a file is moved or renamed, try to match it again by its tags, so a Syncthing tidy-up doesn't lose likes.
 

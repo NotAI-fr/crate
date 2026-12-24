@@ -83,4 +83,16 @@ class LastFmTest {
         assertNull(finder.find("Cast Off", "Someone Else", "Night Ferry"))
         assertNull(finder.find("Cast", "Mara Quill", "Night Ferry"))
     }
+
+    @Test
+    fun whatComesAfterAGuestStillCounts() {
+        val names = Names()
+        assertEquals("low water", names.title("Low Water (feat. Ossia)"))
+        assertEquals("low water", names.title("Low Water ft. Ossia & Mara"))
+        assertEquals("low water remix", names.title("Low Water (Feat. Ossia) - Remix"))
+        assertEquals("low water remix", names.title("Low Water feat. Ossia - Remix"))
+        assertEquals("low water v2", names.title("Low Water [feat. Ossia] [v2]"))
+        assertEquals("low water v3", names.title("Low Water feat. Ossia [v3]"))
+        assertEquals("low water", names.title("Low Water (feat. Ossia) - 2011 Remaster"))
+    }
 }

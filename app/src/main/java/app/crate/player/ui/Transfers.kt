@@ -145,7 +145,7 @@ fun rememberTransfers(
             header = { SheetHeader("Restore this backup?", describe(content)) { IconTile(R.drawable.ic_storage) } },
         ) { close ->
             Explanation(
-                "The likes and playlists in it are added to the ones you have now. Nothing is removed. " +
+                "The likes, playlists and listening history in it are added to what you have now. Nothing is removed. " +
                     "Your appearance and other settings are replaced.",
             )
             Row(Modifier.padding(horizontal = 20.dp)) {
@@ -182,12 +182,13 @@ private fun MissingSongs(names: List<String>) {
     if (names.size > MOST_MISSING) Explanation("And ${names.size - MOST_MISSING} more")
 }
 
-/** "23 Dec 2026, 63 likes, 4 playlists". */
+/** "23 Dec 2026, 63 likes, 4 playlists, 812 plays". */
 private fun describe(backup: BackupContent): String {
     val date = runCatching { LocalDate.parse(backup.date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(backup.date)
     val likes = if (backup.likes.size == 1) "1 like" else "${backup.likes.size} likes"
     val playlists = if (backup.playlists.size == 1) "1 playlist" else "${backup.playlists.size} playlists"
-    return "$date, $likes, $playlists"
+    val plays = if (backup.plays.isEmpty()) "" else ", ${count(backup.plays.size, "play")}"
+    return "$date, $likes, $playlists$plays"
 }
 
 private class ChosenFile(val name: String, val bytes: ByteArray, val folder: String?)

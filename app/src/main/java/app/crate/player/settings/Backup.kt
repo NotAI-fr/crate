@@ -1,5 +1,8 @@
 package app.crate.player.settings
 
+import app.crate.player.history.Ended
+import app.crate.player.history.History
+import app.crate.player.history.Play
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.Playlists
@@ -24,18 +27,22 @@ class BackupContent(
     val musicFolders: List<String>,
     val ignoredFolders: List<String>,
     val playlistFolder: String?,
+    /** Empty in backups from before 0.15. */
+    val plays: List<Play>,
 )
 
-/** Puts the likes, playlists and settings in one file, and gets them back from there. The music itself isn't in it. */
+/** Puts the likes, playlists, listening history and settings in one file, and gets them back from there. The music itself isn't in it. */
 class Backup(
     private val library: Library,
     private val playlists: Playlists,
     private val files: PlaylistFiles,
     private val settings: Settings,
+    private val history: History,
 ) {
     suspend fun write(): String {
         val lists = playlists.saved.filterNotNull().first()
         val own = (lists - Playlists.LIKED).values
+        val plays = history.all()
         return withContext(Dispatchers.Default) {
             JSONObject()
                 .put(VERSION, 1)
@@ -46,6 +53,7 @@ class Backup(
                 .put("music folders", JSONArray(library.roots.value))
                 .put("ignored folders", JSONArray(library.ignored.value))
                 .putOpt("playlist folder", files.folder.value)
+                .put("history", JSONArray(plays.map(::write)))
                 .toString(1)
         }
     }
@@ -64,13 +72,14 @@ class Backup(
                 strings(all.getJSONArray("music folders")),
                 strings(all.getJSONArray("ignored folders")),
                 all.optString("playlist folder").ifEmpty { null },
+                all.optJSONArray("history")?.objects().orEmpty().map(::play),
             )
         }
     } catch (e: JSONException) {
         null
     }
 
-    /** Likes and playlists are added to what is there. Settings are replaced. Returns whether those could be used. */
+    /** Likes, playlists and plays are added to what is there. Settings are replaced. Returns whether those could be used. */
     suspend fun restore(content: BackupContent): Boolean {
         val (roots, playlistFolder) = withContext(Dispatchers.IO) {
             content.musicFolders.filter { File(it).isDirectory } to content.playlistFolder?.takeIf { File(it).isDirectory }
@@ -80,6 +89,7 @@ class Backup(
         content.ignoredFolders.forEach(library::ignore)
         playlists.saved.filterNotNull().first()
         playlists.bringBack(content.likes, content.playlists)
+        history.add(content.plays)
         // After the playlists, which then recognise their files.
         if (files.folder.value == null && playlistFolder != null) files.choose(playlistFolder)
         return fits
@@ -98,6 +108,20 @@ class Backup(
             song.optString("artist").ifEmpty { null }, song.optString("album").ifEmpty { null }, song.getLong("length"),
         )
     }
+
+    private fun write(play: Play) = JSONObject().put("time", play.startedAt).put("title", play.title).putOpt("artist", play.artist)
+        .putOpt("album", play.album).putOpt("path", play.path).put("length", play.durationMs).putOpt("heard", play.heardMs).put("ended", play.ended.name)
+
+    private fun play(saved: JSONObject) = Play(
+        startedAt = saved.getLong("time"),
+        title = saved.getString("title"),
+        artist = saved.optString("artist").ifEmpty { null },
+        album = saved.optString("album").ifEmpty { null },
+        path = saved.optString("path").ifEmpty { null },
+        durationMs = saved.getLong("length"),
+        heardMs = if (saved.has("heard")) saved.getLong("heard") else null,
+        ended = Ended.entries.find { it.name == saved.getString("ended") } ?: Ended.Unknown,
+    )
 
     private fun JSONArray.objects() = List(length(), ::getJSONObject)
 
