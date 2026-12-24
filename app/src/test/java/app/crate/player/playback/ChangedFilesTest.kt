@@ -98,8 +98,30 @@ class ChangedFilesTest {
     }
 
     @Test
-    fun aSongThatIsCutWhilePlayingFinishesAndIsShortTheNextTime() {
+    fun aSongThatIsCutWhilePlayingIsShortAtOnce() {
         play(save("a", 60), save("b", 60))
+        queue.seekTo(5000)
+        waitUntilPlaying()
+        // Written over in place, the way adb and some file managers do.
+        val old = File(temp.root, "a.wav")
+        val new = save("cut", 20)
+        old.writeBytes(File(new.path).readBytes())
+        library = library + (old.path to new.copy(path = old.path))
+        follow()
+
+        assertEquals(20_000, state.current!!.song.durationMs)
+        RobolectricUtil.runMainLooperUntil { queue.player.isPlaying && queue.player.duration == 20_000L }
+        assertTrue("${queue.positionMs}", queue.positionMs in 5000..7000)
+        assertTrue(queue.isIntact)
+        assertEquals(0, state.index)
+        assertTrue(transitions.isEmpty())
+    }
+
+    @Test
+    fun aSongThatIsCutBeforeWhereItPlaysFinishesAndIsShortTheNextTime() {
+        play(save("a", 60), save("b", 60))
+        queue.seekTo(30_000)
+        waitUntilPlaying()
         save("a", 20, "Cut")
         follow()
 
@@ -121,6 +143,8 @@ class ChangedFilesTest {
     @Test
     fun jumpingInASongThatWasCutUsesTheNewFile() {
         play(save("a", 60), save("b", 60))
+        queue.seekTo(30_000)
+        waitUntilPlaying()
         save("a", 20)
         follow()
 
@@ -167,6 +191,8 @@ class ChangedFilesTest {
         play(save("a", 60))
         repeat(2) { queue.cycleRepeat() }
         assertEquals(Repeat.One, state.repeat)
+        queue.seekTo(30_000)
+        waitUntilPlaying()
         save("a", 20)
         follow()
         RobolectricUtil.runMainLooperUntil { queue.isIntact }
