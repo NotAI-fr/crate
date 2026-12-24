@@ -39,24 +39,12 @@ Android 12 or newer · [what's new](CHANGELOG.md)
 - **Swipe the small player up** to open it, or **down** to stop.
 - **Tap the cover** for lyrics, or **hold it** to like the song.
 
-## Installing
+## Before you install
 
-1. On your phone, tap **Download for Android** above.
-2. Open the downloaded file. If your phone asks, allow your browser to install apps, then go back and tap **Install**.
-3. Open Crate and tap **Allow access**. Turn on the switch for Crate, then go back.
-4. Tap the folder that holds your music, then **Use this folder**. Crate reads your songs once, which can take a while if you have a lot of them.
-
-**Does it go online?** Only to see if there's a new version of itself. You can turn that off.
-
-**Why does it ask for access to all files?** Android only lets apps read lyrics files with that permission. Crate only looks inside the folders you choose.
-
-**Does your phone say the developer isn't verified?** Google is bringing in this check country by country. [Google explains how to install the app anyway](https://support.google.com/android/answer/17588095). It includes a one-time wait of 24 hours.
-
-**Updating:** Crate shows on Home when there's a new version. Tap **Update**, and allow Crate to install apps if your phone asks. Your queue, playlists and settings stay. Versions before 0.13 don't do this yet, so download the new one here and install it over the old one.
-
-## Still being tested
-
-Crate is new and has only been used on one phone and one tablet so far: a Redmi A5 with Android 15 and a Redmi Pad with Android 14. If something is off on yours, [tell us what happened](https://github.com/NotAI-fr/crate/issues/new/choose).
+- **It asks for access to all files,** because Android doesn't let apps read lyrics files without it. Crate only looks inside the folders you choose.
+- **It only goes online to check for updates,** and you can turn that off.
+- **Android may block it as an unverified developer.** [Google's way around that](https://support.google.com/android/answer/17588095) takes 24 hours, once.
+- **It's new,** and has only run on a Redmi A5 and a Redmi Pad so far. If something is off on yours, [open an issue](https://github.com/NotAI-fr/crate/issues/new/choose).
 
 ## Building it yourself
 
