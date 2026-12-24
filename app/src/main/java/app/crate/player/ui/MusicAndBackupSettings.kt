@@ -59,6 +59,8 @@ fun MusicAndBackupSettings(parts: SettingsParts) {
     ) { if (folder != null) SymbolButton(R.drawable.ic_close, "Stop using $folder") { parts.files.choose(null) } }
     ItemRow("Import a playlist", "From an .m3u file", onClick = parts.transfers.askPlaylist, leading = { IconTile(R.drawable.ic_playlist_add) })
 
+    HistorySettings(parts)
+
     SectionTitle("Backup")
     ItemRow(
         "Back up now", "Likes, playlists and settings in one file",

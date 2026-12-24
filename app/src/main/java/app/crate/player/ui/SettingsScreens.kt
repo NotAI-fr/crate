@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.crate.player.R
+import app.crate.player.history.History
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.isInsideAny
@@ -90,6 +91,7 @@ class SettingsParts(
     val settings: Settings,
     val library: Library,
     val files: PlaylistFiles,
+    val history: History,
     val updates: Updates,
     val transfers: Transfers,
     val announce: Announce,

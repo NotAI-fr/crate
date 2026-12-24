@@ -126,6 +126,8 @@ data class Behaviour(
     val crossfadeSeconds: Int = 0,
     /** The only thing Crate goes online for. */
     val checkForUpdates: Boolean = true,
+    /** Notes on this phone what is played. */
+    val keepHistory: Boolean = true,
 )
 
 /** What the bottom bar can lead to. */
@@ -222,6 +224,7 @@ class Settings(private val saved: SharedPreferences) {
             putString(LOUDNESS, new.loudness.name)
             putString(CROSSFADE, new.crossfadeSeconds.toString())
             putBoolean(UPDATES, new.checkForUpdates)
+            putBoolean(HISTORY, new.keepHistory)
         }
     }
 
@@ -301,6 +304,7 @@ class Settings(private val saved: SharedPreferences) {
             read(LOUDNESS, start.loudness),
             saved.getString(CROSSFADE, null)?.toIntOrNull()?.coerceIn(0, 10) ?: start.crossfadeSeconds,
             saved.getBoolean(UPDATES, start.checkForUpdates),
+            saved.getBoolean(HISTORY, start.keepHistory),
         )
     }
 
@@ -409,6 +413,7 @@ class Settings(private val saved: SharedPreferences) {
         const val LOUDNESS = "even loudness"
         const val CROSSFADE = "crossfade seconds"
         const val UPDATES = "check for updates"
+        const val HISTORY = "listening history"
         const val HOME = "home parts"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"

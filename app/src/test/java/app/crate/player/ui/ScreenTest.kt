@@ -35,6 +35,8 @@ import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.crate.player.history.History
+import app.crate.player.history.PlayDatabase
 import app.crate.player.library.Covers
 import app.crate.player.library.FileTags
 import app.crate.player.library.Library
@@ -93,6 +95,8 @@ abstract class ScreenTest {
     protected lateinit var library: Library
     protected lateinit var playlists: Playlists
     protected lateinit var playlistFiles: PlaylistFiles
+    private lateinit var playDatabase: PlayDatabase
+    protected lateinit var history: History
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var updates: Updates
@@ -155,6 +159,8 @@ abstract class ScreenTest {
         queue.play(songs, startAt = 2)
         queue.togglePlaying()
 
+        playDatabase = Room.inMemoryDatabaseBuilder(context, PlayDatabase::class.java).build()
+        history = History(scope, playDatabase.plays())
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         updates = Updates(
             scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), "0.13",
@@ -175,7 +181,7 @@ abstract class ScreenTest {
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, queue, covers, settings, updates) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, settings, updates) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {
@@ -206,6 +212,7 @@ abstract class ScreenTest {
         queue.player.release()
         database.close()
         playlistDatabase.close()
+        playDatabase.close()
     }
 
     /** A made-up cover, always the same one for the same name. */

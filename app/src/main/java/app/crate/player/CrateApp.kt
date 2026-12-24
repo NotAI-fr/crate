@@ -15,6 +15,9 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import app.crate.player.history.History
+import app.crate.player.history.Listening
+import app.crate.player.history.PlayDatabase
 import app.crate.player.library.Covers
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistDatabase
@@ -59,6 +62,8 @@ class CrateApp : Application() {
     lateinit var playlists: Playlists
         private set
     lateinit var playlistFiles: PlaylistFiles
+        private set
+    lateinit var history: History
         private set
     lateinit var queue: PlayQueue
         private set
@@ -127,6 +132,8 @@ class CrateApp : Application() {
             onStarted = { PlaybackService.start(this) },
             onStopped = PlaybackService::stop,
         )
+        history = History(scope, PlayDatabase.open(this).plays())
+        val listening = Listening(player, history)
         val sound = Sound(
             player = player,
             scope = scope,
@@ -148,6 +155,7 @@ class CrateApp : Application() {
                 queue.resumeOnReconnect = it.resumeOnReconnect
                 sound.loudness = it.loudness
                 sound.crossfadeMs = it.crossfadeSeconds * 1000L
+                listening.on = it.keepHistory
             }
         }
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(

@@ -110,6 +110,9 @@ private fun searchable(text: String): String = pieces(text).flatMap { piece ->
     }
 }.joinToString(" ")
 
+/** The bare words of a name, to tell whether two are the same. */
+internal fun plain(text: String): String = wordsOf(text).joinToString(" ")
+
 /** What was typed. A dash or & between words doesn't have to match. */
 private fun wordsOf(query: String): List<String> {
     val pieces = pieces(query)
