@@ -45,6 +45,7 @@ fun SongMenu(
     bits: Int?,
     queue: PlayQueue,
     links: SongLinks,
+    onRadio: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
@@ -65,6 +66,7 @@ fun SongMenu(
                         val entry = entryFor(button)
                         SheetRow(entry.label, entry.icon, entry.chosen) { close(entry.action) }
                     }
+                    SheetRow("Start radio", R.drawable.ic_radio) { close(onRadio) }
                     SheetRow("Add to playlist", R.drawable.ic_playlist_add) { close(onAddToPlaylist) }
                     SheetRow("Go to folder", R.drawable.ic_folder) { close(links.folder) }
                     links.album?.let { SheetRow("Go to album", R.drawable.ic_album) { close(it) } }

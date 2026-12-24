@@ -48,6 +48,9 @@ import app.crate.player.library.ScanState
 import app.crate.player.library.Song
 import app.crate.player.library.SongDatabase
 import app.crate.player.playback.PlayQueue
+import app.crate.player.radio.Radio
+import app.crate.player.radio.SoundDatabase
+import app.crate.player.radio.Sounds
 import app.crate.player.settings.Settings
 import app.crate.player.updates.Updates
 import app.crate.player.updates.Web
@@ -99,6 +102,8 @@ abstract class ScreenTest {
     protected lateinit var playlistFiles: PlaylistFiles
     private lateinit var playDatabase: PlayDatabase
     protected lateinit var history: History
+    private lateinit var soundDatabase: SoundDatabase
+    protected lateinit var sounds: Sounds
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var updates: Updates
@@ -164,6 +169,9 @@ abstract class ScreenTest {
 
         playDatabase = Room.inMemoryDatabaseBuilder(context, PlayDatabase::class.java).build()
         history = History(scope, playDatabase.plays())
+        soundDatabase = Room.inMemoryDatabaseBuilder(context, SoundDatabase::class.java).build()
+        sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true)
+        val radio = Radio(sounds, library.songs) { emptyMap() }
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         updates = Updates(
             scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), "0.13",
@@ -184,7 +192,7 @@ abstract class ScreenTest {
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, artistPictures, settings, updates) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, artistPictures, settings, updates, sounds, radio) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {
@@ -199,6 +207,9 @@ abstract class ScreenTest {
             screen.onAllNodes(hasText("Harbour Lights")).fetchSemanticsNodes().isNotEmpty()
         }
     }
+
+    /** Stands in for listening to a song. */
+    protected open suspend fun soundOf(file: File): FloatArray = FloatArray(23) { file.name.hashCode() % (it + 5) / 10f }
 
     /** What the camera and Android's own bars take up along the edges. */
     protected open val insets: WindowInsetsCompat? = null
@@ -216,6 +227,7 @@ abstract class ScreenTest {
         database.close()
         playlistDatabase.close()
         playDatabase.close()
+        soundDatabase.close()
     }
 
     /** A made-up cover, always the same one for the same name. */

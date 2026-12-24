@@ -1,0 +1,28 @@
+[package]
+name = "crate_sound"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The measurements only compare with others made by the same version, see MEASURED_BY in SoundReader.kt.
+bliss-audio = { version = "=0.14.0", default-features = false, features = ["analysis"] }
+rubato = { version = "3", features = ["fft_resampler"] }
+audioadapter-buffers = "3"
+jni-sys = "0.3"
+
+[dev-dependencies]
+bliss-audio = { version = "=0.14.0", default-features = false, features = ["analysis", "symphonia-wav"] }
+
+[profile.release]
+# Fast code matters more than size here: a whole library takes a while on a slow phone.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+opt-level = 2

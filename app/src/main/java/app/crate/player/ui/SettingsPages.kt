@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.crate.player.radio.Sounds
 import app.crate.player.settings.Appearance
 import app.crate.player.settings.Arranged
 import app.crate.player.settings.BarShape
@@ -211,7 +212,7 @@ fun LyricsSettings(settings: Settings) {
 private val crossfades = listOf(0, 2, 4, 6, 8, 10)
 
 @Composable
-fun PlaybackSettings(settings: Settings) {
+fun PlaybackSettings(settings: Settings, sounds: Sounds) {
     val behaviour by settings.behaviour.collectAsState()
     SectionTitle("Pause the music when")
     SwitchRow("The volume reaches zero", null, behaviour.pauseAtZeroVolume) { settings.changeBehaviour { copy(pauseAtZeroVolume = it) } }
@@ -230,6 +231,7 @@ fun PlaybackSettings(settings: Settings) {
         "Crossfade", "Blends the end of a song into the next", crossfades,
         crossfades.minBy { abs(it - behaviour.crossfadeSeconds) }, { if (it == 0) "Off" else "$it seconds" },
     ) { settings.changeBehaviour { copy(crossfadeSeconds = it) } }
+    if (sounds.works) RadioSettings(settings, sounds)
 }
 
 @Composable

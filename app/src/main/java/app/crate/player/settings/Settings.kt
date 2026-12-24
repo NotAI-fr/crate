@@ -128,7 +128,13 @@ data class Behaviour(
     val checkForUpdates: Boolean = true,
     /** Notes on this phone what is played. */
     val keepHistory: Boolean = true,
+    /** Adds songs that sound like the last ones when the queue ends. */
+    val autoplay: Boolean = true,
+    val analyse: Analyse = Analyse.Charging,
 )
+
+/** When Crate listens to how songs sound, for radio and autoplay. */
+enum class Analyse { Charging, Always, Never }
 
 /** What the bottom bar can lead to. */
 enum class Tab { Home, Folders, Library, Queue }
@@ -232,6 +238,8 @@ class Settings(private val saved: SharedPreferences) {
             putString(CROSSFADE, new.crossfadeSeconds.toString())
             putBoolean(UPDATES, new.checkForUpdates)
             putBoolean(HISTORY, new.keepHistory)
+            putBoolean(AUTOPLAY, new.autoplay)
+            putString(ANALYSE, new.analyse.name)
         }
     }
 
@@ -314,6 +322,8 @@ class Settings(private val saved: SharedPreferences) {
             saved.getString(CROSSFADE, null)?.toIntOrNull()?.coerceIn(0, 10) ?: start.crossfadeSeconds,
             saved.getBoolean(UPDATES, start.checkForUpdates),
             saved.getBoolean(HISTORY, start.keepHistory),
+            saved.getBoolean(AUTOPLAY, start.autoplay),
+            read(ANALYSE, start.analyse),
         )
     }
 
@@ -428,6 +438,8 @@ class Settings(private val saved: SharedPreferences) {
         const val CROSSFADE = "crossfade seconds"
         const val UPDATES = "check for updates"
         const val HISTORY = "listening history"
+        const val AUTOPLAY = "autoplay"
+        const val ANALYSE = "analyse"
         const val HOME = "home parts"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"

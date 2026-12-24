@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(appearance.mode) { tellPhone(appearance.mode) }
             CrateTheme(appearance, onDark = ::colourSystemBars) {
                 CompositionLocalProvider(LocalRippleConfiguration provides if (movingByKeys) RippleConfiguration() else noFocusMark) {
-                    CrateScreen(app.library, app.playlists, app.playlistFiles, app.history, app.queue, app.covers, app.artistPictures, app.settings, app.updates)
+                    CrateScreen(app.library, app.playlists, app.playlistFiles, app.history, app.queue, app.covers, app.artistPictures, app.settings, app.updates, app.sounds, app.radio)
                 }
             }
         }

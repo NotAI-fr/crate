@@ -16,12 +16,15 @@ import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.test.core.app.ApplicationProvider
 import app.crate.player.history.Known
 import app.crate.player.library.Song
+import app.crate.player.radio.autoplay
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -585,5 +588,142 @@ class PlayQueueTest {
         queue.togglePlaying()
         settle()
         assertTrue(state.playing)
+    }
+
+    // Radio and autoplay
+
+    @Test
+    fun aRadioFromTheSongThatIsPlayingDoesNotDisturbIt() {
+        queue.play(songs("abcd"), startAt = 1)
+        queue.toggleShuffle()
+        settle()
+        val playing = state.current
+        val undo = queue.startRadio(songs("b").single(), songs("gh"))
+        settle()
+        assertEquals(playing, state.current)
+        assertEquals("gh", next)
+        assertFalse(state.shuffled)
+        undo()
+        settle()
+        assertEquals("b", current)
+        assertEquals("cd", next.toList().sorted().joinToString(""))
+
+        queue.startRadio(songs("e").single(), songs("fg"))
+        settle()
+        assertEquals("e", current)
+        assertEquals("fg", next)
+    }
+
+    /** Autoplay that always comes up with the same songs. */
+    private fun autoplay(names: String, on: MutableStateFlow<Boolean> = MutableStateFlow(true)): List<Pair<String, List<String>>> {
+        val asked = mutableListOf<Pair<String, List<String>>>()
+        autoplay(scope, queue, on, flowOf(true)) { last, without ->
+            asked += last.joinToString("") { it.title } to without.map { it.substringAfterLast('/').take(1) }
+            songs(names)
+        }
+        return asked
+    }
+
+    @Test
+    fun autoplayAddsSongsWhileTheLastOnePlays() {
+        val asked = autoplay("gh")
+        queue.play(songs("abc"))
+        settle()
+        assertEquals("bc", next)
+        assertEquals(0, asked.size)
+        queue.jumpTo(state.next.last().id)
+        settle()
+        assertEquals("c", current)
+        assertEquals("gh", next)
+        assertEquals(0, state.chosenNext)
+        assertEquals(listOf("abc" to listOf("a", "b", "c")), asked)
+
+        // What the user adds comes first, and moving a song makes it one of theirs.
+        queue.add(songs("d"))
+        settle()
+        assertEquals("dgh", next)
+        assertEquals(1, state.chosenNext)
+        queue.moveAfter(state.next.last().id, state.next.first().id)
+        settle()
+        assertEquals("dhg", next)
+        assertEquals(2, state.chosenNext)
+        finishSong()
+        assertEquals("d", current)
+        assertTrue(state.playing)
+    }
+
+    @Test
+    fun songsThatWereTakenOutDoNotComeBack() {
+        val asked = autoplay("gh")
+        queue.play(songs("a"))
+        settle()
+        assertEquals("gh", next)
+        repeat(2) {
+            queue.remove(state.next.first().id)
+            settle()
+        }
+        queue.togglePlaying()
+        settle()
+        queue.togglePlaying()
+        settle()
+        assertEquals("", next)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun autoplayLeavesTheEndAloneWhenTheUserPlannedIt() {
+        val on = MutableStateFlow(true)
+        val asked = autoplay("gh", on)
+        queue.play(songs("ab"))
+        queue.cycleRepeat()
+        queue.jumpTo(state.entries.last().id)
+        settle()
+        assertEquals("", next)
+        queue.cycleRepeat()
+        queue.cycleRepeat()
+        settle()
+        assertEquals("gh", next)
+        // Repeating starts again from what the user chose.
+        queue.cycleRepeat()
+        settle()
+        assertEquals("", next)
+        assertEquals(1, asked.size)
+
+        queue.cycleRepeat()
+        queue.play(songs("c"))
+        queue.toggleStopAfterThis()
+        settle()
+        assertEquals("", next)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun switchingAutoplayOffTakesItsSongsOut() {
+        val on = MutableStateFlow(true)
+        autoplay("gh", on)
+        queue.play(songs("a"))
+        settle()
+        queue.add(songs("b"))
+        settle()
+        assertEquals("bgh", next)
+        on.value = false
+        settle()
+        assertEquals("b", next)
+    }
+
+    @Test
+    fun autoplayedSongsAreStillKnownAfterClosingTheApp() {
+        autoplay("gh")
+        queue.play(songs("a"))
+        settle()
+        queue.add(songs("b"))
+        settle()
+        queue.save()
+        val file = File(temp.root, "queue.json")
+        RobolectricUtil.runMainLooperUntil { file.exists() && file.readText().contains("[false,false,true,true]") }
+        queue.player.release()
+        queue = newQueue()
+        assertEquals("bgh", next)
+        assertEquals(1, state.chosenNext)
     }
 }

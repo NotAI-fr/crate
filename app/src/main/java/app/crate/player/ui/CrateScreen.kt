@@ -111,6 +111,8 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
 import app.crate.player.playback.ShuffleKind
+import app.crate.player.radio.Radio
+import app.crate.player.radio.Sounds
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Backup
 import app.crate.player.settings.Settings as AppSettings
@@ -126,7 +128,7 @@ import kotlinx.coroutines.withContext
 
 
 @Composable
-fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, pictures: ArtistPictures, settings: AppSettings, updates: Updates) {
+fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -153,7 +155,7 @@ fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, hi
                     val playing by remember(queue) { queue.state.map { it?.current != null && !it.stopped } }.collectAsState(false)
                     val arrangement = with(LocalDensity.current) { arrange(window.width.toDp(), window.height.toDp(), playing) }
                     CompositionLocalProvider(LocalArrangement provides arrangement) {
-                        Main(library, playlists, files, history, queue, pictures, settings, updates)
+                        Main(library, playlists, files, history, queue, pictures, settings, updates, sounds, radio)
                     }
                 }
             }
@@ -184,7 +186,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, pictures: ArtistPictures, settings: AppSettings, updates: Updates) {
+private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val ignored = ignoredInside(library)
@@ -295,8 +297,10 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val recent = shelves?.recent ?: return
     val myLists = lists ?: return
     var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
-    val actions = remember(queue, announce) {
-        CrateActions(queue, playlists, liked, announce, { settings.details.value.songTap }) { if (it.isNotEmpty()) addingToPlaylist = it }
+    var tooSoon by remember { mutableStateOf<Song?>(null) }
+    val tuner = remember(queue, radio, announce, insist) { Tuner(queue, radio, scope, announce, insist) { tooSoon = it } }
+    val actions = remember(queue, announce, tuner) {
+        CrateActions(queue, playlists, liked, announce, { settings.details.value.songTap }, tuner) { if (it.isNotEmpty()) addingToPlaylist = it }
     }
     var naming by remember { mutableStateOf<Naming?>(null) }
     val playlistActions = remember(playlists, announce, transfers) {
@@ -421,9 +425,9 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
             }
         }
     }
-    val settingsParts = remember(settings, library, files, history, updates, transfers, announce) {
+    val settingsParts = remember(settings, library, files, history, sounds, updates, transfers, announce) {
         SettingsParts(
-            settings, library, files, history, updates, transfers, announce,
+            settings, library, files, history, sounds, updates, transfers, announce,
             onPickFolder = { picking = it },
             onTabs = {
                 settings.changeTabs(it)
@@ -436,6 +440,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val searchOnQueue = tabs.all { it == Tab.Queue }
     val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Library, Tab.Queue).first { it in tabs }
 
+    tooSoon?.let { song -> RadioNotReadySheet(song, sounds, onStart = { tuner.tuneTo(song) }) { tooSoon = null } }
     addingToPlaylist?.let { adding ->
         AddToPlaylistSheet(
             adding,
@@ -482,6 +487,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
             liked = actions.isLiked(current.song),
             // Without a message, because the heart on the screen says it.
             onLike = { playlists.toggleLiked(current.song) },
+            onRadio = { actions.startRadio(current.song) },
             onAddToPlaylist = { actions.addToPlaylist(listOf(current.song)) },
             links = remember(current.song, everyone) {
                 fun open(page: String): () -> Unit = {
@@ -815,6 +821,7 @@ private class CrateActions(
     private val liked: State<Set<String>>,
     private val announce: Announce,
     private val songTap: () -> SongTap,
+    private val tuner: Tuner,
     private val askPlaylist: (List<Song>) -> Unit,
 ) : SongActions {
     override fun isLiked(song: Song) = song.path in liked.value
@@ -876,6 +883,8 @@ private class CrateActions(
         if (songs.size == 1) "Added to the queue" else "Added ${songs(songs.size)} to the queue",
         queue.add(songs),
     )
+
+    override fun startRadio(song: Song) = tuner.tuneTo(song)
 
     override fun playNext(songs: List<Song>) = announce("Playing next", queue.playNext(songs))
 }
