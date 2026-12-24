@@ -551,7 +551,7 @@ private fun ShuffleSheet(state: QueueState, queue: PlayQueue, onClosed: () -> Un
         val about = when (kind) {
             ShuffleKind.Normal -> "Fully random"
             ShuffleKind.Smart -> "More of what you enjoy, with some rarely played songs in between"
-            ShuffleKind.Fresh -> "What you haven't heard in a while comes first"
+            ShuffleKind.Fresh -> "Songs you haven't heard in a while"
         }
         SheetRow(kind.name, kind.icon, chosen = kind == state.shuffleKind, about) { close { queue.shuffleAs(kind) } }
     }

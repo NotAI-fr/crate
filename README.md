@@ -35,6 +35,7 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 - **Your music by artist and album too,** plus playlists, liked songs and one search for everything.
 - **Playlists as files.** Pick a folder, and Crate reads the `.m3u` and `.m3u8` playlists in it and saves yours there too.
 - **A listening history that stays with you.** Crate remembers what you play, only on your phone and in backups you make. Bring in your Last.fm history from a file, clear it, or turn it off.
+- **Three ways to shuffle.** Hold the shuffle button to choose: fully random, more of what you enjoy, or songs you haven't heard in a while.
 - **Backup.** Save your likes, playlists, listening history and settings in one file, and get them back on another device.
 - **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
 - **Fits your screen.** Tablets and phones held sideways get their own layout.
