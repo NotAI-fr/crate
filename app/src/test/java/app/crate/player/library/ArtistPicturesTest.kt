@@ -154,6 +154,25 @@ class ArtistPicturesTest {
     }
 
     @Test
+    fun aBackupBringsThePictureBackAlsoWhenTheFileIsStillThere() = runBlocking {
+        put(".artist.jpg", Color.RED, 1_000_000)
+        look()
+        assertTrue(pictures.choose("mara quill", picture(Color.BLUE)))
+        val saved = pictures.export()
+
+        // Crate is installed again.
+        scope.cancel()
+        scope = CoroutineScope(Dispatchers.Default + Job())
+        context.getSharedPreferences("artists", Context.MODE_PRIVATE).edit().clear().commit()
+        File(temp.root, "covers").deleteRecursively()
+        start()
+        assertNull(shown)
+        pictures.restore(saved)
+        look()
+        assertShows(Color.BLUE)
+    }
+
+    @Test
     fun aNewFileIsNoticedAtOnce() = runBlocking {
         library.follow(true)
         look()

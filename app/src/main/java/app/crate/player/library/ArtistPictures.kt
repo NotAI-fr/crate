@@ -18,6 +18,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** A picture as it is in a backup. [image] is null when only [used] is known, because the user removed it. */
+class SavedPicture(val image: ByteArray?, val used: Map<String, String>)
+
 /**
  * Pictures of artists, from a file in their folder or chosen by hand. Crate shows copies of its own, so they
  * stay when the file is deleted. Each file is only used once: it doesn't come back after the user removed the
@@ -69,6 +72,24 @@ class ArtistPictures(
         val before = keys.value[artist]
         change(artist) { it.copy(picture = null) }
         return { change(artist) { if (it.picture == null) it.copy(picture = before) else it } }
+    }
+
+    /** By the key of the artist. */
+    suspend fun export(): Map<String, SavedPicture> = withContext(Dispatchers.IO) {
+        entries.value.mapValues { (_, entry) ->
+            SavedPicture(entry.picture?.let { covers.large(it).takeIf(File::isFile)?.readBytes() }, entry.used)
+        }
+    }
+
+    /** Replaces the pictures of the same artists, and leaves the others alone. */
+    suspend fun restore(pictures: Map<String, SavedPicture>) = turn.withLock {
+        withContext(Dispatchers.IO) {
+            for ((artist, picture) in pictures) {
+                val key = picture.image?.let(covers::saveArtist)
+                // With the files it came after, or those would replace it when they are found.
+                change(artist) { Entry(key ?: it.picture, it.used + picture.used) }
+            }
+        }
     }
 
     private fun useNewFiles() {

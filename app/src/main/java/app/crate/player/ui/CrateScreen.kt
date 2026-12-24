@@ -254,7 +254,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     }
 
     // Before the pickers, so that an answer from Android always finds them.
-    val transfers = rememberTransfers(files, remember(library, playlists, files, settings, history) { Backup(library, playlists, files, settings, history) }, history, library, insist) {
+    val transfers = rememberTransfers(files, remember(library, playlists, files, settings, history, pictures) { Backup(library, playlists, files, settings, history, pictures) }, history, library, insist) {
         settingsPage = null
         searching = false
         tab = Tab.Library
