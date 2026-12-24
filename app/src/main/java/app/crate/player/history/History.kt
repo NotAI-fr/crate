@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** What was played and when. It is only ever kept on this phone. */
+/** What was played and when. It only leaves this phone in a backup that the user makes. */
 class History(private val scope: CoroutineScope, private val dao: PlayDao) {
     /** A play that can be saved more than once while it goes on. */
     inner class Note {
@@ -45,24 +45,40 @@ class History(private val scope: CoroutineScope, private val dao: PlayDao) {
     }
 
     /** Adds what isn't there yet. Returns how many that were. */
-    suspend fun import(scrobbles: List<Scrobble>): Int = withContext(Dispatchers.Default) {
-        if (scrobbles.isEmpty()) return@withContext 0
+    suspend fun import(scrobbles: List<Scrobble>): Int =
+        add(scrobbles.map { Play(startedAt = it.time, title = it.title, artist = it.artist, album = it.album) })
+
+    /** Like [import], for plays from this or another phone. */
+    suspend fun add(plays: List<Play>): Int = withContext(Dispatchers.Default) {
+        if (plays.isEmpty()) return@withContext 0
         val names = Names()
-        fun keyOf(title: String, artist: String?) = names.title(title) to artist?.let(names::artists)?.last()
+        fun keyOf(play: Play) = names.title(play.title) to play.artist?.let(names::artists)?.last()
         changing.withLock {
-            // Crate may have noted the same plays itself, and some files leave out the seconds.
-            val there = dao.between(scrobbles.minOf { it.time } - SAME_MS, scrobbles.maxOf { it.time } + SAME_MS)
-                .groupByTo(HashMap(), { keyOf(it.title, it.artist) }, { it.startedAt })
-            val new = scrobbles.filter { scrobble ->
-                val times = there[keyOf(scrobble.title, scrobble.artist)] ?: return@filter true
-                val same = times.minByOrNull { abs(it - scrobble.time) }?.takeIf { abs(it - scrobble.time) < SAME_MS }
+            val there = dao.between(plays.minOf { it.startedAt } - SAME_MS, plays.maxOf { it.startedAt } + SAME_MS)
+                .groupByTo(HashMap(), ::keyOf)
+            val new = mutableListOf<Play>()
+            val better = mutableListOf<Play>()
+            for (play in plays) {
+                val known = there[keyOf(play)]
+                val same = known?.filter { it.isSameAs(play) }?.minByOrNull { abs(it.startedAt - play.startedAt) }
+                if (same == null) {
+                    new += play.copy(id = 0)
+                    continue
+                }
                 // Each stands for one play, so a short song on repeat isn't lost.
-                if (same != null) times.remove(same)
-                same == null
+                known.remove(same)
+                // What Crate noted says more than what Last.fm knows.
+                if (same.heardMs == null && play.heardMs != null) better += play.copy(id = same.id)
             }
-            dao.add(new.map { Play(startedAt = it.time, title = it.title, artist = it.artist, album = it.album) })
+            dao.add(new, better)
             new.size
         }
+    }
+
+    /** Crate and Last.fm may both have noted a play, not quite at the same time, and some files leave out the seconds. */
+    private fun Play.isSameAs(other: Play): Boolean {
+        val apart = abs(startedAt - other.startedAt)
+        return if (heardMs != null && other.heardMs != null) apart == 0L else apart < SAME_MS
     }
 
     private companion object {

@@ -3,6 +3,11 @@ package app.crate.player.library
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.crate.player.history.Ended
+import app.crate.player.history.History
+import app.crate.player.history.Play
+import app.crate.player.history.PlayDatabase
+import app.crate.player.history.Scrobble
 import app.crate.player.settings.Backup
 import app.crate.player.settings.Behaviour
 import app.crate.player.settings.Mode
@@ -15,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -301,7 +307,15 @@ class PlaylistFilesTest {
         val settings = Settings(saved)
         val music = Library(scope, noSongs, Covers(temp.newFolder("covers")), saved, hasAccess = { false })
         music.addRoot(temp.newFolder("Music").path)
-        fun backup() = Backup(music, playlists, files, settings)
+        fun openHistory() = Room.inMemoryDatabaseBuilder(context, PlayDatabase::class.java).build().let { it to History(scope, it.plays()) }
+        val (firstPlays, firstHistory) = openHistory()
+        val (otherPlays, otherHistory) = openHistory()
+        var history = firstHistory
+        fun backup() = Backup(music, playlists, files, settings, history)
+        val noted = Play(0, 1_766_572_523_000, cast.title, cast.artist, cast.album, cast.path, 200_000, 9_000, Ended.Skipped)
+        val replayed = noted.copy(startedAt = noted.startedAt + 10_000, heardMs = 200_000, ended = Ended.Finished)
+        val imported = Play(startedAt = 1_766_000_000_000, title = "Undertow", artist = "Ossia", album = null)
+        run { history.add(listOf(noted, replayed, imported)) }
         playlists.toggleLiked(cast)
         playlists.create("Gym", listOf(cast, low))
         playlists.create("Bus", listOf(low))
@@ -317,6 +331,9 @@ class PlaylistFilesTest {
         settings.change { copy(mode = Mode.Light, pureBlack = true) }
         settings.changeBehaviour { Behaviour() }
         settle()
+        // On another phone, where Last.fm had already told about one of the plays.
+        history = otherHistory
+        run { history.import(listOf(Scrobble(noted.startedAt - 23_000, "Cast Off", "Mara Quill", null))) }
         val content = backup().read(text)!!
         repeat(2) { assertTrue(run { backup().restore(content) }) }
         assertEquals(
@@ -328,6 +345,12 @@ class PlaylistFilesTest {
         assertFalse(settings.behaviour.value.messages)
         assertEquals(folder.path, files.folder.value)
         assertEquals(1, music.roots.value.size)
+        assertEquals(listOf(imported, noted, replayed), run { history.all() }.map { it.copy(id = 0) })
+
+        // Backups from before 0.15 have no history, and leave this one alone.
+        val old = backup().read(JSONObject(text).apply { remove("history") }.toString())!!
+        assertTrue(run { backup().restore(old) })
+        assertEquals(3, run { history.all() }.size)
 
         assertNull(backup().read("{}"))
         assertNull(backup().read("hello"))
@@ -335,6 +358,8 @@ class PlaylistFilesTest {
         val damaged = backup().read(text.replace("\"mode\": \"Dark\"", "\"mode\": true"))!!
         assertFalse(run { backup().restore(damaged) })
         assertEquals(Mode.Dark, Settings(saved).appearance.value.mode)
+        firstPlays.close()
+        otherPlays.close()
     }
 
     @Test

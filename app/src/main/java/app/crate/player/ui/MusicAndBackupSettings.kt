@@ -63,7 +63,7 @@ fun MusicAndBackupSettings(parts: SettingsParts) {
 
     SectionTitle("Backup")
     ItemRow(
-        "Back up now", "Likes, playlists and settings in one file",
+        "Back up now", "Likes, playlists, history and settings in one file",
         onClick = parts.transfers.askWhereToBackUp, leading = { IconTile(R.drawable.ic_up) },
     )
     ItemRow("Restore a backup", "Asks before it replaces anything", onClick = parts.transfers.askBackup, leading = { IconTile(R.drawable.ic_down) })

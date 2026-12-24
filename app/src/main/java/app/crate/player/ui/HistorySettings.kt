@@ -20,7 +20,7 @@ fun HistorySettings(parts: SettingsParts) {
     var clearing by rememberSaveable { mutableStateOf(false) }
 
     SectionTitle("Listening history")
-    SwitchRow("Remember what I play", "Which songs, when and for how long. It never leaves this device.", behaviour.keepHistory) {
+    SwitchRow("Remember what I play", "Which songs, when and for how long. Only kept on this device and in your backups.", behaviour.keepHistory) {
         parts.settings.changeBehaviour { copy(keepHistory = it) }
     }
     ItemRow("Import from Last.fm", "From a .csv or .json file", onClick = parts.transfers.askHistory, leading = { IconTile(R.drawable.ic_down) })

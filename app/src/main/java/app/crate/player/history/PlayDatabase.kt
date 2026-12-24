@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -62,6 +64,15 @@ interface PlayDao {
 
     @Insert
     suspend fun add(plays: List<Play>)
+
+    @Update
+    suspend fun replace(plays: List<Play>)
+
+    @Transaction
+    suspend fun add(new: List<Play>, better: List<Play>) {
+        add(new)
+        replace(better)
+    }
 
     @Query("DELETE FROM plays")
     suspend fun clear()
