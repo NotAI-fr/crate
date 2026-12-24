@@ -123,7 +123,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - Importing copies one file from anywhere. Songs are matched by path, then by how the path ends, then by name and length.
 - A backup is one file with likes, playlists, listening history and settings. Restoring adds likes, playlists and history and never removes any. Settings are replaced.
 
-**Shuffle** (asked for 24 December, for 1.1). A tap on the shuffle button turns it on or off. Holding it opens a sheet to choose the kind, which every other Shuffle button then uses too:
+**Shuffle** (asked for 24 December, for 1.1). A tap on the shuffle button turns it on or off. Holding it for a moment (220 ms, shorter than elsewhere: David found the usual wait too long) opens a sheet to choose the kind, which every other Shuffle button then uses too. Swiping sideways on the button goes to the next or previous kind at once, for people who know the app:
 - **Normal:** fully random.
 - **Smart:** full plays and likes make a song come up more, repeated early skips and having just been played make it come up less. Nothing is banned, and at least every fifth song is one that is rarely played, while there are any. What happened 120 days ago counts for half.
 - **Fresh:** songs without a known play first, then those heard longest ago, loosely in that order.
@@ -166,6 +166,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 | Now playing cover | Tap | Switch to lyrics. Tapping the lyrics brings the cover back (**decided**, David asked for it) |
 | Now playing cover | Press and hold | Like, or unlike. Same as the heart button |
 | Now playing | Swipe up / down | Slide the queue up / close the queue, then now playing |
+| Shuffle button | Swipe left / right | Next / previous kind of shuffle, and turns shuffle on. Holding the button opens the same choices |
 | Mini player | Swipe left / right | Next / previous song |
 | Mini player | Swipe up | Open now playing |
 | Mini player | Swipe down | Stop fully, keeping the queue (**decided**) |

@@ -85,7 +85,7 @@ fun QueueScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ShuffleButton(state, queue)
+            ShuffleButton(state, queue, announce)
             ConsumeButton(state, queue)
             RepeatButton(state, queue)
             ModeButton(R.drawable.ic_clear, "Clear", on = false, spoken = null) {
