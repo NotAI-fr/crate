@@ -298,7 +298,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val myLists = lists ?: return
     var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
     var tooSoon by remember { mutableStateOf<Song?>(null) }
-    val tuner = remember(queue, radio, announce, insist) { Tuner(queue, radio, scope, announce, insist) { tooSoon = it } }
+    val tuner = remember(queue, radio, announce, insist) { Tuner(queue, radio, scope, announce, insist, snackbars::keepShowing) { tooSoon = it } }
     val actions = remember(queue, announce, tuner) {
         CrateActions(queue, playlists, liked, announce, { settings.details.value.songTap }, tuner) { if (it.isNotEmpty()) addingToPlaylist = it }
     }

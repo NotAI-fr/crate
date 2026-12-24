@@ -212,4 +212,50 @@ class ChangedFilesTest {
         waitUntilPlaying()
         assertEquals(20_000, state.current!!.song.durationMs)
     }
+
+    @Test
+    fun songsThatWereDeletedAreSkipped() {
+        val songs = listOf(save("a", 5), save("b", 5), save("c", 5), save("d", 5))
+        File(songs[1].path).delete()
+        File(songs[2].path).delete()
+        play(*songs.toTypedArray())
+        RobolectricUtil.runMainLooperUntil { state.current!!.song.title == "d" && queue.player.isPlaying }
+        assertEquals(listOf("b", "c"), skipped.map { it.title })
+    }
+
+    @Test
+    fun aDeletedLastSongIsTheEndOfTheQueue() {
+        val songs = listOf(save("a", 5), save("b", 5), save("c", 5))
+        File(songs[2].path).delete()
+        play(*songs.toTypedArray())
+        queue.jumpTo(state.entries[2].id)
+        RobolectricUtil.runMainLooperUntil { skipped.isNotEmpty() }
+        settle()
+        assertFalse(state.playing)
+        assertEquals("a", state.current!!.song.title)
+        // It isn't stuck: another song can be chosen, and played.
+        queue.next()
+        RobolectricUtil.runMainLooperUntil { queue.player.playbackState == Player.STATE_READY }
+        queue.togglePlaying()
+        waitUntilPlaying()
+        assertEquals("b", state.current!!.song.title)
+    }
+
+    @Test
+    fun afterTooManyDeletedSongsAnotherOnePlaysAtOnce() {
+        val songs = "abcdefgh".map { save("$it", 5) }
+        songs.subList(1, 7).forEach { File(it.path).delete() }
+        play(*songs.toTypedArray())
+        queue.next()
+        RobolectricUtil.runMainLooperUntil { skipped.size == 5 }
+        settle()
+        assertEquals("f", state.current!!.song.title)
+        assertFalse(state.playing)
+        queue.jumpToFirst()
+        waitUntilPlaying()
+        assertEquals("a", state.current!!.song.title)
+    }
+
+    /** The way the notification does it, past the queue. */
+    private fun PlayQueue.jumpToFirst() = player.seekTo(0, 0)
 }

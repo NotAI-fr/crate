@@ -102,4 +102,16 @@ class ShuffleTest {
         val known = many.associateWith { Known(artist = "one", work = it, plays = it.toInt() % 7.0, lastAt = now - it.toInt() * day) }
         for (kind in ShuffleKind.entries) repeat(500) { seed -> order(kind, known, seed, after = "3", songs = many) }
     }
+
+    @Test
+    fun smartIsNoticeableInAFolderWhereEverySongWasPlayed() {
+        val many = List(360) { "$it" }
+        val known = many.associateWith { Known(plays = 1.0 + it.toInt() % 12, lastAt = now - 10 * day) }
+        val favourites = many.filter { known[it]!!.plays > 9 }.toSet()
+        val share = (1..300).sumOf { seed ->
+            order(ShuffleKind.Smart, known, seed, songs = many).take(20).count { it in favourites }
+        } / (300 * 20.0)
+        // A quarter of the songs. Fully random would give 0.25, and more than half would get boring.
+        assertTrue("$share", share in 0.35..0.55)
+    }
 }

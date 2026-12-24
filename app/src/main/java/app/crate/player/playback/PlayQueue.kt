@@ -141,6 +141,9 @@ class PlayQueue(
     private var finished = false
     private var failuresInARow = 0
 
+    /** Songs couldn't be played, so the music stopped without anyone asking for that. */
+    private var gaveUp = false
+
     /** Pauses when the volume is turned all the way down. */
     var pauseAtZeroVolume = false
 
@@ -216,6 +219,7 @@ class PlayQueue(
     fun stop(): Undo {
         val wasPlaying = player.playWhenReady
         stopped = true
+        gaveUp = false
         pausedByDisconnect = false
         player.pause()
         player.stop()
@@ -355,6 +359,7 @@ class PlayQueue(
 
     private fun empty() {
         finished = false
+        gaveUp = false
         normalPlaces = null
         autoplayed = emptySet()
         stopped = false
@@ -536,6 +541,8 @@ class PlayQueue(
             if (reason == Player.DISCONTINUITY_REASON_SEEK && outdated != null && new.mediaItem?.mediaId == outdated) {
                 useLatest(new.mediaItemIndex, new.positionMs)
             }
+            // Going to another song is asking for music again. Also comes from the notification, straight to the player.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && gaveUp && old.mediaItem?.mediaId != new.mediaItem?.mediaId) resume()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) = publish()
@@ -543,6 +550,7 @@ class PlayQueue(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             pausedByDisconnect = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
             if (playWhenReady) {
+                gaveUp = false
                 finished = false
                 stopped = false
                 // A timer that ran out while nothing was playing mustn't stop the music now.
@@ -584,11 +592,20 @@ class PlayQueue(
             failuresInARow++
             // One bad file is skipped. When everything fails, such as with the SD card taken out,
             // racing through the whole queue would lose the user's place.
-            if (failuresInARow < MAX_FAILURES && player.hasNextMediaItem()) {
-                player.seekToNextMediaItem()
-                player.prepare()
-            } else {
-                player.pause()
+            when {
+                failuresInARow >= MAX_FAILURES -> {
+                    player.pause()
+                    gaveUp = true
+                }
+                player.hasNextMediaItem() -> {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                }
+                else -> {
+                    queueEnded()
+                    // Else it stays in this error, and going to another song does nothing.
+                    if (player.mediaItemCount > 0) player.prepare()
+                }
             }
         }
     }

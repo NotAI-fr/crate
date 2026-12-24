@@ -43,6 +43,12 @@ suspend fun SnackbarHostState.showBriefly(message: String, undo: Undo?, accessib
     if (result == SnackbarResult.ActionPerformed) undo?.invoke()
 }
 
+/** Shows [message] in place of the one before, until this is cancelled or the user sends it away. */
+suspend fun SnackbarHostState.keepShowing(message: String) {
+    currentSnackbarData?.dismiss()
+    showSnackbar(message, duration = SnackbarDuration.Indefinite)
+}
+
 /** A small message that is only as wide as its text. A tap on it sends it away. */
 @Composable
 fun Messages(state: SnackbarHostState, modifier: Modifier = Modifier) = SnackbarHost(state, modifier) { shown ->
