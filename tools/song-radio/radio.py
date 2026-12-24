@@ -59,8 +59,8 @@ if mode=='eval':
     for b in ((0,0,0),(.2,0,0),(.4,0,0),(.2,.15,0),(.2,.15,.1),(.4,.3,.1)): print('tags year,credits,artist',b,fmt(score(bonus(d,*b))))
 else:
     w=[float(x) for x in sys.argv[3].split(',')];b=[float(x) for x in sys.argv[4].split(',')];out=sys.argv[5];os.makedirs(out,exist_ok=True)
-    d=bonus(dist(w,1),*b);raw=dist(w,0);np.fill_diagonal(raw,0);unit=np.median(raw)
-    en=Z(.5*Z(V[:,8])+.3*Z(V[:,2])+.2*Z(fold))
+    d=bonus(dist(w,1),*b);raw=dist([1]+w[1:],0);np.fill_diagonal(raw,0);unit=np.median(raw[raw>0])  # neighbours should also have a similar tempo
+    en=Z(.6*Z(V[:,8])+.4*Z(V[:,2]))  # loudness and brightness
     arc=np.array([0,.1,.3,.5,.8,1,.9,.6,.3,0,-.3])*.9
     def pool(i,n,cap):
         o=[];c=Counter();s={S[i]}
@@ -70,10 +70,10 @@ else:
             if len(o)==n: break
         return o
     def cost(q,i):
-        e=en[q]-en[i];jump=raw[q[:-1],q[1:]]/unit
+        e=en[q]-en[i];climb=min(1,max(.35,(1.6-en[i])/.9));jump=raw[q[:-1],q[1:]]/unit
         same2=sum(A[a]==A[b]==A[c] for a,b,c in zip(q,q[1:],q[2:]))
         c=Counter(A[j] for j in q[1:])
-        return 1.0*((e-arc)**2).sum()+1.2*(jump**2).sum()+.5*np.maximum(np.abs(np.diff(e))-.6,0).sum()*2+1.5*d[i,q[1:]].sum()/d[i][np.argsort(d[i])[1:31]].mean()+1.5*same2+5*sum(max(0,k-3) for k in c.values())
+        return 1.0*((e-arc*climb)**2).sum()+1.2*(jump**2).sum()+.5*np.maximum(np.abs(np.diff(e))-.6,0).sum()*2+1.5*d[i,q[1:]].sum()/d[i][np.argsort(d[i])[1:31]].mean()+1.5*same2+5*sum(max(0,k-3) for k in c.values())
     def order(i):
         P=pool(i,30,6);rng=random.Random(7);best=None
         for _ in range(12):
@@ -99,6 +99,12 @@ else:
             if len(o)==11: return o
     def stats(q):
         return 'neighbour jump %.2f, biggest energy step %.1f, energy '%((raw[q[:-1],q[1:]]/unit).mean(),np.abs(np.diff(en[q])).max())+' '.join('%+.1f'%x for x in en[q]-en[q[0]])
+    rng=random.Random(3);J=lambda q:(raw[q[:-1],q[1:]]/unit).mean()
+    print('neighbour jump, average over 100 starts: random songs %.2f, same artist shuffled %.2f'%(np.mean([J(rng.sample(range(N),11)) for _ in range(100)]),np.mean([J(rng.sample([j for j in range(N) if A[j]==A[i]],11)) for i in rng.sample(range(N),100)])))
+    some=rng.sample(range(N),25);print('  the same for 25 starts: round 1 %.2f, round 2 %.2f'%(np.mean([J(round1(i)) for i in some]),np.mean([J(order(i)) for i in some])))
+    hand=['Let It Go - Playboi','wokeuplikethis','LUV Tape/Do What I Want','You Was Right','3/Digits','Mexico/Pull Up','Usopp','Rockstar Lifestyle','Die Lit/Foreign','Unreleased/Tick-Tock','Carti/Location']
+    h=[next((i for i in range(N) if x in path[i]),None) for x in hand]
+    if None not in h: print('  handpicked Let It Go:',stats(h),'bpm',[round(80*fold[j]) for j in h],'rank of each from the start',[int((d[h[0]]<d[h[0],j]).sum()) for j in h[1:]])
     for a in sys.argv[6:]:
         name,part=a.split('=',1);m=[i for i in range(N) if part.lower() in path[i].lower()]
         if not m: print('NO SEED',a);continue
