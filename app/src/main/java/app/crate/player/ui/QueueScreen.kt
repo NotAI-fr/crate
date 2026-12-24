@@ -173,9 +173,8 @@ private fun QueueList(
     val edges = Modifier.fadedEdges {
         if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
     }
-    LazyColumn(modifier.fillMaxSize().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
-        above()
-        items(next, key = { it.id }, contentType = { "song" }) { entry ->
+    fun LazyListScope.rows(entries: List<QueueEntry>) =
+        items(entries, key = { it.id }, contentType = { "song" }) { entry ->
             ReorderableItem(reorder, entry.id) {
                 SwipeRow(right = removeAction { remove(entry, queue, announce) }, left = removeAction { remove(entry, queue, announce) }) {
                     ItemRow(
@@ -193,6 +192,14 @@ private fun QueueList(
                 }
             }
         }
+
+    // What the user chose comes first, wherever a song was dragged to.
+    val chosen = next.indexOfLast { it.id !in state.autoplayed } + 1
+    LazyColumn(modifier.fillMaxSize().then(edges), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+        above()
+        rows(next.take(chosen))
+        if (chosen < next.size) item(key = "autoplay") { SectionTitle("Autoplay, songs that sound similar") }
+        rows(next.drop(chosen))
     }
 }
 

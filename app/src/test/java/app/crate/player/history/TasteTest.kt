@@ -33,6 +33,14 @@ class TasteTest {
     }
 
     @Test
+    fun onlyTheLatestTurnSaysWhetherItWasJustSkipped() {
+        val skip = play(5_000, Ended.Skipped, daysAgo = 2)
+        assertEquals(true, learn(play(null, Ended.Unknown, daysAgo = 3), skip).getValue(song.path).justSkipped)
+        assertEquals(false, learn(skip, play(null, Ended.Unknown, daysAgo = 1)).getValue(song.path).justSkipped)
+        assertEquals(false, learn().getValue(song.path).justSkipped)
+    }
+
+    @Test
     fun playsFromElsewhereAndOfMovedFilesFindTheirSong() {
         val known = learn(play(null, Ended.Unknown, path = null, daysAgo = 3), play(200_000, Ended.Finished, path = "/old/a.mp3", daysAgo = 5))
         assertEquals(now - 3 * day, known.getValue(song.path).lastAt)

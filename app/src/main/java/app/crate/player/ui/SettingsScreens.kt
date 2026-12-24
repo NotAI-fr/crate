@@ -65,6 +65,7 @@ import app.crate.player.history.History
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import app.crate.player.library.isInsideAny
+import app.crate.player.radio.Sounds
 import app.crate.player.settings.Settings
 import app.crate.player.settings.SongTap
 import app.crate.player.settings.Tab
@@ -92,6 +93,7 @@ class SettingsParts(
     val library: Library,
     val files: PlaylistFiles,
     val history: History,
+    val sounds: Sounds,
     val updates: Updates,
     val transfers: Transfers,
     val announce: Announce,
@@ -128,7 +130,7 @@ fun SettingsScreen(page: SettingsPage, parts: SettingsParts, onOpen: (SettingsPa
             SettingsPage.HomeAndTabs -> HomeAndTabsSettings(parts.settings, parts.onTabs)
             SettingsPage.NowPlaying -> NowPlayingSettings(parts.settings)
             SettingsPage.Lyrics -> LyricsSettings(parts.settings)
-            SettingsPage.Playback -> PlaybackSettings(parts.settings)
+            SettingsPage.Playback -> PlaybackSettings(parts.settings, parts.sounds)
             SettingsPage.QueueAndGestures -> QueueAndGesturesSettings(parts.settings)
             SettingsPage.MusicAndBackup -> MusicAndBackupSettings(parts)
         }

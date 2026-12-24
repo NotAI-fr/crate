@@ -61,12 +61,21 @@ data class QueueState(
     val stopAfterThis: Boolean = false,
     /** When the sleep timer goes off, by [SystemClock.elapsedRealtime]. */
     val sleepAt: Long? = null,
+    /** Places that the user didn't put there, but autoplay. */
+    val autoplayed: Set<String> = emptySet(),
 ) {
     val current: QueueEntry? get() = entries.getOrNull(index)
 
     /** The song to mark in lists. Null after stopping, because nothing is on then. */
     val playingPath: String? get() = current?.song?.path.takeUnless { stopped }
     val next: List<QueueEntry> get() = entries.subList((index + 1).coerceAtMost(entries.size), entries.size)
+
+    /** How many of the [next] songs the user chose, before autoplay takes over. */
+    val chosenNext: Int get() = next.indexOfLast { it.id !in autoplayed } + 1
+
+    /** Whether the music is about to end by itself, without anyone having asked for that. */
+    val isEnding: Boolean
+        get() = current != null && next.isEmpty() && playing && !stopped && !stopAfterThis && repeat == Repeat.Off
 
     /** What came before the current song, whether or not it is still in the queue. */
     val played: List<QueueEntry> get() = consumed + entries.subList(0, index.coerceAtMost(entries.size))
@@ -116,6 +125,7 @@ class PlayQueue(
     private val shuffled get() = normalPlaces != null
     private var shuffleKind = ShuffleKind.Normal
     private var consume = false
+    private var autoplayed: Set<String> = emptySet()
 
     /** Kept only to be looked at and played again. The player no longer knows these. */
     private var consumed: List<QueueEntry> = emptyList()
@@ -171,10 +181,26 @@ class PlayQueue(
         val undo = restorePoint()
         finished = false
         consumed = emptyList()
+        autoplayed = emptySet()
         val items = songs.map { it.toMediaItem() }
         normalPlaces = if (shuffle) placesOf(items) else null
         player.setMediaItems(if (shuffle) mixed(items) else items, startAt, 0)
         resume()
+        return undo
+    }
+
+    /** Plays [song] and then the others. When it is on already it isn't disturbed, and only what comes after it is replaced. */
+    fun startRadio(song: Song, then: List<Song>): Undo {
+        if (stopped || player.currentMediaItem?.song?.path != song.path) return play(listOf(song) + then)
+        val undo = restorePoint()
+        finished = false
+        normalPlaces = null
+        autoplayed = emptySet()
+        player.replaceMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount, then.map { it.toMediaItem() })
+        // On repeat it would never come to the others.
+        if (player.repeatMode == Player.REPEAT_MODE_ONE) player.repeatMode = Player.REPEAT_MODE_OFF
+        if (!player.playWhenReady) resume()
+        publish()
         return undo
     }
 
@@ -245,7 +271,8 @@ class PlayQueue(
 
     fun add(songs: List<Song>): Undo {
         val wasFinished = finished
-        val firstNew = player.mediaItemCount
+        // What the user chooses comes before what autoplay did.
+        val firstNew = upcomingAutoplayed().firstOrNull() ?: player.mediaItemCount
         val undo = insert(firstNew, songs, last = true)
         // After the queue has run out, the new songs are what should play next, not the old ones.
         if (wasFinished && firstNew > 0 && songs.isNotEmpty()) player.seekTo(firstNew, 0)
@@ -267,6 +294,25 @@ class PlayQueue(
         resume()
         return undo
     }
+
+    /** Adds songs to carry on with after the song at [afterId], unless something else happened to the queue in the meantime. */
+    fun carryOn(afterId: String, songs: List<Song>) {
+        val now = _state.value ?: return
+        if (!now.isEnding || now.current?.id != afterId || songs.isEmpty()) return
+        val items = songs.map { it.toMediaItem() }
+        autoplayed = items.mapTo(HashSet(), MediaItem::mediaId)
+        placeNew(items, last = true)
+        player.addMediaItems(items)
+    }
+
+    /** Takes out what autoplay added and that isn't playing yet. */
+    fun dropAutoplayed() {
+        for (index in upcomingAutoplayed().asReversed()) player.removeMediaItem(index)
+    }
+
+    private fun upcomingAutoplayed(): List<Int> =
+        if (autoplayed.isEmpty()) emptyList()
+        else (player.currentMediaItemIndex + 1 until player.mediaItemCount).filter { player.getMediaItemAt(it).mediaId in autoplayed }
 
     private fun insert(at: Int, songs: List<Song>, last: Boolean): Undo {
         val items = songs.map { it.toMediaItem() }
@@ -292,6 +338,8 @@ class PlayQueue(
     /** Moves a song to right below [aboveId], or to the top of the upcoming songs. */
     fun moveAfter(id: String, aboveId: String?) {
         val from = indexOf(id) ?: return
+        // Now it is where the user wants it.
+        autoplayed = autoplayed - id
         val above = if (aboveId == null) player.currentMediaItemIndex else indexOf(aboveId) ?: return
         val to = if (from > above) above + 1 else above
         if (to != from) player.moveMediaItem(from, to)
@@ -308,6 +356,7 @@ class PlayQueue(
     private fun empty() {
         finished = false
         normalPlaces = null
+        autoplayed = emptySet()
         stopped = false
         player.pause()
         player.stop()
@@ -453,6 +502,8 @@ class PlayQueue(
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        // Only what the user chose is worth repeating, and with that there is no end to carry on from.
+        if (player.repeatMode != Player.REPEAT_MODE_OFF) dropAutoplayed()
     }
 
     private inner class Listener : Player.Listener {
@@ -577,6 +628,7 @@ class PlayQueue(
             stopped = stopped,
             stopAfterThis = stopAfterThis,
             sleepAt = sleepAt,
+            autoplayed = autoplayed,
         )
         saveSoon()
     }
@@ -593,6 +645,7 @@ class PlayQueue(
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
         val hadPlaces = normalPlaces
+        val hadAutoplayed = autoplayed
         val wasFinished = finished
         val wasConsumed = consumed
         return {
@@ -602,6 +655,7 @@ class PlayQueue(
                 publish()
             } else {
                 normalPlaces = hadPlaces
+                autoplayed = hadAutoplayed
                 player.setMediaItems(items.map { it.latest() }, index, position)
                 if (wasPlaying) resume() else player.pause()
                 if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -665,6 +719,9 @@ class PlayQueue(
                 val places = saved.optJSONArray("normalPlaces")
                 normalPlaces = items.indices.associate { items[it].mediaId to (places?.getInt(kept[it]) ?: it) }
             }
+            saved.optJSONArray("autoplayed")?.let { list ->
+                autoplayed = items.indices.filter { list.optBoolean(kept[it]) }.mapTo(HashSet()) { items[it].mediaId }
+            }
             shuffleKind = ShuffleKind.entries.find { it.name == saved.optString("shuffleKind") } ?: ShuffleKind.Normal
             consume = saved.getBoolean("consume")
             consumed = saved.optJSONArray("consumed")?.let { list -> List(list.length(), list::getString) }.orEmpty()
@@ -714,6 +771,7 @@ class PlayQueue(
                     .put("position", position)
                     .put("shuffled", places != null)
                     .put("normalPlaces", places?.let { JSONArray(state.entries.map { entry -> it[entry.id] ?: 0 }) })
+                    .put("autoplayed", JSONArray(state.entries.map { it.id in state.autoplayed }))
                     .put("shuffleKind", state.shuffleKind.name)
                     .put("consume", state.consume)
                     .put("consumed", JSONArray(state.consumed.map { it.song.path }))

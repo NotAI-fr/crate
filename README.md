@@ -36,6 +36,7 @@ Crate plays the music files on your phone, and it's built around folders. Queue 
 - **Playlists as files.** Pick a folder, and Crate reads the `.m3u` and `.m3u8` playlists in it and saves yours there too.
 - **A listening history that stays with you.** Crate remembers what you play, only on your phone and in backups you make. Bring in your Last.fm history from a file, clear it, or turn it off.
 - **Three ways to shuffle.** Hold the shuffle button to choose: fully random, more of what you enjoy, or songs you haven't heard in a while.
+- **Song radio.** Start a radio from any song, and Crate plays songs of yours that sound like it. Autoplay does the same when your queue runs out, unless you turn it off. Crate listens through each song once for this, on your phone and while it's charging.
 - **Backup.** Save your likes, playlists, listening history, artist pictures and settings in one file, or only some of them, and get them back on another device.
 - **Your colours.** Follow your wallpaper, pick two colours of your own, or go black and white.
 - **Fits your screen.** Tablets and phones held sideways get their own layout.
@@ -73,13 +74,16 @@ The installable file ends up in `app/build/outputs/apk/release/`. To sign it, se
 `CRATE_KEYSTORE_PROPERTIES` to the path of your key's properties file. The key for the official
 versions is kept outside this repository. A version signed with another key can't install over them.
 
+The part that listens to songs for radio is written in Rust, in [`native/`](native), and is already built. After
+changing it, build it again with `native/build.sh`, which needs Rust and the Android NDK.
+
 The plan and the designs are in [`docs/`](docs): the [brief](docs/player-brief.md),
 [every screen](docs/final-design.jpg) and the [gestures](docs/gestures.jpg).
 
 ## Built with
 
 [Jetpack Compose and Media3](https://developer.android.com/jetpack), [TagLib](https://taglib.org) through
-[KyanT0's Android version](https://github.com/Kyant0/taglib), and
+[KyanT0's Android version](https://github.com/Kyant0/taglib), [bliss](https://github.com/Polochon-street/bliss-rs) and
 [Reorderable](https://github.com/Calvin-LL/Reorderable).
 
 ## Licence

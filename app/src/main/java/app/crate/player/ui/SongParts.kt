@@ -34,6 +34,9 @@ interface SongActions {
     fun add(songs: List<Song>)
     fun playNext(songs: List<Song>)
 
+    /** Plays it, and then songs that sound like it. */
+    fun startRadio(song: Song)
+
     /** What shows this follows along when it changes. */
     fun isLiked(song: Song): Boolean
     fun toggleLiked(song: Song)
@@ -137,6 +140,7 @@ fun SongRow(
                 listOf(
                     MenuEntry("Play next", R.drawable.ic_play_next, action = playNext),
                     MenuEntry("Add to queue", R.drawable.ic_queue_add, action = add),
+                    MenuEntry("Start radio", R.drawable.ic_radio) { actions.startRadio(song) },
                     MenuEntry(if (liked) "Unlike" else "Like", if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, action = like),
                     MenuEntry("Add to playlist", R.drawable.ic_playlist_add) { actions.addToPlaylist(listOf(song)) },
                 ) + extraEntries

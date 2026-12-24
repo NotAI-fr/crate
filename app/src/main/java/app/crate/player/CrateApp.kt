@@ -35,6 +35,11 @@ import app.crate.player.playback.PlaybackService
 import app.crate.player.playback.Sound
 import app.crate.player.playback.Tail
 import app.crate.player.playback.volumeFrom
+import app.crate.player.radio.Radio
+import app.crate.player.radio.SoundDatabase
+import app.crate.player.radio.SoundJob
+import app.crate.player.radio.Sounds
+import app.crate.player.radio.autoplay
 import app.crate.player.settings.Settings
 import app.crate.player.updates.RealWeb
 import app.crate.player.updates.Updates
@@ -68,6 +73,10 @@ class CrateApp : Application() {
     lateinit var playlistFiles: PlaylistFiles
         private set
     lateinit var history: History
+        private set
+    lateinit var sounds: Sounds
+        private set
+    lateinit var radio: Radio
         private set
     lateinit var queue: PlayQueue
         private set
@@ -140,6 +149,22 @@ class CrateApp : Application() {
             onStopped = PlaybackService::stop,
             known = taste::value,
         )
+        sounds = Sounds(scope, SoundDatabase.open(this).sounds(), library.songs)
+        radio = Radio(sounds, library.songs, taste::value)
+        autoplay(
+            scope,
+            queue,
+            on = settings.behaviour.map { it.autoplay },
+            ready = sounds.progress.map { it?.isEnough == true },
+            after = radio::after,
+        )
+        scope.launch {
+            combine(
+                sounds.progress.filterNotNull().map { sounds.works && it.left > 0 },
+                settings.behaviour.map { it.analyse },
+                ::Pair,
+            ).distinctUntilChanged().collect { (needed, whenever) -> SoundJob.plan(this@CrateApp, needed, whenever) }
+        }
         val listening = Listening(player, history)
         val sound = Sound(
             player = player,

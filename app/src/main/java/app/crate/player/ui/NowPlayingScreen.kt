@@ -135,6 +135,7 @@ fun NowPlayingScreen(
     onShowLyrics: (Boolean) -> Unit,
     liked: Boolean,
     onLike: () -> Unit,
+    onRadio: () -> Unit,
     onAddToPlaylist: () -> Unit,
     links: SongLinks,
     /** Another number when files may have changed, so that lyrics are read again. */
@@ -272,7 +273,7 @@ fun NowPlayingScreen(
                 Column(space.centred().padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Titles(written, links.artist, Modifier.weight(1f))
-                        SongMenu(state, song, known?.bits, queue, links, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
+                        SongMenu(state, song, known?.bits, queue, links, onRadio, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
                             when (button) {
                                 PlayerButton.Shuffle -> MenuEntry(state.shuffleKind.title, state.shuffleKind.icon, state.shuffled, queue::toggleShuffle)
                                 PlayerButton.Repeat -> MenuEntry(

@@ -44,6 +44,12 @@
             </intent-filter>
         </service>
 
+        <!-- Listens to how songs sound, for radio, while the phone is charging. -->
+        <service
+            android:name=".radio.SoundJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Lets Android's installer read the version that was downloaded, and nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"
