@@ -2,6 +2,7 @@ package app.crate.player.ui
 
 import java.io.File
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import app.crate.player.settings.Settings
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
@@ -58,6 +59,27 @@ class NowPlayingTest : ScreenTest() {
         queue.togglePlaying()
         screen.mainClock.advanceTimeBy(1000)
         save("now-playing")
+    }
+
+    @Test
+    fun songsInTheQueueOnlyMoveAfterHoldingTheHandle() {
+        screen.runOnUiThread { queue.play(songs) }
+        screen.onNode(hasText("Queue") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        screen.waitForIdle()
+        fun next() = queue.state.value!!.next.map { it.song.title }
+        val before = next()
+        button("Drag Low Water").performTouchInput { drag(200f, hold = false) }
+        screen.waitForIdle()
+        assertEquals(before, next())
+        button("Drag Low Water").performTouchInput { drag(200f) }
+        screen.waitForIdle()
+        assertEquals(before.toSet(), next().toSet())
+        assertNotEquals("Low Water", next().first())
+        // Holding it without moving changes nothing either.
+        val after = next()
+        button("Drag Low Water").performTouchInput { down(center); advanceEventTime(1000); up() }
+        screen.waitForIdle()
+        assertEquals(after, next())
     }
 
     @Test
