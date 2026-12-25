@@ -89,13 +89,13 @@ object DecodedSound : SoundReader {
     }
 }
 
-/** Which model made the numbers of [StyleReader], like [MEASURED_BY]. */
-const val STYLED_BY = 1001
+/** Which models made the numbers of [StyleReader], like [MEASURED_BY]. */
+const val STYLED_BY = 1002
 
 /**
  * Listens to a few parts all over the song, and tells what kind of music it is.
  *
- * @param open gives the model, `style.bin`.
+ * @param open gives the models, `style.bin`.
  */
 class StyleReader(open: () -> InputStream) : SoundReader {
     private val model by lazy {

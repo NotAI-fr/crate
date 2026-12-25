@@ -21,7 +21,6 @@ import app.crate.player.radio.Radio
 import app.crate.player.radio.Sounds
 import app.crate.player.radio.Tuned
 import app.crate.player.settings.Analyse
-import app.crate.player.settings.RadioChoice
 import app.crate.player.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -123,16 +122,11 @@ fun RadioSettings(settings: Settings, sounds: Sounds) {
     var left = now.left
     var working = now.working
     sounds.styles?.let { styles ->
-        val comparison = styles.progress.collectAsState().value ?: return
-        left += comparison.left
-        working = working || comparison.working
-        if (comparison.isNearlyDone) {
-            TitledChoices(
-                "Compare radios", RadioChoice.entries, behaviour.radio, { "Radio ${it.name}" },
-                "Two ways to choose the songs, also for autoplay. Try both for a while, starting with the same songs.",
-            ) { settings.changeBehaviour { copy(radio = it) } }
-        } else {
-            Explanation("Preparing Radio A and Radio B: ${comparison.analysed} of ${songs(comparison.songs)}. After that you can compare them here.")
+        val second = styles.progress.collectAsState().value ?: return
+        left += second.left
+        working = working || second.working
+        if (now.isNearlyDone && !second.isNearlyDone) {
+            Explanation("Listening once more, for better matches: ${second.analysed} of ${songs(second.songs)}. Radio already works.")
         }
     }
     ItemRow(

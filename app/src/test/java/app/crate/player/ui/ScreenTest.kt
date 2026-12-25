@@ -18,9 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
@@ -121,6 +123,15 @@ abstract class ScreenTest {
         private set
     private lateinit var backButton: OnBackPressedDispatcher
 
+    /** Moves a finger by [y] in small steps. With [hold], it first rests for a moment, which picks a row up. */
+    protected fun TouchInjectionScope.drag(y: Float, hold: Boolean = true) {
+        down(center)
+        if (hold) advanceEventTime(350)
+        repeat(20) { moveBy(Offset(0f, y / 20), 30) }
+        advanceEventTime(300)
+        up()
+    }
+
     @Before
     fun setUp() {
         ShadowEnvironment.addExternalDir("phone")
@@ -174,7 +185,7 @@ abstract class ScreenTest {
         history = History(scope, playDatabase.plays())
         soundDatabase = Room.inMemoryDatabaseBuilder(context, SoundDatabase::class.java).build()
         sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true, styles = stylesOf(library.songs))
-        val radio = Radio(sounds, library.songs, { emptyMap() }) { settings.behaviour.value.radio }
+        val radio = Radio(sounds, library.songs) { emptyMap() }
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         updates = Updates(
             scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), version,
@@ -215,7 +226,7 @@ abstract class ScreenTest {
     /** Stands in for listening to a song. */
     protected open suspend fun soundOf(file: File): FloatArray = FloatArray(23) { file.name.hashCode() % (it + 5) / 10f }
 
-    /** For tests of the two radios. */
+    /** For tests of what comes after [soundOf]. */
     protected open fun stylesOf(songs: StateFlow<Map<String, Song>?>): Sounds? = null
 
     /** What the camera and Android's own bars take up along the edges. */

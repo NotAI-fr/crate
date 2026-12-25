@@ -131,14 +131,10 @@ data class Behaviour(
     /** Adds songs that sound like the last ones when the queue ends. */
     val autoplay: Boolean = true,
     val analyse: Analyse = Analyse.Charging,
-    val radio: RadioChoice = RadioChoice.A,
 )
 
 /** When Crate listens to how songs sound, for radio and autoplay. */
 enum class Analyse { Charging, Always, Never }
-
-/** Two ways to choose songs for radio and autoplay, for as long as it isn't clear which is better. */
-enum class RadioChoice { A, B }
 
 /** What the bottom bar can lead to. */
 enum class Tab { Home, Folders, Library, Queue }
@@ -244,7 +240,6 @@ class Settings(private val saved: SharedPreferences) {
             putBoolean(HISTORY, new.keepHistory)
             putBoolean(AUTOPLAY, new.autoplay)
             putString(ANALYSE, new.analyse.name)
-            putString(RADIO, new.radio.name)
         }
     }
 
@@ -329,7 +324,6 @@ class Settings(private val saved: SharedPreferences) {
             saved.getBoolean(HISTORY, start.keepHistory),
             saved.getBoolean(AUTOPLAY, start.autoplay),
             read(ANALYSE, start.analyse),
-            read(RADIO, start.radio),
         )
     }
 
@@ -446,7 +440,6 @@ class Settings(private val saved: SharedPreferences) {
         const val HISTORY = "listening history"
         const val AUTOPLAY = "autoplay"
         const val ANALYSE = "analyse"
-        const val RADIO = "radio choice"
         const val HOME = "home parts"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"

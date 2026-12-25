@@ -83,8 +83,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -613,17 +611,6 @@ private fun Modifier.sideSwipes(onSwipe: (steps: Int) -> Unit): Modifier {
 }
 
 @Composable
-private fun WithShortHold(content: @Composable () -> Unit) {
-    val usual = LocalViewConfiguration.current
-    val short = remember(usual) {
-        object : ViewConfiguration by usual {
-            override val longPressTimeoutMillis get() = HOLD_MS
-        }
-    }
-    CompositionLocalProvider(LocalViewConfiguration provides short, content)
-}
-
-@Composable
 fun RowScope.ConsumeButton(state: QueueState, queue: PlayQueue) =
     ModeButton(R.drawable.ic_consume, "Consume", state.consume, onClick = queue::toggleConsume)
 
@@ -690,7 +677,7 @@ fun RowScope.ModeButton(
             Icon(painterResource(icon), description, Modifier.size(24.dp), content)
         }
     }
-    if (hold != null) WithShortHold(button) else button()
+    if (hold != null) WithHold(HOLD_MS, button) else button()
 }
 
 @Composable

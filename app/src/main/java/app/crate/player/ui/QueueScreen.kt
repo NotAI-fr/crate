@@ -184,10 +184,7 @@ private fun QueueList(
                         leading = queueCover(entry),
                     ) {
                         SymbolButton(R.drawable.ic_close, "Remove ${entry.song.title}") { remove(entry, queue, announce) }
-                        IconButton(
-                            onClick = {},
-                            Modifier.draggableHandle(onDragStopped = { drop(entry) }),
-                        ) { Icon(painterResource(R.drawable.ic_drag), "Drag ${entry.song.title}") }
+                        DragHandle(entry.song.title) { Modifier.draggableHandle(onDragStopped = { drop(entry) }, dragGestureDetector = it) }
                     }
                 }
             }

@@ -68,7 +68,7 @@ The plan and the designs are in [`docs/`](docs): the [brief](docs/player-brief.m
 
 [Jetpack Compose and Media3](https://developer.android.com/jetpack), [TagLib](https://taglib.org) through
 [KyanT0's Android version](https://github.com/Kyant0/taglib), [bliss](https://github.com/Polochon-street/bliss-rs),
-[EfficientAT](https://github.com/fschmid56/EfficientAT) and
+[EfficientAT](https://github.com/fschmid56/EfficientAT), [MusiCNN](https://github.com/jordipons/musicnn) and
 [Reorderable](https://github.com/Calvin-LL/Reorderable).
 
 ## Licence

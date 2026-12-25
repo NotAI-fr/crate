@@ -1,18 +1,19 @@
-//! Turns ten seconds of music into numbers for its style, with a small neural network that others have trained on
-//! many kinds of sound. See `model.py` for where it comes from.
+//! Turns ten seconds of music into numbers for its style, with two small neural networks that others have trained: one
+//! on many kinds of sound, which is in here, and the one in `mood.rs`. See `model.py` for where they come from.
 
 use std::f32::consts::PI;
-use std::sync::Arc;
 
-use realfft::{RealFftPlanner, RealToComplex};
-
-use crate::{resampled, Failure};
+use crate::mood::{self, Mood};
+use crate::reader::Reader;
+use crate::spectrum::{triangle, Spectrum};
+use crate::{add_times, resampled, Failure};
 
 pub const RATE: u32 = 32000;
 pub const SECONDS: usize = 10;
 
-/// How many numbers there are.
-pub const SIZE: usize = 384;
+/// How many numbers there are: first those of the network in here, then those of the other.
+pub const SIZE: usize = OWN + mood::SIZE;
+const OWN: usize = 384;
 
 const LENGTH: usize = RATE as usize * SECONDS;
 const HOP: usize = 320;
@@ -22,8 +23,9 @@ const BANDS: usize = 128;
 
 /// Collects parts of a song and takes the average of their styles.
 pub struct Styling {
-    picture: Picture,
+    spectrum: Spectrum,
     network: Network,
+    mood: Mood,
     rate: u32,
     channels: usize,
     part: Vec<f32>,
@@ -36,9 +38,14 @@ impl Styling {
         if channels == 0 || !(4_000..=768_000).contains(&rate) {
             return Err(format!("{channels} channels at {rate} Hz").into());
         }
+        let mut reader = Reader(model);
+        if reader.take(4)? != b"CRS2" {
+            return Err("Not a model".into());
+        }
         Ok(Self {
-            picture: Picture::new(),
-            network: Network::read(model)?,
+            spectrum: spectrum(),
+            network: Network::read(&mut reader)?,
+            mood: Mood::read(&mut reader)?,
             rate,
             channels,
             part: Vec::new(),
@@ -68,9 +75,10 @@ impl Styling {
         if part.len() < self.enough() {
             return Ok(());
         }
-        let mut sound = if self.rate == RATE { part } else { resampled(&part, self.rate, RATE)? };
+        let mut sound = resampled(&part, self.rate, RATE)?;
         sound.resize(LENGTH, 0.);
-        let numbers = self.network.run(self.picture.of(&sound))?;
+        let mut numbers = self.network.run(picture_of(&sound, &self.spectrum))?;
+        numbers.extend(self.mood.of(&resampled(&part, self.rate, mood::RATE)?)?);
         for (sum, number) in self.sum.iter_mut().zip(numbers) {
             *sum += number;
         }
@@ -90,65 +98,22 @@ impl Styling {
     }
 }
 
-/// Makes the kind of spectrogram that the network was trained on.
-struct Picture {
-    transform: Arc<dyn RealToComplex<f32>>,
-    window: Vec<f32>,
-    /// For each band the first frequency in it, and how much each one from there counts.
-    bands: Vec<(usize, Vec<f32>)>,
+fn spectrum() -> Spectrum {
+    let mel = |frequency: f32| 1127. * (1. + frequency / 700.).ln();
+    let step = mel(15_000.) / (BANDS + 1) as f32;
+    let window = (0..WINDOW).map(|at| 0.5 - 0.5 * (2. * PI * at as f32 / (WINDOW - 1) as f32).cos()).collect();
+    Spectrum::new(RATE, SPECTRUM, HOP, window, BANDS, |band, at| {
+        triangle(mel(at), band as f32 * step, (band + 1) as f32 * step, (band + 2) as f32 * step)
+    })
 }
 
-impl Picture {
-    fn new() -> Self {
-        let mel = |frequency: f32| 1127. * (1. + frequency / 700.).ln();
-        let highest = mel(15_000.);
-        let step = highest / (BANDS + 1) as f32;
-        let bands = (0..BANDS)
-            .map(|band| {
-                let (left, middle, right) = (band as f32 * step, (band + 1) as f32 * step, (band + 2) as f32 * step);
-                let weight = |bin: usize| {
-                    let at = mel(bin as f32 * RATE as f32 / SPECTRUM as f32);
-                    ((at - left) / (middle - left)).min((right - at) / (right - middle)).max(0.)
-                };
-                let bins: Vec<usize> = (0..SPECTRUM / 2).filter(|&bin| weight(bin) > 0.).collect();
-                match (bins.first(), bins.last()) {
-                    (Some(&first), Some(&last)) => (first, (first..=last).map(weight).collect()),
-                    _ => (0, Vec::new()),
-                }
-            })
-            .collect();
-        Self {
-            transform: RealFftPlanner::new().plan_fft_forward(SPECTRUM),
-            window: (0..WINDOW).map(|at| 0.5 - 0.5 * (2. * PI * at as f32 / (WINDOW - 1) as f32).cos()).collect(),
-            bands,
-        }
-    }
-
-    fn of(&self, sound: &[f32]) -> Image {
-        let sharp: Vec<f32> = sound.windows(2).map(|pair| pair[1] - 0.97 * pair[0]).collect();
-        let last = sharp.len() as isize - 1;
-        let width = sharp.len() / HOP + 1;
-        let mut image = Image::new(1, BANDS, width);
-        let mut input = self.transform.make_input_vec();
-        let mut output = self.transform.make_output_vec();
-        let mut scratch = self.transform.make_scratch_vec();
-        for column in 0..width {
-            input.fill(0.);
-            let start = (column * HOP) as isize - (WINDOW / 2) as isize;
-            for (at, weight) in self.window.iter().enumerate() {
-                // Beyond the ends it goes back the way it came.
-                let from = (start + at as isize).abs();
-                let from = if from > last { 2 * last - from } else { from };
-                input[(SPECTRUM - WINDOW) / 2 + at] = sharp[from as usize] * weight;
-            }
-            self.transform.process_with_scratch(&mut input, &mut output, &mut scratch).expect("the sizes are right");
-            for (band, (first, weights)) in self.bands.iter().enumerate() {
-                let power: f32 = output[*first..].iter().zip(weights).map(|(value, weight)| value.norm_sqr() * weight).sum();
-                image.values[band * width + column] = ((power + 0.00001).ln() + 4.5) / 5.;
-            }
-        }
-        image
-    }
+/// The kind of spectrogram that the network was trained on.
+fn picture_of(sound: &[f32], spectrum: &Spectrum) -> Image {
+    let sharp: Vec<f32> = sound.windows(2).map(|pair| pair[1] - 0.97 * pair[0]).collect();
+    let width = spectrum.moments(sharp.len());
+    let mut image = Image::new(1, BANDS, width);
+    spectrum.of(&sharp, |band, moment, power| image.values[band * width + moment] = ((power + 0.00001).ln() + 4.5) / 5.);
+    image
 }
 
 /// Channel after channel, each row by row.
@@ -201,14 +166,11 @@ struct Network {
 }
 
 impl Network {
-    fn read(model: &[u8]) -> Result<Self, Failure> {
-        let mut reader = Reader(model);
-        if reader.take(4)? != b"CRS1" {
-            return Err("Not a model".into());
-        }
+    fn read(reader: &mut Reader) -> Result<Self, Failure> {
         let mut steps = Vec::new();
-        while !reader.0.is_empty() {
+        loop {
             steps.push(match reader.take(1)?[0] {
+                0 => return Ok(Self { steps }),
                 1 => {
                     let (input, output, kernel, stride, groups) =
                         (reader.size()?, reader.size()?, reader.size()?, reader.size()?, reader.size()?);
@@ -243,7 +205,6 @@ impl Network {
                 _ => return Err("An unknown step".into()),
             });
         }
-        Ok(Self { steps })
     }
 
     fn run(&self, mut image: Image) -> Result<Vec<f32>, Failure> {
@@ -276,7 +237,7 @@ impl Network {
             }
         }
         let numbers = image.averages();
-        if numbers.len() == SIZE { Ok(numbers) } else { Err("Another number of numbers".into()) }
+        if numbers.len() == OWN { Ok(numbers) } else { Err("Another number of numbers".into()) }
     }
 }
 
@@ -318,9 +279,9 @@ impl Convolution {
                 row[edge..edge + width].copy_from_slice(&from[source * width..][..width]);
                 for (right, weight) in weights[down * self.kernel..][..self.kernel].iter().enumerate() {
                     if self.stride == 1 {
-                        target.iter_mut().zip(&row[right..]).for_each(|(sum, value)| *sum += weight * value);
+                        target.iter_mut().zip(&row[right..]).for_each(|(sum, value)| *sum = add_times(*sum, *value, *weight));
                     } else {
-                        target.iter_mut().zip(row[right..].iter().step_by(self.stride)).for_each(|(sum, value)| *sum += weight * value);
+                        target.iter_mut().zip(row[right..].iter().step_by(self.stride)).for_each(|(sum, value)| *sum = add_times(*sum, *value, *weight));
                     }
                 }
             }
@@ -343,47 +304,15 @@ impl Convolution {
                 for (four, weights) in fours.by_ref().enumerate() {
                     let (a, b, c, d) = (source(four * 4), source(four * 4 + 1), source(four * 4 + 2), source(four * 4 + 3));
                     for ((((sum, a), b), c), d) in target.iter_mut().zip(a).zip(b).zip(c).zip(d) {
-                        *sum += a * weights[0] + b * weights[1] + c * weights[2] + d * weights[3];
+                        *sum = add_times(add_times(add_times(add_times(*sum, *a, weights[0]), *b, weights[1]), *c, weights[2]), *d, weights[3]);
                     }
                 }
                 let done = self.input - fours.remainder().len();
                 for (at, weight) in fours.remainder().iter().enumerate() {
-                    target.iter_mut().zip(source(done + at)).for_each(|(sum, value)| *sum += weight * value);
+                    target.iter_mut().zip(source(done + at)).for_each(|(sum, value)| *sum = add_times(*sum, *value, *weight));
                 }
             }
         }
         out
-    }
-}
-
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, count: usize) -> Result<&'a [u8], Failure> {
-        if self.0.len() < count {
-            return Err("The model ends too early".into());
-        }
-        let (now, later) = self.0.split_at(count);
-        self.0 = later;
-        Ok(now)
-    }
-
-    fn size(&mut self) -> Result<usize, Failure> {
-        Ok(self.take(2).map(|it| u16::from_le_bytes([it[0], it[1]]))?.into())
-    }
-
-    fn numbers(&mut self, count: usize) -> Result<Vec<f32>, Failure> {
-        Ok(self.take(count * 2)?.chunks_exact(2).map(|it| half(u16::from_le_bytes([it[0], it[1]]))).collect())
-    }
-}
-
-/// Reads a number of 16 bits.
-fn half(bits: u16) -> f32 {
-    let sign = if bits >> 15 == 1 { -1. } else { 1. };
-    let part = f32::from(bits & 0x3ff);
-    match (bits >> 10) & 0x1f {
-        0 => sign * part * 2f32.powi(-24),
-        31 => f32::NAN,
-        exponent => sign * (1024. + part) * 2f32.powi(i32::from(exponent) - 25),
     }
 }

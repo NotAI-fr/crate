@@ -2,7 +2,6 @@ package app.crate.player.radio
 
 import app.crate.player.history.Known
 import app.crate.player.library.Song
-import app.crate.player.settings.RadioChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -27,7 +26,6 @@ class Radio(
     private val sounds: Sounds,
     private val songs: StateFlow<Map<String, Song>?>,
     private val known: () -> Map<String, Known>,
-    private val choice: () -> RadioChoice = { RadioChoice.A },
 ) {
     private class Made(val from: Map<String, FloatArray>, val styles: Map<String, FloatArray>?, val songs: Map<String, Song>, val map: SoundMap)
 
@@ -67,7 +65,7 @@ class Radio(
         }
     }
 
-    /** Whichever of the two is chosen, so that they take equally long. */
+    /** The styles only count once most songs have them, because until then every radio would stay among those. */
     private suspend fun prepare(song: Song): Boolean {
         if (!sounds.hurry(song)) return false
         sounds.styles?.takeIf { it.progress.value?.isNearlyDone == true }?.hurry(song)
@@ -78,7 +76,7 @@ class Radio(
     private suspend fun mapWith(song: Song): SoundMap = making.withLock {
         // One that was only just analysed may not have come through yet.
         val from = sounds.all.first { song.path in it || !sounds.has(song) }
-        val styles = sounds.styles?.takeIf { choice() == RadioChoice.B && it.progress.value?.isNearlyDone == true }
+        val styles = sounds.styles?.takeIf { it.progress.value?.isNearlyDone == true }
             ?.let { styles -> styles.all.first { song.path in it || !styles.has(song) } }
         val library = songs.filterNotNull().first()
         made?.takeIf { it.from === from && it.styles === styles && it.songs === library }?.map ?: run {

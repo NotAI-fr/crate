@@ -7,10 +7,11 @@ What's marked **1.0** is finished but not in the download yet. It comes with the
 ## Playing
 
 - **Whole folders, albums, artists or playlists:** shuffle, play or queue them with one tap.
-- **Queue:** drag songs by their handle and remove them with the X. Pull the list down to see what you've already played.
+- **Queue:** hold a song's handle for a moment to drag it, and remove songs with the X. Pull the list down to see what you've already played.
 - **Consume:** songs leave the queue once they've played.
 - **Stop after this song** and the **sleep timer** are in the three dots on now playing.
 - **Crossfade** and **even loudness** are under Settings > Playback. Even loudness needs ReplayGain tags in your files.
+- **Equaliser apps · 1.0:** Crate tells apps such as Wavelet when it plays, so they can find it by themselves.
 - **Pausing by itself:** when headphones or Bluetooth disconnect, or when the volume reaches zero. It can start again when Bluetooth reconnects.
 - **Kinds of shuffle · 1.0:** Normal is fully random. Smart plays more of what you enjoy. Fresh starts with what you haven't heard in a while. Hold the shuffle button to choose.
 - **Song radio · 1.0:** choose Start radio in a song's three dots, and Crate plays 20 songs of yours that sound like it.
@@ -26,6 +27,7 @@ Radio and autoplay need Crate to listen through your songs once. It does that on
 - **New, changed and deleted files** show up while Crate is open.
 - **Lyrics** come from an `.lrc` file with the song's name, from inside the song, or from a `.txt` file.
 - **Playlists as files:** choose a folder, and Crate reads the `.m3u` and `.m3u8` playlists in it and saves yours there.
+- **Importing playlists · 1.0:** choose several files at once. Hold the first one, then tap the others.
 - **Pictures for artists · 1.0:** put `.artist.jpg` in the artist's folder, or choose a picture in the artist's three dots.
 
 It plays MP3, FLAC, Opus, OGG, M4A, AAC and WAV.

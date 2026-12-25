@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -275,7 +272,7 @@ private fun PlaylistList(
         }
         item(key = "import") {
             ItemRow(
-                "Import a playlist", "From an .m3u or .m3u8 file", Modifier.animateItem(),
+                "Import playlists", "From .m3u or .m3u8 files", Modifier.animateItem(),
                 onClick = playlistActions::import, leading = { IconTile(R.drawable.ic_folder_open) },
             )
         }
@@ -474,16 +471,16 @@ private fun PlaylistPage(playlist: Playlist, playingPath: String?, actions: Song
             } else {
                 ReorderableItem(reorder, song.path) {
                     row(listOf(MenuEntry("Remove from ${playlist.name}", R.drawable.ic_close) { playlistActions.remove(playlist, song) })) {
-                        IconButton(
-                            onClick = {},
+                        DragHandle(song.title) {
                             Modifier.draggableHandle(
                                 onDragStopped = {
                                     val order = dragOrder.orEmpty()
                                     val at = order.indexOf(song)
                                     if (at >= 0) playlistActions.move(playlist, song, order.getOrNull(at - 1))
                                 },
-                            ),
-                        ) { Icon(painterResource(R.drawable.ic_drag), "Drag ${song.title}") }
+                                dragGestureDetector = it,
+                            )
+                        }
                     }
                 }
             }

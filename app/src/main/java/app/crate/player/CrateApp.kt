@@ -34,6 +34,7 @@ import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.PlaybackService
 import app.crate.player.playback.Sound
 import app.crate.player.playback.Tail
+import app.crate.player.playback.announceToEqualisers
 import app.crate.player.playback.volumeFrom
 import app.crate.player.radio.Radio
 import app.crate.player.radio.SoundDatabase
@@ -152,11 +153,12 @@ class CrateApp : Application() {
             onStopped = PlaybackService::stop,
             known = taste::value,
         )
+        announceToEqualisers(this, scope, player, queue.state)
         val styles = Sounds(
             scope, SoundDatabase.open(this, "styles.db").sounds(), library.songs, StyleReader { assets.open("style.bin") }, madeBy = STYLED_BY,
         )
         sounds = Sounds(scope, SoundDatabase.open(this).sounds(), library.songs, styles = styles)
-        radio = Radio(sounds, library.songs, taste::value) { settings.behaviour.value.radio }
+        radio = Radio(sounds, library.songs, taste::value)
         autoplay(
             scope,
             queue,
@@ -183,6 +185,8 @@ class CrateApp : Application() {
                 val tail = ExoPlayer.Builder(this, tailEar.renderers(this))
                     .setAudioAttributes(music, /* handleAudioFocus = */ false)
                     .build()
+                // One and the same sound to an equaliser, or the end of a song would be heard without it.
+                tail.audioSessionId = player.audioSessionId
                 Tail(tail, Comparison(player, ear, tail, tailEar)::lead)
             },
         )

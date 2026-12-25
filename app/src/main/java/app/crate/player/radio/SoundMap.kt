@@ -88,7 +88,7 @@ class SoundMap(
     ): List<Song> {
         val start = like.mapNotNull { places[it.path] }.ifEmpty { return emptyList() }
         val distances = distancesFrom(start, taste, now)
-        val choice = choose(start, distances, without, count * 3 / 2, random)
+        val choice = choose(start, distances, without, count * 2, random)
         if (choice.isEmpty()) return emptyList()
         return order(choice, places[after.path] ?: start.first(), min(count, choice.size), random).map(songs::get)
     }
@@ -126,7 +126,8 @@ class SoundMap(
             val work = known[songs[song].path]?.work
             if (work != null && !works.add(work)) continue
             // Some sit out, so that the same song doesn't lead to the same radio each time.
-            if (random.nextFloat() < SITS_OUT || perArtist.merge(artists[song], 1, Int::plus)!! > count / 5) more += song else chosen += song
+            val sitsOut = random.nextFloat() < if (chosen.size < CLOSEST) SITS_OUT / 2 else SITS_OUT
+            if (sitsOut || perArtist.merge(artists[song], 1, Int::plus)!! > max(count / 4, 1)) more += song else chosen += song
         }
         // Not everyone has many songs, or music by many artists.
         chosen += more.take(count - chosen.size)
@@ -141,11 +142,13 @@ class SoundMap(
     private fun order(choice: List<Int>, before: Int, count: Int, random: Random): List<Int> {
         val all = choice + before
         val last = choice.size
-        val jumps = Array(all.size) { a -> FloatArray(all.size) { b -> jump(all[a], all[b]) / usual } }
+        val jumps = Array(all.size) { a -> FloatArray(all.size) { b -> change(all[a], all[b]) } }
         // The first quarter is taken from those that are closest, and from there on it goes out to the last of them.
         val near = (count + 3) / 4
         val close = min(near + near / 2, choice.size) - 1f
-        val leeway = max(choice.size / 5f, 1f)
+        // There are more to choose from than that, for smooth changes.
+        val end = min(count * 3 / 2, choice.size) - 1f
+        val leeway = max(count * LEEWAY, 1f)
 
         fun cost(order: IntArray): Float {
             var sum = 0f
@@ -154,16 +157,18 @@ class SoundMap(
                 val off = if (place < near) {
                     max(song - close, 0f)
                 } else {
-                    song - (close + (choice.size - 1 - close) * (place + 1 - near) / (count - near))
+                    song - (close + (end - close) * (place + 1 - near) / (count - near))
                 } / leeway
                 val step = abs(energy[all[song]] - energy[all[previous]])
                 val jump = jumps[previous][song]
-                sum += off * off + 1.2f * jump * jump + max(step - 0.6f, 0f)
+                // One big switch stands out more than a few small ones.
+                sum += off * off + SMOOTH * jump * jump + squared(max(jump - BIG_JUMP, 0f)) * 40 + squared(max(step - BIG_STEP, 0f)) * 15
                 val artist = artists[all[song]]
-                if (place >= 2 && artist == artists[all[previous]] && artist == artists[all[order[place - 2]]]) sum += 1.5f
+                if (place >= 2 && artist == artists[all[previous]] && artist == artists[all[order[place - 2]]]) sum += 0.7f
                 var others = 0
                 for (earlier in max(place - 9, 0) until place) if (artists[all[order[earlier]]] == artist) others++
-                if (others >= PER_ARTIST) sum += 5
+                // More of someone is fine where it fits, but it shouldn't turn into a radio of one artist.
+                if (others >= PER_ARTIST) sum += 1.5f * (others + 1 - PER_ARTIST)
                 previous = song
             }
             return sum
@@ -198,7 +203,10 @@ class SoundMap(
         return if (byStyle == null || a !in byStyle || b !in byStyle) sound else (1 - STYLE) * sound + STYLE * byStyle.between(a, b)
     }
 
-    /** How much changes from one song to the next. */
+    /** How much of a switch it is from one song to the next, where 1 is what songs in any order have. */
+    private fun change(a: Int, b: Int): Float = 0.6f * jump(a, b) / usual + 0.4f * apart(a, b)
+
+    /** The part of it that is in the tone, the loudness and the beat. */
     private fun jump(a: Int, b: Int): Float {
         val across = cos(tempo[a]) - cos(tempo[b])
         val up = sin(tempo[a]) - sin(tempo[b])
@@ -225,9 +233,13 @@ class SoundMap(
         const val FASTEST = 206f
 
         /** How much the style counts next to the sound. */
-        const val STYLE = 0.6f
+        const val STYLE = 0.7f
+
+        /** The two models in it, which count the same. */
+        val MODELS = listOf(0..<384, 384..<584)
         const val MANY = 2000
-        const val SITS_OUT = 0.25f
+        const val SITS_OUT = 0.2f
+        const val CLOSEST = 5
 
         /** As if every song had been enjoyed a few times. */
         const val BENEFIT = 4.0
@@ -236,8 +248,14 @@ class SoundMap(
         const val RESTED_DAYS = 3.0
         const val DAY_MS = 24 * 60 * 60 * 1000.0
 
-        /** Of ten songs in a row. */
+        /** Of ten songs in a row, before it counts against the next one. */
         const val PER_ARTIST = 3
+
+        /** How much smooth changes count next to keeping to the way out. */
+        const val SMOOTH = 8f
+        const val LEEWAY = 0.3f
+        const val BIG_JUMP = 0.55f
+        const val BIG_STEP = 0.4f
         const val BEGINNINGS = 8
 
         val guestNames = Regex("\\b(?:feat|ft|featuring|with)\\b\\.?\\s+([^)\\]]+)", RegexOption.IGNORE_CASE)
@@ -252,6 +270,8 @@ class SoundMap(
 
         const val COLUMNS = 23
 
+        fun squared(it: Float) = it * it
+
         /** For styles only the direction counts, seen from the middle of all songs. */
         fun directions(styles: List<FloatArray?>): List<FloatArray?> {
             val even = evened(styles.filterNotNull())
@@ -260,8 +280,11 @@ class SoundMap(
                 if (style == null) return@map null
                 val row = FloatArray(style.size) { even[it][at] }
                 at++
-                val length = sqrt(squares(row, FloatArray(row.size))).takeIf { it > 0 } ?: 1f
-                FloatArray(row.size) { row[it] / length }
+                for (model in MODELS) {
+                    val length = sqrt(model.sumOf { (row[it] * row[it]).toDouble() }).toFloat().takeIf { it > 0 } ?: continue
+                    for (place in model) row[place] /= length
+                }
+                row
             }
         }
     }

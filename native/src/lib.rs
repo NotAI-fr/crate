@@ -8,6 +8,9 @@ use bliss_audio::Analyzer;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 
 mod android;
+mod mood;
+mod reader;
+mod spectrum;
 pub mod style;
 
 /// What bliss needs.
@@ -70,6 +73,9 @@ impl Measuring {
 
 /// All of a sound at another rate.
 fn resampled(sound: &[f32], from: u32, to: u32) -> Result<Vec<f32>, Failure> {
+    if from == to {
+        return Ok(sound.to_vec());
+    }
     let mut all = Vec::with_capacity((sound.len() as u64 * u64::from(to) / u64::from(from)) as usize + 1);
     let mut keep = |part: &[f32]| {
         all.extend_from_slice(part);
@@ -155,6 +161,12 @@ impl Resampling {
         }
         Ok(())
     }
+}
+
+/// `sum + a * b`, in one go where every processor can do that.
+#[inline(always)]
+fn add_times(sum: f32, a: f32, b: f32) -> f32 {
+    if cfg!(target_feature = "fma") || cfg!(target_arch = "aarch64") { a.mul_add(b, sum) } else { sum + a * b }
 }
 
 /// A fault in here must never take the whole app down.

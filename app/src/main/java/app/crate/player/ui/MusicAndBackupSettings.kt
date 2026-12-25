@@ -60,7 +60,7 @@ fun MusicAndBackupSettings(parts: SettingsParts) {
         "Playlist folder", if (folder == null) "Keeps your playlists as .m3u files" else place(folder),
         onClick = { parts.onPickFolder(Picking.Playlists) }, leading = { IconTile(R.drawable.ic_playlist) },
     ) { if (folder != null) SymbolButton(R.drawable.ic_close, "Stop using $folder") { parts.files.choose(null) } }
-    ItemRow("Import a playlist", "From an .m3u file", onClick = parts.transfers.askPlaylist, leading = { IconTile(R.drawable.ic_playlist_add) })
+    ItemRow("Import playlists", "From .m3u files, one or several", onClick = parts.transfers.askPlaylist, leading = { IconTile(R.drawable.ic_playlist_add) })
 
     HistorySettings(parts)
 

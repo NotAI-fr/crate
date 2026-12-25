@@ -2,7 +2,6 @@ package app.crate.player.ui
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -195,7 +194,7 @@ class OwnWaysTest : ScreenTest() {
         assertEquals(wanted, settings.home.value)
         // Down with a finger, and up without one.
         button("Drag Carry on listening").performScrollTo()
-            .performTouchInput { down(center); repeat(20) { moveBy(Offset(0f, 7f), 30) }; advanceEventTime(300); up() }
+            .performTouchInput { drag(140f) }
         screen.waitForIdle()
         assertEquals(HomePart.Pinned, settings.home.value.parts.first())
         val moveUp = screen.onNode(hasText("Carry on listening") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))

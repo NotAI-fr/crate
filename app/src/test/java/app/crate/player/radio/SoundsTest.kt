@@ -5,7 +5,6 @@ import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.crate.player.library.Song
-import app.crate.player.settings.RadioChoice
 import java.io.File
 import java.io.IOException
 import java.util.Collections
@@ -225,7 +224,7 @@ class SoundsTest {
     }
 
     @Test
-    fun theStylesComeAfterTheSoundsAndCountOnlyWhenChosen() {
+    fun theStylesComeAfterTheSoundsAndCountOnceTheyAreThere() {
         library(*Array(80) { "song $it" })
         val database = Room.inMemoryDatabaseBuilder(context, SoundDatabase::class.java).build()
         bad = setOf("song 79")
@@ -235,15 +234,14 @@ class SoundsTest {
             if (file.name == "song 78") throw IOException("no style")
             // One half against the other, which the sounds know nothing about.
             val half = if (file.name.substringAfter(' ').toInt() < 40) 1f else -1f
-            Random(file.name.hashCode()).let { random -> FloatArray(384) { half + random.nextFloat() } }
+            Random(file.name.hashCode()).let { random -> FloatArray(584) { half + random.nextFloat() } }
         })
         val sounds = Sounds(scope, this.database.sounds(), songs, works = true, styles = styles, reader = { file ->
             read += file.name
             if (file.name in bad) throw IOException("bad")
             Random(file.name.hashCode()).let { random -> FloatArray(23) { random.nextFloat() } }
         })
-        var choice = RadioChoice.A
-        val radio = Radio(sounds, songs, { emptyMap() }) { choice }
+        val radio = Radio(sounds, songs, { emptyMap() })
         // Of a hundred songs, because which ones come up is partly chance.
         fun half() = (1..10).sumOf {
             runBlocking { withTimeout(20_000) { (radio.from(song("song 3")) as Tuned.In).songs.take(10) } }
@@ -256,12 +254,8 @@ class SoundsTest {
         waitFor("the styles") { styles.progress.value == Progress(80, 79, 1) && !sounds.isUnfinished() }
         assertTrue(styled.all { it >= 80 })
 
-        assertTrue(half() in 20..80)
-        choice = RadioChoice.B
         assertTrue(half() >= 95)
         // A song without a style still gets a radio.
         assertTrue(runBlocking { radio.from(song("song 78")) } is Tuned.In)
-        choice = RadioChoice.A
-        assertTrue(half() in 20..80)
     }
 }

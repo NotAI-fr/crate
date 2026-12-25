@@ -258,7 +258,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
         searching = false
         tab = Tab.Library
         section = Section.Playlists
-        openInLibrary = LibraryPage.keyOf(it)
+        openInLibrary = it?.let(LibraryPage::keyOf)
     }
 
     val pictureActions = rememberPictureActions(pictures, announce, insist)

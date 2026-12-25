@@ -234,7 +234,10 @@ class HomeTest : ScreenTest() {
         button("Settings").performClick()
         tap("Home & tabs")
         save("bottom-bar")
-        button("Drag Queue").performScrollTo().performTouchInput { down(center); repeat(20) { moveBy(Offset(0f, -8f), 30) }; advanceEventTime(300); up() }
+        button("Drag Queue").performScrollTo().performTouchInput { drag(-160f, hold = false) }
+        screen.waitForIdle()
+        assertEquals(Tab.Queue, settings.tabs.value.last())
+        button("Drag Queue").performScrollTo().performTouchInput { drag(-120f) }
         screen.waitForIdle()
         assertEquals(listOf(Tab.Home, Tab.Folders, Tab.Queue, Tab.Library), settings.tabs.value)
         assertEquals(settings.tabs.value, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).tabs.value)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,6 +71,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -94,6 +97,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sh.calvin.reorderable.DragGestureDetector
 
 /** Shows a short message at the bottom, with an Undo button when there is something to undo. */
 typealias Announce = (message: String, undo: Undo?) -> Unit
@@ -450,6 +454,44 @@ fun SwipeRow(
                     }
                 },
         ) { content() }
+    }
+}
+
+/** Changes how long something in [content] has to be held. */
+@Composable
+fun WithHold(ms: Long, content: @Composable () -> Unit) {
+    val usual = LocalViewConfiguration.current
+    val changed = remember(usual, ms) {
+        object : ViewConfiguration by usual {
+            override val longPressTimeoutMillis get() = ms
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides changed, content)
+}
+
+/** Long enough for a thumb that lands here to scroll, and shorter than Android's own. */
+private const val PICK_UP_MS = 300L
+
+/**
+ * What a row is moved by, once it has been held for a moment. It sits where a thumb scrolls, so just
+ * touching it does nothing. [draggable] makes the modifier that moves the row.
+ */
+@Composable
+fun DragHandle(name: String, draggable: (DragGestureDetector) -> Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val afterHold = remember(haptics) {
+        DragGestureDetector { onStart, onEnd, onCancel, onDrag ->
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStart(it)
+                },
+                onEnd, onCancel, onDrag,
+            )
+        }
+    }
+    WithHold(PICK_UP_MS) {
+        IconButton(onClick = {}, draggable(afterHold)) { Icon(painterResource(R.drawable.ic_drag), "Drag $name") }
     }
 }
 
