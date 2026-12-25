@@ -70,27 +70,27 @@ class SoundMap(
     operator fun contains(song: Song) = song.path in places
 
     /**
-     * Songs that sound like the [like]s, in an order that builds up slowly from the first of them and comes back
-     * down.
+     * Songs that sound like the [like]s: the closest ones first, and then slowly further away from them. Where that
+     * leaves a choice, one song goes over smoothly into the next.
      *
      * @param after what is heard before them.
      * @param without paths of songs that had their turn. Versions of those are left out too.
      * @param taste what the history says by now, by path.
      */
-    fun wave(
+    fun drift(
         like: List<Song>,
         after: Song,
         without: Set<String>,
-        count: Int = WAVE,
+        count: Int,
         taste: Map<String, Known> = known,
         now: Long = System.currentTimeMillis(),
         random: Random = Random.Default,
     ): List<Song> {
         val start = like.mapNotNull { places[it.path] }.ifEmpty { return emptyList() }
         val distances = distancesFrom(start, taste, now)
-        val choice = choose(start, distances, without, random)
+        val choice = choose(start, distances, without, count * 3 / 2, random)
         if (choice.isEmpty()) return emptyList()
-        return order(choice, distances, places[after.path] ?: start.first(), energy[start.first()], min(count, choice.size), random).map(songs::get)
+        return order(choice, places[after.path] ?: start.first(), min(count, choice.size), random).map(songs::get)
     }
 
     private fun distancesFrom(start: List<Int>, taste: Map<String, Known>, now: Long) = FloatArray(songs.size) { song ->
@@ -112,7 +112,7 @@ class SoundMap(
     }
 
     /** The songs that come into question, best first. */
-    private fun choose(start: List<Int>, distances: FloatArray, without: Set<String>, random: Random): List<Int> {
+    private fun choose(start: List<Int>, distances: FloatArray, without: Set<String>, count: Int, random: Random): List<Int> {
         val works = (start.map { songs[it].path } + without).mapNotNullTo(HashSet()) { known[it]?.work }
         val lengths = start.map { songs[it].durationMs }.filter { it > 0 }
         val lengthsThatFit = min(75_000, lengths.minOrNull() ?: 75_000)..max(420_000, (lengths.maxOrNull() ?: 0) * 3 / 2)
@@ -120,44 +120,50 @@ class SoundMap(
         val chosen = LinkedHashSet<Int>()
         val more = mutableListOf<Int>()
         for (song in songs.indices.filter { it !in start && songs[it].path !in without }.sortedBy { distances[it] }) {
-            if (chosen.size == CHOICE) break
+            if (chosen.size == count) break
             val length = songs[song].durationMs
             if (length > 0 && length !in lengthsThatFit) continue
             val work = known[songs[song].path]?.work
             if (work != null && !works.add(work)) continue
             // Some sit out, so that the same song doesn't lead to the same radio each time.
-            if (random.nextFloat() < SITS_OUT || perArtist.merge(artists[song], 1, Int::plus)!! > CHOICE_PER_ARTIST) more += song else chosen += song
+            if (random.nextFloat() < SITS_OUT || perArtist.merge(artists[song], 1, Int::plus)!! > count / 5) more += song else chosen += song
         }
         // Not everyone has many songs, or music by many artists.
-        chosen += more.take(CHOICE - chosen.size)
-        return chosen.toList()
+        chosen += more.take(count - chosen.size)
+        return chosen.sortedBy { distances[it] }
     }
 
-    /** Tries out swaps until none makes it better, from a few beginnings. */
-    private fun order(choice: List<Int>, distances: FloatArray, before: Int, level: Float, count: Int, random: Random): List<Int> {
+    /**
+     * Tries out swaps until none makes it better, from a few beginnings.
+     *
+     * @param choice the closest one first.
+     */
+    private fun order(choice: List<Int>, before: Int, count: Int, random: Random): List<Int> {
         val all = choice + before
         val last = choice.size
         val jumps = Array(all.size) { a -> FloatArray(all.size) { b -> jump(all[a], all[b]) / usual } }
-        val farness = choice.map { distances[it] }.average().toFloat()
-        // Something that is lively already can't get much livelier.
-        val climb = ((1.6f - level) / 0.9f).coerceIn(0.35f, 1f)
-        val perArtist = HashMap<String, Int>()
+        // The first quarter is taken from those that are closest, and from there on it goes out to the last of them.
+        val near = (count + 3) / 4
+        val close = min(near + near / 2, choice.size) - 1f
+        val leeway = max(choice.size / 5f, 1f)
 
         fun cost(order: IntArray): Float {
             var sum = 0f
             var previous = last
-            var beforeThat = -1
-            perArtist.clear()
             for ((place, song) in order.withIndex()) {
-                val aim = level + STORY[place * STORY.size / count] * climb
-                val off = energy[all[song]] - aim
+                val off = if (place < near) {
+                    max(song - close, 0f)
+                } else {
+                    song - (close + (choice.size - 1 - close) * (place + 1 - near) / (count - near))
+                } / leeway
                 val step = abs(energy[all[song]] - energy[all[previous]])
                 val jump = jumps[previous][song]
-                sum += off * off + 1.2f * jump * jump + max(step - 0.6f, 0f) + 1.5f * distances[all[song]] / farness
+                sum += off * off + 1.2f * jump * jump + max(step - 0.6f, 0f)
                 val artist = artists[all[song]]
-                if (beforeThat >= 0 && artist == artists[all[previous]] && artist == artists[all[beforeThat]]) sum += 1.5f
-                if (perArtist.merge(artist, 1, Int::plus)!! > PER_ARTIST) sum += 5
-                beforeThat = previous
+                if (place >= 2 && artist == artists[all[previous]] && artist == artists[all[order[place - 2]]]) sum += 1.5f
+                var others = 0
+                for (earlier in max(place - 9, 0) until place) if (artists[all[order[earlier]]] == artist) others++
+                if (others >= PER_ARTIST) sum += 5
                 previous = song
             }
             return sum
@@ -221,8 +227,6 @@ class SoundMap(
         /** How much the style counts next to the sound. */
         const val STYLE = 0.6f
         const val MANY = 2000
-        const val CHOICE = 30
-        const val CHOICE_PER_ARTIST = 6
         const val SITS_OUT = 0.25f
 
         /** As if every song had been enjoyed a few times. */
@@ -231,12 +235,10 @@ class SoundMap(
         const val RECENT = 0.2
         const val RESTED_DAYS = 3.0
         const val DAY_MS = 24 * 60 * 60 * 1000.0
-        const val PER_ARTIST = 3
-        const val WAVE = 10
-        const val BEGINNINGS = 8
 
-        /** How much energy is added along the way. */
-        val STORY = floatArrayOf(0.09f, 0.27f, 0.45f, 0.72f, 0.9f, 0.81f, 0.54f, 0.27f, 0f, -0.27f)
+        /** Of ten songs in a row. */
+        const val PER_ARTIST = 3
+        const val BEGINNINGS = 8
 
         val guestNames = Regex("\\b(?:feat|ft|featuring|with)\\b\\.?\\s+([^)\\]]+)", RegexOption.IGNORE_CASE)
         val between = Regex("\\s*[,;&/]\\s*|\\s+and\\s+", RegexOption.IGNORE_CASE)

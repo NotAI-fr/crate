@@ -34,17 +34,14 @@ class Radio(
     private var made: Made? = null
     private val making = Mutex()
 
-    /** Two waves, so that it lasts for more than an hour. */
     suspend fun from(song: Song): Tuned {
         if (!sounds.works) return Tuned.Nothing
         if (!sounds.progress.filterNotNull().first().isEnough) return Tuned.NotYet
         if (!prepare(song)) return Tuned.Nothing
         return withContext(Dispatchers.Default) {
             val map = mapWith(song)
-            val first = map.wave(listOf(song), after = song, without = setOf(song.path), taste = known())
-            val heard = (first + song).mapTo(HashSet()) { it.path }
-            val second = if (first.isEmpty()) emptyList() else map.wave(listOf(song), after = first.last(), without = heard, taste = known())
-            if (first.isEmpty()) Tuned.Nothing else Tuned.In(first + second)
+            val found = map.drift(listOf(song), after = song, without = setOf(song.path), count = SONGS, taste = known())
+            if (found.isEmpty()) Tuned.Nothing else Tuned.In(found)
         }
     }
 
@@ -64,9 +61,9 @@ class Radio(
             val like = last.asReversed().distinctBy { it.path }.filter { it in map && (it.path == latest.path || taste[it.path]?.justSkipped != true) }
             // A small library runs out of new songs. Then those that were heard longest ago may come again.
             generateSequence(without) { it.drop((it.size + 1) / 2).takeIf(List<String>::isNotEmpty) }
-                .map { map.wave(like, after = latest, without = it.toHashSet() + latest.path, taste = taste) }
+                .map { map.drift(like, after = latest, without = it.toHashSet() + latest.path, count = MORE, taste = taste) }
                 .firstOrNull { it.size >= ENOUGH }
-                ?: map.wave(like, after = latest, without = setOf(latest.path), taste = taste)
+                ?: map.drift(like, after = latest, without = setOf(latest.path), count = MORE, taste = taste)
         }
     }
 
@@ -92,6 +89,11 @@ class Radio(
     }
 
     private companion object {
+        /** More than an hour. */
+        const val SONGS = 20
+
+        /** Few, so that autoplay soon looks at what is being heard by then. */
+        const val MORE = 10
         const val ENOUGH = 5
     }
 }

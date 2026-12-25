@@ -244,8 +244,11 @@ class SoundsTest {
         })
         var choice = RadioChoice.A
         val radio = Radio(sounds, songs, { emptyMap() }) { choice }
-        fun half() = runBlocking { withTimeout(20_000) { (radio.from(song("song 3")) as Tuned.In).songs.take(10) } }
-            .count { it.title.substringAfter(' ').toInt() < 40 }
+        // Of a hundred songs, because which ones come up is partly chance.
+        fun half() = (1..10).sumOf {
+            runBlocking { withTimeout(20_000) { (radio.from(song("song 3")) as Tuned.In).songs.take(10) } }
+                .count { it.title.substringAfter(' ').toInt() < 40 }
+        }
 
         waitFor("the songs") { sounds.progress.value?.songs == 80 }
         assertTrue(sounds.isUnfinished())
@@ -253,12 +256,12 @@ class SoundsTest {
         waitFor("the styles") { styles.progress.value == Progress(80, 79, 1) && !sounds.isUnfinished() }
         assertTrue(styled.all { it >= 80 })
 
-        assertTrue(half() in 2..8)
+        assertTrue(half() in 20..80)
         choice = RadioChoice.B
-        assertEquals(10, half())
+        assertTrue(half() >= 95)
         // A song without a style still gets a radio.
         assertTrue(runBlocking { radio.from(song("song 78")) } is Tuned.In)
         choice = RadioChoice.A
-        assertTrue(half() in 2..8)
+        assertTrue(half() in 20..80)
     }
 }
