@@ -10,6 +10,7 @@
 - **New:** Pictures for artists.
 - **New:** Equaliser apps such as Wavelet notice when Crate plays.
 - **Better:** Import several playlists at once.
+- **Better:** Hold a song's handle to move it, so scrolling doesn't move songs by accident.
 - **Better:** See all you added recently and what changed in Crate, and choose what to back up.
 - **Fixed:** A song replaced while it plays showed its old length.
 

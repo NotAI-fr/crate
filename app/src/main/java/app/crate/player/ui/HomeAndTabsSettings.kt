@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -167,7 +164,7 @@ private fun <T : Enum<T>> Arrange(
                         onClick = if (more == null) null else ({ open = !open }),
                     ) {
                         if (canHide) SymbolButton(R.drawable.ic_close, "Hide ${name(item)}") { onChange { this - item } }
-                        IconButton(onClick = {}, Modifier.draggableHandle()) { Icon(painterResource(R.drawable.ic_drag), "Drag ${name(item)}") }
+                        DragHandle(name(item)) { Modifier.draggableHandle(dragGestureDetector = it) }
                     }
                     if (more != null) {
                         AnimatedVisibility(open) {

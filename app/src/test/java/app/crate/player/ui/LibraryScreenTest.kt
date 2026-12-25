@@ -1,6 +1,5 @@
 package app.crate.player.ui
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -209,11 +208,14 @@ class LibraryScreenTest : ScreenTest() {
         settle()
         save("library-playlists")
         tap("Bus home")
-        button("Drag Paper Lantern").performTouchInput {
-            down(center); repeat(20) { moveBy(Offset(0f, -8f), 30) }; advanceEventTime(300); up()
-        }
-        settle()
         fun saved() = playlists.all.value!!.own.first().songs.map { it.title }
+        // Without holding, it is only scrolling.
+        val before = saved()
+        button("Drag Paper Lantern").performTouchInput { drag(-160f, hold = false) }
+        settle()
+        assertEquals(before, saved())
+        button("Drag Paper Lantern").performTouchInput { drag(-160f) }
+        settle()
         assertEquals(3, saved().size)
         assert(saved().last() != "Paper Lantern")
         press("More for Fire Door")

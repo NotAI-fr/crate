@@ -7,7 +7,7 @@ What's marked **1.0** is finished but not in the download yet. It comes with the
 ## Playing
 
 - **Whole folders, albums, artists or playlists:** shuffle, play or queue them with one tap.
-- **Queue:** drag songs by their handle and remove them with the X. Pull the list down to see what you've already played.
+- **Queue:** hold a song's handle for a moment to drag it, and remove songs with the X. Pull the list down to see what you've already played.
 - **Consume:** songs leave the queue once they've played.
 - **Stop after this song** and the **sleep timer** are in the three dots on now playing.
 - **Crossfade** and **even loudness** are under Settings > Playback. Even loudness needs ReplayGain tags in your files.
