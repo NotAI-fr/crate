@@ -8,6 +8,8 @@
 - **New:** Start a radio from any song, and hear songs of yours that sound like it.
 - **New:** Autoplay carries on with similar songs when your queue runs out.
 - **New:** Pictures for artists.
+- **New:** Equaliser apps such as Wavelet notice when Crate plays.
+- **Better:** Import several playlists at once.
 - **Better:** See all you added recently and what changed in Crate, and choose what to back up.
 - **Fixed:** A song replaced while it plays showed its old length.
 

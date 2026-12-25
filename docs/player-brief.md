@@ -121,7 +121,7 @@ Not known: the music folder's path, whether it is on the SD card, and how many s
 - With a playlist folder chosen, each .m3u or .m3u8 file directly in it is a playlist, and each playlist is a file. New ones are .m3u8. Liked songs aren't a file.
 - A file is only written after a change in Crate. Comments, web addresses, repeated songs and songs that aren't on the phone stay in it, and new songs are written the way the rest of the file writes its paths. Without an example, paths are relative to the playlist.
 - When a file was changed elsewhere and in Crate at the same time, both versions are kept. When a file is deleted elsewhere, its playlist goes too, unless several playlists are all gone at once. Deleting a playlist in Crate deletes its file, and Undo brings it back.
-- Importing copies one file from anywhere. Songs are matched by path, then by how the path ends, then by name and length.
+- Importing copies files from anywhere, several at once if wanted (asked for 25 December). One message or sheet says what came of all of them. Songs are matched by path, then by how the path ends, then by name and length.
 - A backup is one file with likes, playlists, listening history, pictures of artists and settings. A switch for each says what goes in, and what comes back when restoring (asked for 24 December). Restoring adds likes, playlists and history and never removes any. Settings, and pictures of the same artists, are replaced. The file is a .zip since then. Older .json backups still work.
 
 **Shuffle** (asked for 24 December, for 1.1). A tap on the shuffle button turns it on or off. Holding it for a moment (220 ms, shorter than elsewhere: David found the usual wait too long) opens a sheet to choose the kind, which every other Shuffle button then uses too. Swiping sideways on the button goes to the next or previous kind at once, for people who know the app:
@@ -276,6 +276,7 @@ David asked for "a settings overhaul" and approved a clickable mockup of it on 2
 - **Lists:** Folders and Library as a list or a grid of covers. In a grid, holding a cover opens its menu.
 - **Gestures:** a tap on a song plays from there, plays it next, or adds it to the queue. Each swipe direction adds to the queue, plays next, likes, or does nothing. Folders keep their own swipes.
 - **Playback:** start again when Bluetooth reconnects (only when disconnecting paused it), even loudness from ReplayGain tags (it can only make songs quieter, never louder), and crossfade up to 10 seconds.
+- **Equaliser apps** (promised 25 December) are told when music starts and when it is stopped, not at every pause. The player for the crossfade shares the main one's audio session, so an equaliser covers both.
 - **Updates:** Crate looks at GitHub when it is opened, at most every 12 hours. A card on Home offers the new version. After Later it is only in the settings. The download is checked against GitHub's checksum, and Android asks before installing.
 
 Everything new starts as Crate worked before, except the update check, which starts on.

@@ -275,7 +275,7 @@ private fun PlaylistList(
         }
         item(key = "import") {
             ItemRow(
-                "Import a playlist", "From an .m3u or .m3u8 file", Modifier.animateItem(),
+                "Import playlists", "From .m3u or .m3u8 files", Modifier.animateItem(),
                 onClick = playlistActions::import, leading = { IconTile(R.drawable.ic_folder_open) },
             )
         }

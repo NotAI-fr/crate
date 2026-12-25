@@ -49,6 +49,9 @@ import kotlinx.coroutines.withContext
 /** Asks Android for files to read or write. */
 class Transfers(val askPlaylist: () -> Unit, val askHistory: () -> Unit, val askWhatToBackUp: () -> Unit, val askBackup: () -> Unit)
 
+/** A chosen file, and what came of it. Null when it can't be opened. */
+private class ImportedFile(val name: String, val result: Import?)
+
 /** What came of a file from Last.fm. [missing] are the songs in it that aren't in the library. */
 private class ImportedHistory(val added: Int, val found: Int, val total: Int, val missing: List<String>)
 
@@ -59,22 +62,39 @@ fun rememberTransfers(
     history: History,
     library: Library,
     insist: Announce,
-    onImported: (Long) -> Unit,
+    /** Gets the new playlist, or null when there are several. */
+    onImported: (Long?) -> Unit,
 ): Transfers {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imported by rememberUpdatedState(onImported)
     var incomplete by remember { mutableStateOf<Import.Done?>(null) }
+    var severalImported by remember { mutableStateOf<List<ImportedFile>?>(null) }
     var importedHistory by remember { mutableStateOf<ImportedHistory?>(null) }
     var restoring by remember { mutableStateOf<BackupContent?>(null) }
     var backingUp by remember { mutableStateOf<Map<Part, Int>?>(null) }
     // Kept, because Android may close Crate while its own screen for choosing a place is open.
     var toBackUp by rememberSaveable { mutableStateOf(Part.entries.toList()) }
 
-    val playlist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
-        if (chosen != null) scope.launch {
-            val file = context.read(chosen) ?: return@launch insist("That file can't be opened", null)
-            when (val result = files.import(file.name, file.bytes, file.folder)) {
+    val playlist = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen ->
+        if (chosen.isNotEmpty()) scope.launch {
+            // One after the other, so that they end up in the order they were chosen in.
+            val results = chosen.map { uri ->
+                val file = context.read(uri)
+                ImportedFile(file?.name ?: context.nameOf(uri), file?.let { files.import(it.name, it.bytes, it.folder) })
+            }
+            if (results.size > 1) {
+                val done = results.mapNotNull { it.result as? Import.Done }
+                if (done.isNotEmpty()) imported(done.singleOrNull()?.id)
+                if (done.size == results.size && done.all { it.missing.isEmpty() }) {
+                    insist("Imported ${done.size} playlists, ${songs(done.sumOf { it.total })}", null)
+                } else {
+                    severalImported = results
+                }
+                return@launch
+            }
+            when (val result = results.single().result) {
+                null -> insist("That file can't be opened", null)
                 is Import.Done -> {
                     imported(result.id)
                     if (result.missing.isEmpty()) insist("Imported ${result.name}, ${songs(result.total)}", null) else incomplete = result
@@ -129,6 +149,7 @@ fun rememberTransfers(
             MissingSongs(missing)
         }
     }
+    severalImported?.let { SeveralImported(it) { severalImported = null } }
     importedHistory?.let { result ->
         BottomSheet(
             onClosed = { importedHistory = null },
@@ -190,6 +211,44 @@ fun rememberTransfers(
     }
 }
 
+/** Which of the chosen files became playlists, why the others didn't, and which songs are missing from each. */
+@Composable
+private fun SeveralImported(files: List<ImportedFile>, onClosed: () -> Unit) {
+    val done = files.mapNotNull { it.result as? Import.Done }
+    val total = done.sumOf { it.total }
+    BottomSheet(
+        onClosed = onClosed,
+        header = {
+            SheetHeader(
+                if (done.isEmpty()) "Nothing was imported" else "Imported ${done.size} of ${count(files.size, "playlist")}",
+                if (done.isEmpty()) count(files.size, "file") else "${total - done.sumOf { it.missing.size }} of ${songs(total)} found",
+            ) { IconTile(R.drawable.ic_playlist) }
+        },
+    ) {
+        val failed = files.mapNotNull { file -> file.result.problem?.let { file.name to it } }
+        if (failed.isNotEmpty()) {
+            SectionTitle("Not imported")
+            failed.forEach { (name, problem) -> ItemRow(name, problem, leading = { IconTile(R.drawable.ic_close) }) }
+        }
+        var room = MOST_MISSING
+        for (list in done.filter { it.missing.isNotEmpty() }) {
+            SectionTitle("Not in your music folders, from ${list.name}")
+            MissingSongs(list.missing, room)
+            room = (room - list.missing.size).coerceAtLeast(0)
+        }
+    }
+}
+
+/** Null when it did become a playlist. */
+private val Import?.problem: String?
+    get() = when (this) {
+        null -> "Can't be opened"
+        is Import.Done -> null
+        is Import.NothingFound -> "None of its songs were found"
+        is Import.AlreadyThere -> "Already in your playlist folder"
+        Import.NotAPlaylist -> "Not an .m3u or .m3u8 playlist"
+    }
+
 /** Choosing and removing the picture of an artist. */
 class PictureActions(val choose: (Artist) -> Unit, val remove: (Artist) -> Unit)
 
@@ -221,11 +280,11 @@ private const val MOST_MISSING = 200
 
 /** Enough to find out what is wrong, without a sheet that is slow to open. */
 @Composable
-private fun MissingSongs(names: List<String>) {
-    names.take(MOST_MISSING).forEach { name ->
+private fun MissingSongs(names: List<String>, most: Int = MOST_MISSING) {
+    names.take(most).forEach { name ->
         Text(name, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyLarge)
     }
-    if (names.size > MOST_MISSING) Explanation("And ${names.size - MOST_MISSING} more")
+    if (names.size > most) Explanation("And ${names.size - most} more")
 }
 
 private fun dateOf(backup: BackupContent): String =
@@ -269,11 +328,16 @@ private class ChosenFile(val name: String, val bytes: ByteArray, val folder: Str
 
 private suspend fun Context.read(file: Uri): ChosenFile? = withContext(Dispatchers.IO) {
     attempt {
-        val name = contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        } ?: file.lastPathSegment.orEmpty().substringAfterLast('/')
-        contentResolver.openInputStream(file)?.use { it.readBytes() }?.let { ChosenFile(name, it, folderOf(file)) }
+        contentResolver.openInputStream(file)?.use { it.readBytes() }?.let { ChosenFile(nameOf(file), it, folderOf(file)) }
     }
+}
+
+private suspend fun Context.nameOf(file: Uri): String = withContext(Dispatchers.IO) {
+    attempt {
+        contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } ?: file.lastPathSegment.orEmpty().substringAfterLast('/')
 }
 
 /** Where a file on the phone's own storage is, so that songs next to it can be found. Null for files from elsewhere. */

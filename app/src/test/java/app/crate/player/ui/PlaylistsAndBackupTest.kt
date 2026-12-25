@@ -1,6 +1,7 @@
 package app.crate.player.ui
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,9 +39,17 @@ class PlaylistsAndBackupTest : ScreenTest() {
     }
 
     /** Android's own file picker comes back with [file]. */
-    private fun answer(file: Uri) {
+    private fun answer(file: Uri) = answer(Intent().setData(file))
+
+    private fun answer(chosen: List<Uri>) = answer(
+        Intent().apply {
+            clipData = ClipData.newRawUri(null, chosen.first()).apply { chosen.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        },
+    )
+
+    private fun answer(result: Intent) {
         val asked = shadowOf(activity).nextStartedActivityForResult
-        screen.runOnUiThread { shadowOf(activity).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(file)) }
+        screen.runOnUiThread { shadowOf(activity).receiveResult(asked.intent, Activity.RESULT_OK, result) }
         screen.waitForIdle()
     }
 
@@ -72,11 +81,45 @@ class PlaylistsAndBackupTest : ScreenTest() {
         assertEquals(2, playlists.all.value!!.own.size)
     }
 
+    private fun file(name: String, text: String): Uri =
+        Uri.parse("content://somewhere/$name").also { files.registerInputStream(it, text.byteInputStream()) }
+
+    @Test
+    fun severalFilesCanBeImportedAtOnce() {
+        val castOff = "/home/me/Music/Night Ferry/Cast Off.flac\n"
+        button("Settings").performClick()
+        tap("Music & backup")
+        tap("Import playlists")
+        assertTrue(shadowOf(activity).peekNextStartedActivityForResult().intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+        answer(listOf(file("Gym.m3u", castOff), file("Bus.m3u8", castOff + "/home/me/Music/Night Ferry/Low Water.flac\n")))
+        waitFor("Imported 2 playlists, 3 songs")
+        // Not on one of them, but where all of them are.
+        waitFor("Your playlists")
+        assertEquals(listOf("Bus", "Gym"), playlists.all.value!!.own.map { it.name }.sorted())
+
+        tap("Import playlists")
+        answer(
+            listOf(
+                file("Rainy evening.m3u", castOff + "/home/me/No/Such/Song.mp3\n"),
+                file("Old phone.m3u", "/home/me/Nothing/Here.mp3\n"),
+                file("Holiday.jpg", "a picture"),
+                file("Sunday.m3u", castOff),
+            ),
+        )
+        waitFor("Imported 2 of 4 playlists")
+        assertTrue(shows("2 of 3 songs found"))
+        assertTrue(shows("Old phone.m3u") && shows("None of its songs were found"))
+        assertTrue(shows("Holiday.jpg") && shows("Not an .m3u or .m3u8 playlist"))
+        assertTrue(shows("from Rainy evening") && !shows("from Sunday"))
+        save("imported-several")
+        assertEquals(4, playlists.all.value!!.own.size)
+    }
+
     @Test
     fun aFileCanBeImportedAndABackupRestored() {
         button("Settings").performClick()
         tap("Music & backup")
-        tap("Import a playlist")
+        tap("Import playlists")
         val list = Uri.parse("content://somewhere/Gym.m3u")
         files.registerInputStream(list, "/home/me/Music/Night Ferry/Cast Off.flac\n/home/me/No/Such/Song.mp3\n".byteInputStream())
         answer(list)
@@ -90,7 +133,7 @@ class PlaylistsAndBackupTest : ScreenTest() {
 
         back()
         tap("Playlists")
-        waitFor("Import a playlist")
+        waitFor("Import playlists")
         save("library-import")
         back()
         button("Settings").performClick()
