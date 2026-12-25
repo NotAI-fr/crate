@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -88,6 +91,11 @@ private fun AboutAndUpdates(parts: SettingsParts) {
         },
         leading = { IconTile(R.drawable.ic_info) },
     )
+    var reading by rememberSaveable { mutableStateOf(false) }
+    updates.changelog.firstOrNull()?.let { newest ->
+        ItemRow("What's new", newest.headline, onClick = { reading = true }, leading = { IconTile(R.drawable.ic_lyrics) })
+        if (reading) WhatsNewSheet(newest, updates.changelog.drop(1)) { reading = false }
+    }
     SwitchRow("Check for updates", "Looks at GitHub when you open Crate. Turn off to stay offline.", behaviour.checkForUpdates) {
         parts.settings.changeBehaviour { copy(checkForUpdates = it) }
     }

@@ -100,6 +100,8 @@ fun HomeScreen(
     val list = rememberLazyListState()
     val update by updates.state.collectAsState()
     val offersUpdate = update.isForHome
+    // A newer one matters more than what the last one brought.
+    val arrived = update.arrived.takeIf { !offersUpdate }
     LaunchedEffect(offersUpdate) {
         // The list would keep what is on screen in its place, with the new card out of sight above it.
         if (offersUpdate && list.firstVisibleItemIndex <= 1) list.scrollToItem(0)
@@ -107,6 +109,7 @@ fun HomeScreen(
     TabTitle("Home", links.settings, links.search)
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
         if (offersUpdate) item(key = "update") { Box(Modifier.animateItem()) { UpdateCard(updates, onHome = true) } }
+        if (arrived != null) item(key = "arrived") { Box(Modifier.animateItem()) { ArrivedCard(arrived, updates) } }
         if (scan is ScanState.Reading || top.songCount == 0) {
             item(key = "scan") {
                 Column(Modifier.padding(horizontal = 16.dp)) { ScanProgress(scan, showLooking = top.songCount == 0) }

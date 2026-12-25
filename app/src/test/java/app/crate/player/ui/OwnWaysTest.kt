@@ -250,6 +250,14 @@ class OwnWaysTest : ScreenTest() {
         save("own-update-home")
         tap("What's new")
         assertEquals(Intent.ACTION_VIEW, shadowOf(activity).nextStartedActivity.action)
+        // This time it says what is new, so there is no need for the browser.
+        latest = answer("0.14", notes = "**Hello.**\\n\\n- **New:** Something nice.")
+        updates.checkNow()
+        screen.waitForIdle()
+        tap("What's new")
+        assertTrue(shows("What's new in 0.14") && shows("New Something nice."))
+        save("own-update-notes")
+        back()
         tap("Later")
         assertFalse(shows("Crate 0.14 is out"))
         button("Settings").performClick()
@@ -265,8 +273,8 @@ class OwnWaysTest : ScreenTest() {
 }
 
 /** What GitHub says about a version whose file holds "new app". */
-fun answer(version: String, sum: String = "sha256:0", size: Int = 7_940_645) = """
-    {"tag_name":"v$version","html_url":"https://github.com/NotAI-fr/crate/releases/tag/v$version","assets":[
+fun answer(version: String, sum: String = "sha256:0", size: Int = 7_940_645, notes: String = "") = """
+    {"tag_name":"v$version","body":"$notes","html_url":"https://github.com/NotAI-fr/crate/releases/tag/v$version","assets":[
     {"name":"notes.txt","size":3,"browser_download_url":"https://example.com/notes.txt"},
     {"name":"crate.apk","size":$size,"digest":"$sum","browser_download_url":"https://example.com/crate.apk"}]}
 """

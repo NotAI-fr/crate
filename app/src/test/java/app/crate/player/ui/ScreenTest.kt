@@ -113,6 +113,8 @@ abstract class ScreenTest {
     /** A download is done once something is sent here. */
     protected val downloads = Channel<Unit>(Channel.UNLIMITED)
     protected val installed = mutableListOf<File>()
+    /** The Crate that is installed. */
+    protected open val version = "0.13"
     protected lateinit var songs: List<Song>
     protected lateinit var activity: Activity
         private set
@@ -174,7 +176,7 @@ abstract class ScreenTest {
         val radio = Radio(sounds, library.songs) { emptyMap() }
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         updates = Updates(
-            scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), "0.13",
+            scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), version,
             object : Web {
                 override suspend fun text(address: String) = latest ?: throw IOException("offline")
                 override suspend fun download(address: String, to: File, onProgress: (Long) -> Unit) {
@@ -184,6 +186,7 @@ abstract class ScreenTest {
                 }
             },
             installed::add,
+            { context.assets.open("changelog.md").bufferedReader().use { it.readText() } },
         )
         screen.setContent {
             activity = LocalActivity.current!!

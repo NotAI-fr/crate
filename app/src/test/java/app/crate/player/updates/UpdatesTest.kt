@@ -56,7 +56,7 @@ class UpdatesTest {
 
     private fun updates(version: String = "0.13") = Updates(
         CoroutineScope(Dispatchers.Unconfined + Job()), settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE),
-        folder, version, web, installed::add, { time },
+        folder, version, web, installed::add, { "## 0.14 (today)\n**Hello.**\n## 0.13 (before)\n**Hi.**" }, { time },
     )
 
     private fun Updates.waitFor(condition: (UpdateState) -> Boolean) = runBlocking { withTimeout(5000) { state.first(condition) } }
@@ -78,6 +78,29 @@ class UpdatesTest {
         assertNull(parseRelease("<html>"))
         assertNull(parseRelease("""{"tag_name":"v1.0","html_url":"x","assets":[]}"""))
         assertNull(parseRelease(answer("../../1.0")))
+    }
+
+    @Test
+    fun whatIsNewShowsOnceAfterAnUpdate() {
+        // Just installed for the first time, then opened again.
+        assertNull(updates("0.13").state.value.arrived)
+        assertNull(updates("0.13").state.value.arrived)
+        val updated = updates("0.14")
+        assertEquals("Hello.", updated.state.value.arrived!!.headline)
+        // Stays until it is closed.
+        assertEquals("0.14", updates("0.14").state.value.arrived!!.version)
+        updated.seen()
+        assertNull(updated.state.value.arrived)
+        assertNull(updates("0.14").state.value.arrived)
+        // A version that the changelog doesn't have.
+        assertNull(updates("0.14.1").state.value.arrived)
+        assertEquals(listOf("0.13"), updates("0.13").changelog.map { it.version })
+    }
+
+    @Test
+    fun whatIsNewAlsoShowsComingFromAVersionThatDidNotKeepTrack() {
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("checked", 1).commit()
+        assertEquals("0.14", updates("0.14").state.value.arrived!!.version)
     }
 
     @Test
