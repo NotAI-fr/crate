@@ -24,8 +24,8 @@ android {
         applicationId = "app.crate.player"
         minSdk = 31
         targetSdk = 37
-        versionCode = 86
-        versionName = "0.99.4"
+        versionCode = 87
+        versionName = "0.99.5"
     }
 
     signingConfigs {
@@ -65,6 +65,30 @@ android {
     lint {
         // This is a personal app that isn't published on Google Play.
         disable += "ScopedStorage"
+    }
+}
+
+/** Crate shows the same text as CHANGELOG.md after an update. */
+abstract class CopyChangelog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        changelog.get().asFile.copyTo(folder.file("changelog.md").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val copy = tasks.register<CopyChangelog>("copy${variant.name.replaceFirstChar(Char::uppercase)}Changelog") {
+            changelog = rootProject.layout.projectDirectory.file("CHANGELOG.md")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyChangelog::folder)
     }
 }
 

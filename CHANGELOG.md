@@ -8,7 +8,7 @@
 - **New:** Start a radio from any song, and hear songs of yours that sound like it.
 - **New:** Autoplay carries on with similar songs when your queue runs out.
 - **New:** Pictures for artists.
-- **Better:** See everything you added recently, and choose what goes in a backup.
+- **Better:** See all you added recently and what changed in Crate, and choose what to back up.
 - **Fixed:** A song replaced while it plays showed its old length.
 
 ## 0.15 (24 December 2026)

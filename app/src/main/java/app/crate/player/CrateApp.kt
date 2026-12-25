@@ -99,6 +99,7 @@ class CrateApp : Application() {
             installed = BuildConfig.VERSION_NAME,
             web = RealWeb,
             installer = ::install,
+            readChangelog = { assets.open("changelog.md").bufferedReader().use { it.readText() } },
         )
         covers = Covers(File(filesDir, "covers"), if (resources.configuration.smallestScreenWidthDp >= 600) 1200 else 720)
         library = Library(

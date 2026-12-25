@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.crate.player.R
+import app.crate.player.updates.Changes
 import app.crate.player.updates.Step
 import app.crate.player.updates.UpdateState
 import app.crate.player.updates.Updates
@@ -47,6 +51,45 @@ fun UpdateCard(updates: Updates, onHome: Boolean) {
     val step = state.step
     if (release == null || onHome && !state.isForHome) return
     val context = LocalContext.current
+    var reading by rememberSaveable { mutableStateOf(false) }
+    CrateCard(
+        icon = R.drawable.ic_down,
+        title = "Crate ${release.version} is out",
+        about = when (step) {
+            Step.Out -> "You have ${updates.installed}"
+            is Step.Downloading -> "Downloading, ${megabytes(step.bytes)} of ${megabytes(release.size)} MB"
+            Step.Downloaded -> "Downloaded. Android asks you to confirm."
+        },
+        buttons = when (step) {
+            Step.Out -> listOfNotNull(
+                CardButton("What's new") { if (release.notes != null) reading = true else context.openPage(release.page) },
+                CardButton("Later", action = updates::later).takeIf { onHome },
+                CardButton("Update", main = true, updates::download),
+            )
+            is Step.Downloading -> listOf(CardButton("Cancel", action = updates::cancel))
+            Step.Downloaded -> listOf(CardButton("Install", main = true, updates::install))
+        },
+    )
+    if (reading && release.notes != null) WhatsNewSheet(release.notes) { reading = false }
+}
+
+/** On Home after an update, until it is closed or read. */
+@Composable
+fun ArrivedCard(changes: Changes, updates: Updates) {
+    var reading by rememberSaveable { mutableStateOf(false) }
+    CrateCard(
+        icon = R.drawable.ic_check,
+        title = "Crate is now ${changes.version}",
+        about = changes.headline,
+        buttons = listOf(CardButton("Close", action = updates::seen), CardButton("What's new", main = true) { reading = true }),
+    )
+    if (reading) WhatsNewSheet(changes, updates.changelog - changes, updates::seen)
+}
+
+private class CardButton(val label: String, val main: Boolean = false, val action: () -> Unit)
+
+@Composable
+private fun CrateCard(@DrawableRes icon: Int, title: String, about: String, buttons: List<CardButton>) {
     val colours = MaterialTheme.colorScheme
     Column(
         Modifier
@@ -56,41 +99,27 @@ fun UpdateCard(updates: Updates, onHome: Boolean) {
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(R.drawable.ic_down)
+            IconTile(icon)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Crate ${release.version} is out", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(
-                    when (step) {
-                        Step.Out -> "You have ${updates.installed}"
-                        is Step.Downloading -> "Downloading, ${megabytes(step.bytes)} of ${megabytes(release.size)} MB"
-                        Step.Downloaded -> "Downloaded. Android asks you to confirm."
-                    },
-                    color = colours.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(about, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        val buttons: List<Triple<String, Boolean, () -> Unit>> = when (step) {
-            Step.Out -> listOfNotNull(
-                Triple("What's new", false) { context.openPage(release.page) },
-                Triple("Later", false, updates::later).takeIf { onHome },
-                Triple("Update", true, updates::download),
-            )
-            is Step.Downloading -> listOf(Triple("Cancel", false, updates::cancel))
-            Step.Downloaded -> listOf(Triple("Install", true, updates::install))
-        }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(3.dp)) {
-            buttons.forEachIndexed { index, (label, main, action) ->
+            buttons.forEachIndexed { index, button ->
                 Box(
                     Modifier
                         .weight(1f)
                         .height(44.dp)
                         .clip(joined(start = index == 0, end = index == buttons.lastIndex))
-                        .background(if (main) colours.primary else colours.surface)
-                        .clickable(role = Role.Button, onClick = action),
+                        .background(if (button.main) colours.primary else colours.surface)
+                        .clickable(role = Role.Button, onClick = button.action),
                     Alignment.Center,
-                ) { Text(label, color = if (main) colours.onPrimary else colours.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                ) {
+                    val colour = if (button.main) colours.onPrimary else colours.onSurface
+                    Text(button.label, color = colour, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
             }
         }
     }

@@ -35,6 +35,8 @@ data class Release(
     val size: Long,
     /** What the file has to add up to, in SHA-256. */
     val sum: String?,
+    /** What is new in it. Null when that can only be read on its page. */
+    val notes: Changes? = null,
 )
 
 sealed interface Step {
@@ -52,6 +54,8 @@ data class UpdateState(
     val checking: Boolean = false,
     /** 0 when that never worked. */
     val checkedAt: Long = 0,
+    /** What came with the version that was just installed, until the user has closed it. */
+    val arrived: Changes? = null,
 )
 
 /**
@@ -68,6 +72,8 @@ class Updates(
     private val web: Web,
     /** Shows Android's own question whether to install the file. */
     private val installer: (File) -> Unit,
+    /** Reads the changelog that came with this version. */
+    private val readChangelog: () -> String = { "" },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(UpdateState(checkedAt = saved.getLong(CHECKED, 0)))
@@ -78,15 +84,32 @@ class Updates(
     /** What the user should know, one line each. */
     val notices: Flow<String> = _notices.receiveAsFlow()
 
+    /** The installed version and those before it, the newest first. */
+    val changelog: List<Changes> by lazy { parseChangelog(readChangelog()).filterNot { isNewer(it.version, installed) } }
+
     private var download: Job? = null
 
     init {
+        val arrived = if (wasUpdated()) changelog.firstOrNull { it.version == installed } else null
+        if (arrived == null) saved.edit { putString(SEEN, installed) } else _state.update { it.copy(arrived = arrived) }
         saved.getString(FOUND, null)?.let(::parseRelease)?.let(::found)
         scope.launch(Dispatchers.IO) {
             // What was installed since then, or came down only in part.
             val keep = _state.value.release?.let(::fileOf)
             folder.listFiles().orEmpty().filter { it != keep }.forEach(File::delete)
         }
+    }
+
+    private fun wasUpdated(): Boolean {
+        // Versions up to 0.15 didn't write down which one was seen, but did when they looked for a new one.
+        val seen = saved.getString(SEEN, null) ?: return saved.contains(CHECKED)
+        return isNewer(installed, seen)
+    }
+
+    /** The user has closed what is new in the installed version. */
+    fun seen() {
+        saved.edit { putString(SEEN, installed) }
+        _state.update { it.copy(arrived = null) }
     }
 
     /** For when Crate is opened. Quiet when there is nothing new or no connection. */
@@ -183,6 +206,7 @@ class Updates(
         const val CHECKED = "checked"
         const val FOUND = "found"
         const val LATER = "later"
+        const val SEEN = "seen"
     }
 }
 
@@ -214,6 +238,7 @@ fun parseRelease(answer: String): Release? = try {
         file = file.getString("browser_download_url"),
         size = file.getLong("size"),
         sum = file.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
+        notes = parseNotes(version, release.optString("body")),
     )
 } catch (e: JSONException) {
     null

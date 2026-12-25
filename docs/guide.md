@@ -64,3 +64,4 @@ You can change what tapping and swiping a song does, under Settings > Queue & ge
 
 - **Listening history** stays on your phone and in your backups. You can turn it off, clear it, or bring in your Last.fm history from a file.
 - **Backup** puts your likes, playlists, history and settings in one file, so you can move to another device.
+- **What's new · 1.0:** Home shows it once after an update. Later it's under Settings > Music & backup.
