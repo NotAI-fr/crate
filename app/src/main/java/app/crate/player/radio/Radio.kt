@@ -2,6 +2,7 @@ package app.crate.player.radio
 
 import app.crate.player.history.Known
 import app.crate.player.library.Song
+import app.crate.player.settings.RadioChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,8 +27,9 @@ class Radio(
     private val sounds: Sounds,
     private val songs: StateFlow<Map<String, Song>?>,
     private val known: () -> Map<String, Known>,
+    private val choice: () -> RadioChoice = { RadioChoice.A },
 ) {
-    private class Made(val from: Map<String, FloatArray>, val songs: Map<String, Song>, val map: SoundMap)
+    private class Made(val from: Map<String, FloatArray>, val styles: Map<String, FloatArray>?, val songs: Map<String, Song>, val map: SoundMap)
 
     private var made: Made? = null
     private val making = Mutex()
@@ -36,7 +38,7 @@ class Radio(
     suspend fun from(song: Song): Tuned {
         if (!sounds.works) return Tuned.Nothing
         if (!sounds.progress.filterNotNull().first().isEnough) return Tuned.NotYet
-        if (!sounds.hurry(song)) return Tuned.Nothing
+        if (!prepare(song)) return Tuned.Nothing
         return withContext(Dispatchers.Default) {
             val map = mapWith(song)
             val first = map.wave(listOf(song), after = song, without = setOf(song.path), taste = known())
@@ -54,7 +56,7 @@ class Radio(
     suspend fun after(last: List<Song>, without: List<String>): List<Song> {
         val latest = last.lastOrNull() ?: return emptyList()
         if (sounds.progress.value?.isEnough != true) return emptyList()
-        sounds.hurry(latest)
+        prepare(latest)
         return withContext(Dispatchers.Default) {
             val map = mapWith(latest)
             val taste = known()
@@ -68,14 +70,24 @@ class Radio(
         }
     }
 
+    /** Whichever of the two is chosen, so that they take equally long. */
+    private suspend fun prepare(song: Song): Boolean {
+        if (!sounds.hurry(song)) return false
+        sounds.styles?.takeIf { it.progress.value?.isNearlyDone == true }?.hurry(song)
+        return true
+    }
+
     /** Takes a moment to make, so it is kept until something changes. */
     private suspend fun mapWith(song: Song): SoundMap = making.withLock {
         // One that was only just analysed may not have come through yet.
         val from = sounds.all.first { song.path in it || !sounds.has(song) }
+        val styles = sounds.styles?.takeIf { choice() == RadioChoice.B && it.progress.value?.isNearlyDone == true }
+            ?.let { styles -> styles.all.first { song.path in it || !styles.has(song) } }
         val library = songs.filterNotNull().first()
-        made?.takeIf { it.from === from && it.songs === library }?.map ?: run {
+        made?.takeIf { it.from === from && it.styles === styles && it.songs === library }?.map ?: run {
             val there = from.keys.mapNotNull(library::get)
-            SoundMap(there, there.map { from.getValue(it.path) }, known()).also { made = Made(from, library, it) }
+            SoundMap(there, there.map { from.getValue(it.path) }, known(), styles?.let { all -> there.map { all[it.path] } })
+                .also { made = Made(from, styles, library, it) }
         }
     }
 

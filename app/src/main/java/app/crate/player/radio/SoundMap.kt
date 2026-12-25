@@ -23,8 +23,14 @@ import kotlin.random.Random
  *
  * @param sounds the numbers from bliss for each of the [songs].
  * @param known for the artist of each song, and which songs are versions of each other.
+ * @param styles the numbers from [StyleReader], for the songs that have them. They count too when they are there.
  */
-class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private val known: Map<String, Known>) {
+class SoundMap(
+    private val songs: List<Song>,
+    sounds: List<FloatArray>,
+    private val known: Map<String, Known>,
+    styles: List<FloatArray?>? = null,
+) {
     private val places = songs.indices.associateBy { songs[it].path }
 
     /** Songs that sound alike are close together in this. */
@@ -36,8 +42,8 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
     /** Loud and bright against soft and dark, where most songs are between -1 and 1. */
     private val energy: FloatArray
 
-    /** How far away the songs around each one are. Some are close to everything, and would be in every radio. */
-    private val crowd: FloatArray
+    private val bySound: Closeness
+    private val byStyle: Closeness?
 
     /** The distance between two songs that have nothing to do with each other. */
     private val usual: Float
@@ -56,18 +62,8 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
         energy = evened(songs.indices.map { floatArrayOf(0.6f * even[LOUDNESS][it] + 0.4f * even[BRIGHTNESS][it]) }).first()
         // With very many songs a part of them tells the same.
         val some = songs.indices.shuffled(Random(1)).take(MANY)
-        crowd = FloatArray(songs.size) { song ->
-            val nearest = FloatArray(NEIGHBOURS) { Float.MAX_VALUE }
-            for (other in some) {
-                if (other == song) continue
-                val distance = apart(song, other)
-                if (distance >= nearest.last()) continue
-                var at = nearest.lastIndex
-                while (at > 0 && nearest[at - 1] > distance) nearest[at] = nearest[--at]
-                nearest[at] = distance
-            }
-            nearest.filter { it < Float.MAX_VALUE }.average().toFloat().takeIf { it > 0 } ?: 1f
-        }
+        bySound = Closeness(sound.asList(), some)
+        byStyle = styles?.let { Closeness(directions(it), some.take(MANY / 2)) }
         usual = some.take(300).zipWithNext(::jump).sorted().let { it.getOrNull(it.size / 2) }?.takeIf { it > 0 } ?: 1f
     }
 
@@ -98,7 +94,7 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
     }
 
     private fun distancesFrom(start: List<Int>, taste: Map<String, Known>, now: Long) = FloatArray(songs.size) { song ->
-        val distance = start.map { apart(it, song) / sqrt(crowd[it] * crowd[song]) }.average().toFloat()
+        val distance = start.map { apart(it, song) }.average().toFloat()
         val shared = if (shareGuest(start.first(), song)) 0.9f else 1f
         distance * shared * (taste[songs[song].path]?.let { reluctance(it, now) } ?: 1f)
     }
@@ -191,21 +187,16 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
         }.minBy { it.first }.second.map(choice::get)
     }
 
-    private fun apart(a: Int, b: Int): Float = sqrt(squares(a, b))
+    private fun apart(a: Int, b: Int): Float {
+        val sound = bySound.between(a, b)
+        return if (byStyle == null || a !in byStyle || b !in byStyle) sound else (1 - STYLE) * sound + STYLE * byStyle.between(a, b)
+    }
 
     /** How much changes from one song to the next. */
     private fun jump(a: Int, b: Int): Float {
         val across = cos(tempo[a]) - cos(tempo[b])
         val up = sin(tempo[a]) - sin(tempo[b])
-        return sqrt(squares(a, b) + across * across + up * up)
-    }
-
-    private fun squares(a: Int, b: Int): Float {
-        val one = sound[a]
-        val other = sound[b]
-        var sum = 0f
-        for (at in one.indices) (one[at] - other[at]).let { sum += it * it }
-        return sum
+        return sqrt(squares(sound[a], sound[b]) + across * across + up * up)
     }
 
     /** Songs of different artists, where one is a guest on the other or both have the same guest. */
@@ -227,7 +218,8 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
         val PICKING = listOf(1..7, 8..9, 10..22)
         const val FASTEST = 206f
 
-        const val NEIGHBOURS = 10
+        /** How much the style counts next to the sound. */
+        const val STYLE = 0.6f
         const val MANY = 2000
         const val CHOICE = 30
         const val CHOICE_PER_ARTIST = 6
@@ -257,5 +249,59 @@ class SoundMap(private val songs: List<Song>, sounds: List<FloatArray>, private 
         }
 
         const val COLUMNS = 23
+
+        /** For styles only the direction counts, seen from the middle of all songs. */
+        fun directions(styles: List<FloatArray?>): List<FloatArray?> {
+            val even = evened(styles.filterNotNull())
+            var at = 0
+            return styles.map { style ->
+                if (style == null) return@map null
+                val row = FloatArray(style.size) { even[it][at] }
+                at++
+                val length = sqrt(squares(row, FloatArray(row.size))).takeIf { it > 0 } ?: 1f
+                FloatArray(row.size) { row[it] / length }
+            }
+        }
     }
+}
+
+/**
+ * How far songs are from each other in one way, where 1 is usual.
+ *
+ * @param some the songs to compare all others with.
+ */
+private class Closeness(private val rows: List<FloatArray?>, some: List<Int>) {
+    /** How far away the songs around each one are. Some are close to everything, and would be in every radio. */
+    private val crowd = FloatArray(rows.size) { song ->
+        val row = rows[song] ?: return@FloatArray 1f
+        val nearest = FloatArray(NEIGHBOURS) { Float.MAX_VALUE }
+        for (other in some) {
+            if (other == song) continue
+            val distance = sqrt(squares(row, rows[other] ?: continue))
+            if (distance >= nearest.last()) continue
+            var at = nearest.lastIndex
+            while (at > 0 && nearest[at - 1] > distance) nearest[at] = nearest[--at]
+            nearest[at] = distance
+        }
+        nearest.filter { it < Float.MAX_VALUE }.average().toFloat().takeIf { it > 0 } ?: 1f
+    }
+
+    private val usual = some.filter { it in this }.take(1000).zipWithNext(::raw).sorted()
+        .let { it.getOrNull(it.size / 2) }?.takeIf { it > 0 } ?: 1f
+
+    operator fun contains(song: Int) = rows[song] != null
+
+    fun between(a: Int, b: Int): Float = raw(a, b) / usual
+
+    private fun raw(a: Int, b: Int): Float = sqrt(squares(rows[a]!!, rows[b]!!) / (crowd[a] * crowd[b]))
+
+    private companion object {
+        const val NEIGHBOURS = 10
+    }
+}
+
+private fun squares(one: FloatArray, other: FloatArray): Float {
+    var sum = 0f
+    for (at in one.indices) (one[at] - other[at]).let { sum += it * it }
+    return sum
 }

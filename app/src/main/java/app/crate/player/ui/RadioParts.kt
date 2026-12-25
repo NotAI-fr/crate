@@ -21,6 +21,7 @@ import app.crate.player.radio.Radio
 import app.crate.player.radio.Sounds
 import app.crate.player.radio.Tuned
 import app.crate.player.settings.Analyse
+import app.crate.player.settings.RadioChoice
 import app.crate.player.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -118,20 +119,36 @@ fun RadioSettings(settings: Settings, sounds: Sounds) {
     }
     val now = progress ?: return
     AnalysisProgress(now)
+    // For the user, reading the songs in two ways is one thing.
+    var left = now.left
+    var working = now.working
+    sounds.styles?.let { styles ->
+        val comparison = styles.progress.collectAsState().value ?: return
+        left += comparison.left
+        working = working || comparison.working
+        if (comparison.isNearlyDone) {
+            TitledChoices(
+                "Compare radios", RadioChoice.entries, behaviour.radio, { "Radio ${it.name}" },
+                "Two ways to choose the songs, also for autoplay. Try both for a while, starting with the same songs.",
+            ) { settings.changeBehaviour { copy(radio = it) } }
+        } else {
+            Explanation("Preparing Radio A and Radio B: ${comparison.analysed} of ${songs(comparison.songs)}. After that you can compare them here.")
+        }
+    }
     ItemRow(
         when {
-            now.working -> "Analysing your songs"
-            now.left > 0 -> "Analyse now"
+            working -> "Analysing your songs"
+            left > 0 -> "Analyse now"
             else -> "All songs are analysed"
         },
         when {
-            now.working -> "You can keep using Crate"
-            now.left > 0 && behaviour.analyse == Analyse.Never -> "Takes a while. Keep Crate open."
-            now.left > 0 -> "Takes a while. Keep Crate open, or leave it to go on by itself."
+            working -> "You can keep using Crate"
+            left > 0 && behaviour.analyse == Analyse.Never -> "Takes a while. Keep Crate open."
+            left > 0 -> "Takes a while. Keep Crate open, or leave it to go on by itself."
             now.unreadable > 0 -> "${songs(now.unreadable)} couldn't be read"
             else -> "New ones are added by themselves"
         },
-        onClick = if (now.left > 0 && !now.working) sounds::workNow else null,
+        onClick = if (left > 0 && !working) sounds::workNow else null,
         leading = { IconTile(R.drawable.ic_radio) },
     )
 }
