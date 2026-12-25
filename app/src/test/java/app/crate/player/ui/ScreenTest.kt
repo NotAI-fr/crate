@@ -68,6 +68,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -183,7 +184,7 @@ abstract class ScreenTest {
         playDatabase = Room.inMemoryDatabaseBuilder(context, PlayDatabase::class.java).build()
         history = History(scope, playDatabase.plays())
         soundDatabase = Room.inMemoryDatabaseBuilder(context, SoundDatabase::class.java).build()
-        sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true)
+        sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true, styles = stylesOf(library.songs))
         val radio = Radio(sounds, library.songs) { emptyMap() }
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         updates = Updates(
@@ -224,6 +225,9 @@ abstract class ScreenTest {
 
     /** Stands in for listening to a song. */
     protected open suspend fun soundOf(file: File): FloatArray = FloatArray(23) { file.name.hashCode() % (it + 5) / 10f }
+
+    /** For tests of what comes after [soundOf]. */
+    protected open fun stylesOf(songs: StateFlow<Map<String, Song>?>): Sounds? = null
 
     /** What the camera and Android's own bars take up along the edges. */
     protected open val insets: WindowInsetsCompat? = null

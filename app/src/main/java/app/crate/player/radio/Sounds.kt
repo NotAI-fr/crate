@@ -38,6 +38,9 @@ data class Progress(
 ) {
     val left: Int get() = songs - analysed - unreadable
 
+    /** A few new songs don't matter. */
+    val isNearlyDone: Boolean get() = analysed > 0 && left <= songs / 20
+
     /** With only a few to choose from, a radio would play what doesn't fit. */
     val isEnough: Boolean get() = analysed > 0 && (left <= 0 || analysed >= maxOf(50, songs / 5))
 }
@@ -50,6 +53,10 @@ class Sounds(
     private val reader: SoundReader = DecodedSound,
     /** False when this kind of phone can't do it. */
     val works: Boolean = SoundMeter.works,
+    /** Which way of reading made the numbers, because they can't be compared with those of another. */
+    private val madeBy: Int = MEASURED_BY,
+    /** What it goes on with once it is through: the same songs, but read in another way. */
+    val styles: Sounds? = null,
 ) {
     /** Everything that was ever measured, by path. Null until it's back from the last time. */
     private val measured = MutableStateFlow<Map<String, Measured>?>(null)
@@ -75,13 +82,18 @@ class Sounds(
 
     /** Goes on until everything is analysed or it is cancelled. Leaves it to [workNow] when the user asked for that. */
     suspend fun work(gently: Boolean = true) {
+        goThrough(gently) { gently && now?.isActive == true }
+        styles?.goThrough(gently) { gently && now?.isActive == true }
+    }
+
+    private suspend fun goThrough(gently: Boolean, isTakenOver: () -> Boolean) {
         if (!works) return
         songs.filterNotNull().first()
         val missing = HashSet<String>()
         oneAtATime.lock()
         try {
             withContext(if (gently) background else Dispatchers.IO) {
-                while (!gently || now?.isActive != true) {
+                while (!isTakenOver()) {
                     recognise()
                     val before = measured.value.orEmpty()
                     // In no particular order, so that after a while there is something of everyone.
@@ -118,6 +130,9 @@ class Sounds(
         return has(song)
     }
 
+    /** Whether there is anything left for [work]. */
+    fun isUnfinished(): Boolean = works && (progress.value?.let { it.left > 0 } == true || styles?.isUnfinished() == true)
+
     fun has(song: Song): Boolean = song.isIn(measured.value.orEmpty())?.sound != null
 
     /** Returns false when the file isn't there, which says nothing about it. */
@@ -126,11 +141,11 @@ class Sounds(
         if (!file.exists()) return false
         val before = song.isIn(measured.value.orEmpty())
         // Noted beforehand: a file that makes the whole app crash must not do so again and again.
-        val failed = Measured(song.path, song.size, song.modified, MEASURED_BY, null, (before?.tries ?: 0) + 1)
+        val failed = Measured(song.path, song.size, song.modified, madeBy, null, (before?.tries ?: 0) + 1)
         save(listOf(failed))
         try {
             val sound = reader.read(file)
-            save(listOf(Measured(song.path, song.size, song.modified, MEASURED_BY, bytes(sound))))
+            save(listOf(Measured(song.path, song.size, song.modified, madeBy, bytes(sound))))
         } catch (e: CancellationException) {
             // Not the fault of the file.
             withContext(NonCancellable) {
@@ -153,10 +168,10 @@ class Sounds(
         val before = measured.value ?: measured.filterNotNull().first()
         val new = songs.value.orEmpty().values.filter { it.path !in before }
         if (new.isEmpty()) return
-        val gone = before.values.filter { it.path !in songs.value.orEmpty() && it.sound != null && it.madeBy == MEASURED_BY }
+        val gone = before.values.filter { it.path !in songs.value.orEmpty() && it.sound != null && it.madeBy == madeBy }
             .associateBy { it.size to it.modified }
         val moved = new.mapNotNull { song ->
-            gone[song.size to song.modified]?.let { Measured(song.path, song.size, song.modified, MEASURED_BY, it.sound) }
+            gone[song.size to song.modified]?.let { Measured(song.path, song.size, song.modified, madeBy, it.sound) }
         }
         if (moved.isNotEmpty()) save(moved)
     }
@@ -170,7 +185,7 @@ class Sounds(
 
     /** What is known about the file as it is now. */
     private fun Song.isIn(measured: Map<String, Measured>): Measured? =
-        measured[path]?.takeIf { it.size == size && it.modified == modified && it.madeBy == MEASURED_BY }
+        measured[path]?.takeIf { it.size == size && it.modified == modified && it.madeBy == madeBy }
 
     private val Measured.gaveUp get() = sound == null && tries >= TRIES
 

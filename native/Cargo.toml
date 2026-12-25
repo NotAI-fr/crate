@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # The measurements only compare with others made by the same version, see MEASURED_BY in SoundReader.kt.
 bliss-audio = { version = "=0.14.0", default-features = false, features = ["analysis"] }
+realfft = "3.5"
 rubato = { version = "3", features = ["fft_resampler"] }
 audioadapter-buffers = "3"
 jni-sys = "0.3"

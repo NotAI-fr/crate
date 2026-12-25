@@ -16,7 +16,7 @@ class Measured(
     @PrimaryKey val path: String,
     val size: Long,
     val modified: Long,
-    /** See [MEASURED_BY]. */
+    /** See [MEASURED_BY] and [STYLED_BY]. */
     val madeBy: Int,
     /** The numbers as bytes. Null when it didn't work. */
     val sound: ByteArray?,
@@ -42,6 +42,7 @@ abstract class SoundDatabase : RoomDatabase() {
     abstract fun sounds(): SoundDao
 
     companion object {
-        fun open(context: Context): SoundDatabase = Room.databaseBuilder(context, SoundDatabase::class.java, "sounds.db").build()
+        fun open(context: Context, name: String = "sounds.db"): SoundDatabase =
+            Room.databaseBuilder(context, SoundDatabase::class.java, name).build()
     }
 }

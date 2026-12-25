@@ -1,4 +1,4 @@
-//! Measures how a song sounds, for song radio. Takes the samples as they come out of Android's
+//! Measures how a song sounds, for song radio. [Measuring] takes the samples as they come out of Android's
 //! decoder, so that a long song never has to fit in memory, and leaves the measuring to bliss.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -8,6 +8,10 @@ use bliss_audio::Analyzer;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 
 mod android;
+mod mood;
+mod reader;
+mod spectrum;
+pub mod style;
 
 /// What bliss needs.
 const RATE: u32 = 22050;
@@ -30,7 +34,7 @@ impl Measuring {
         }
         Ok(Self {
             analyzer: Analyzer::new()?,
-            resampler: if rate == RATE { None } else { Some(Resampling::new(rate)?) },
+            resampler: if rate == RATE { None } else { Some(Resampling::new(rate, RATE)?) },
             channels,
             mono: Vec::new(),
         })
@@ -48,7 +52,7 @@ impl Measuring {
         }
         match &mut self.resampler {
             None => self.analyzer.push(&self.mono)?,
-            Some(resampler) => resampler.add(&self.mono, &mut self.analyzer)?,
+            Some(resampler) => resampler.add(&self.mono, &mut |sound| Ok(self.analyzer.push(sound)?))?,
         }
         Ok(())
     }
@@ -56,7 +60,7 @@ impl Measuring {
     /// Fails when the song was too short to say anything about.
     pub fn finish(mut self) -> Result<Vec<f32>, Failure> {
         if let Some(resampler) = self.resampler {
-            resampler.finish(&mut self.analyzer)?;
+            resampler.finish(&mut |sound| Ok(self.analyzer.push(sound)?))?;
         }
         let values = self.analyzer.finish()?.as_vec();
         // Silence can lead to these, and nothing can be compared with them.
@@ -66,6 +70,24 @@ impl Measuring {
         Ok(values)
     }
 }
+
+/// All of a sound at another rate.
+fn resampled(sound: &[f32], from: u32, to: u32) -> Result<Vec<f32>, Failure> {
+    if from == to {
+        return Ok(sound.to_vec());
+    }
+    let mut all = Vec::with_capacity((sound.len() as u64 * u64::from(to) / u64::from(from)) as usize + 1);
+    let mut keep = |part: &[f32]| {
+        all.extend_from_slice(part);
+        Ok(())
+    };
+    let mut resampler = Resampling::new(from, to)?;
+    resampler.add(sound, &mut keep)?;
+    resampler.finish(&mut keep)?;
+    Ok(all)
+}
+
+type Taker<'a> = &'a mut dyn FnMut(&[f32]) -> Result<(), Failure>;
 
 struct Resampling {
     resampler: Fft<f32>,
@@ -80,8 +102,8 @@ struct Resampling {
 }
 
 impl Resampling {
-    fn new(rate: u32) -> Result<Self, Failure> {
-        let resampler = Fft::new(rate as usize, RATE as usize, CHUNK, 4, 1, FixedSync::Input)?;
+    fn new(from: u32, to: u32) -> Result<Self, Failure> {
+        let resampler = Fft::new(from as usize, to as usize, CHUNK, 4, 1, FixedSync::Input)?;
         Ok(Self {
             takes: resampler.input_frames_next(),
             early: resampler.output_delay(),
@@ -93,7 +115,7 @@ impl Resampling {
         })
     }
 
-    fn add(&mut self, mut samples: &[f32], to: &mut Analyzer) -> Result<(), Failure> {
+    fn add(&mut self, mut samples: &[f32], to: Taker) -> Result<(), Failure> {
         self.taken += samples.len();
         while !samples.is_empty() {
             let (now, later) = samples.split_at(samples.len().min(self.takes - self.waiting.len()));
@@ -107,7 +129,7 @@ impl Resampling {
         Ok(())
     }
 
-    fn finish(mut self, to: &mut Analyzer) -> Result<(), Failure> {
+    fn finish(mut self, to: Taker) -> Result<(), Failure> {
         // Silence after the end would count as a part of the song.
         let end = self.early + (self.resampler.resample_ratio() * self.taken as f64).ceil() as usize;
         let mut left = self.waiting.len();
@@ -120,7 +142,7 @@ impl Resampling {
         Ok(())
     }
 
-    fn pass_on(&mut self, only: Option<usize>, end: usize, to: &mut Analyzer) -> Result<(), Failure> {
+    fn pass_on(&mut self, only: Option<usize>, end: usize, to: Taker) -> Result<(), Failure> {
         let part = only.map(|length| Indexing {
             input_offset: 0,
             output_offset: 0,
@@ -135,10 +157,16 @@ impl Resampling {
         let until = (end - self.given).min(written);
         self.given += written;
         if from < until {
-            to.push(&self.output[from..until])?;
+            to(&self.output[from..until])?;
         }
         Ok(())
     }
+}
+
+/// `sum + a * b`, in one go where every processor can do that.
+#[inline(always)]
+fn add_times(sum: f32, a: f32, b: f32) -> f32 {
+    if cfg!(target_feature = "fma") || cfg!(target_arch = "aarch64") { a.mul_add(b, sum) } else { sum + a * b }
 }
 
 /// A fault in here must never take the whole app down.
