@@ -36,6 +36,14 @@ class SchemesTest {
         }
     }
 
+    /** Not for colours of the user's own: two of the same lightness can still be told apart by their hue. */
+    private fun checkSliders(name: String, scheme: ColorScheme) = with(scheme) {
+        for (behind in listOf(surface, bar)) {
+            val seen = contrast(mix(behind, empty, empty.alpha), behind)
+            assertTrue("$name: empty slider is $seen", seen >= 1.25f)
+        }
+    }
+
     private fun everyVersion(check: (dark: Boolean, strength: Strength, black: Boolean, name: String) -> Unit) {
         for (strength in Strength.entries) {
             check(false, strength, false, "light $strength")
@@ -59,6 +67,7 @@ class SchemesTest {
     fun monochromeIsReadableAndTrulyGrey() = everyVersion { dark, strength, black, name ->
         val scheme = monochromeScheme(dark, strength, black)
         check(name, scheme)
+        checkSliders(name, scheme)
         with(scheme) {
             for (colour in listOf(primary, onPrimary, primaryContainer, surface, bar, soft, surfaceContainerHighest, onSurface, onSurfaceVariant, inverseSurface)) {
                 val argb = colour.toArgb()
@@ -72,7 +81,9 @@ class SchemesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         everyVersion { dark, strength, black, name ->
             val strengths = Strengths(colourDark = strength, colourLight = strength)
-            check(name, schemeFor(Appearance(Colours.MaterialYou, pureBlack = black, strengths = strengths), dark, context))
+            val scheme = schemeFor(Appearance(Colours.MaterialYou, pureBlack = black, strengths = strengths), dark, context)
+            check(name, scheme)
+            checkSliders(name, scheme)
         }
     }
 

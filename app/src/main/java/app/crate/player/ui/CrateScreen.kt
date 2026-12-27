@@ -50,7 +50,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -179,11 +178,13 @@ private fun AskForAccess() {
                 "which you can turn off in the settings.",
         )
         Text("On the next screen, turn on the switch for Crate, then come back here.")
-        Button({
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${context.packageName}".toUri()),
-            )
-        }) { Text("Allow access") }
+        Row {
+            BigButton("Allow access", R.drawable.ic_check, CircleShape, main = true) {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${context.packageName}".toUri()),
+                )
+            }
+        }
     }
 }
 
@@ -999,12 +1000,12 @@ private fun MiniPlayer(
                 translationY = pushed.value
                 alpha = 1 - (pushed.value / size.height).coerceIn(0f, 1f)
             }
-            .padding(end = 8.dp, top = 10.dp, bottom = 6.dp),
+            .padding(end = 8.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SwipeThrough(state, current, queue, Modifier.weight(1f).clipToBounds()) { entry ->
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cover(entry.song.cover, 44.dp)
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Cover(entry.song.cover, 48.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     // The neighbours wait out of sight.

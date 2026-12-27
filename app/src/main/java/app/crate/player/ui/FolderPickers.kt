@@ -5,6 +5,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,7 +24,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -193,15 +191,15 @@ private fun FolderPicker(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!atTop || onCancel != null) {
-                TextButton({
+        val canLeave = !atTop || onCancel != null
+        val picks = here != null && canPick(here)
+        Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(3.dp)) {
+            if (canLeave) {
+                BigButton(if (atTop) "Cancel" else "Back", null, joined(start = true, end = !picks)) {
                     if (atTop) onCancel!!() else open = if (start != null) null else here!!.substringBeforeLast('/')
-                }) { Text(if (atTop) "Cancel" else "Back") }
+                }
             }
-            if (here != null && canPick(here)) {
-                Button({ onPick(here) }, Modifier.padding(start = 12.dp).weight(1f)) { Text(button) }
-            }
+            if (picks) BigButton(button, null, joined(start = !canLeave, end = true), main = true) { onPick(here!!) }
         }
     }
 }

@@ -38,7 +38,7 @@ fun SoundPanel(equaliser: Equaliser, onAll: () -> Unit, onClosed: () -> Unit) {
             if (choosing) {
                 SectionTitle("Preset")
                 for (preset in state.presets + builtInPresets) {
-                    SheetRow(preset.name, R.drawable.ic_sort, chosen = preset.name == state.find(tuning.preset).name) {
+                    SheetRow(preset.name, R.drawable.ic_preset, chosen = preset.name == state.find(tuning.preset).name) {
                         equaliser.choose(output.key, preset.name)
                         choosing = false
                     }
@@ -46,7 +46,7 @@ fun SoundPanel(equaliser: Equaliser, onAll: () -> Unit, onClosed: () -> Unit) {
                 return@Column
             }
             SwitchRow("Equaliser", null, tuning.on) { equaliser.switch(output.key, it) }
-            ItemRow(state.find(tuning.preset).name, "Preset", onClick = { choosing = true }, leading = { IconTile(R.drawable.ic_sort) }) { Leads() }
+            ItemRow(state.find(tuning.preset).name, "Preset", onClick = { choosing = true }, leading = { IconTile(R.drawable.ic_preset) }) { Leads() }
             ToneSliders(tuning) { equaliser.tune(output.key, it) }
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 BigButton("Full equaliser", R.drawable.ic_settings, RoundedCornerShape(16.dp)) {

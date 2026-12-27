@@ -115,7 +115,7 @@ fun SongRow(
     actions: SongActions,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
-    leading: @Composable () -> Unit = { Cover(song.cover, 44.dp) },
+    leading: @Composable () -> Unit = { Cover(song.cover, 48.dp) },
     extraEntries: List<MenuEntry> = emptyList(),
     trailing: @Composable RowScope.() -> Unit = {},
 ) {

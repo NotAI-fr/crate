@@ -48,7 +48,7 @@ fun EqualiserSettings(equaliser: Equaliser, announce: Announce, onOpen: (Setting
         onClick = { onOpen(SettingsPage.Devices) },
         leading = { IconTile(shown.known.output.kind.icon) },
     ) { Leads() }
-    ItemRow(shown.preset.name, "Preset", onClick = { onOpen(SettingsPage.Presets) }, leading = { IconTile(R.drawable.ic_sort) }) { Leads() }
+    ItemRow(shown.preset.name, "Preset", onClick = { onOpen(SettingsPage.Presets) }, leading = { IconTile(R.drawable.ic_preset) }) { Leads() }
     CurvePicture(shown.tuning, shown.preset)
     ToneSliders(shown.tuning) { equaliser.tune(shown.key, it) }
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(3.dp)) {
@@ -86,8 +86,8 @@ fun PresetSettings(equaliser: Equaliser, announce: Announce, insist: Announce, o
     SectionTitle("Yours")
     for (preset in shown.state.presets) {
         val chosen = preset.name == shown.preset.name
-        RadioRow(preset.name, "", chosen, { IconTile(R.drawable.ic_sort) }, more = {
-            MoreMenu("More for ${preset.name}", { SheetHeader(preset.name, "Preset") { IconTile(R.drawable.ic_sort) } }) {
+        RadioRow(preset.name, "", chosen, { IconTile(R.drawable.ic_preset) }, more = {
+            MoreMenu("More for ${preset.name}", { SheetHeader(preset.name, "Preset") { IconTile(R.drawable.ic_preset) } }) {
                 listOf(
                     MenuEntry("Rename", R.drawable.ic_edit) { renaming = preset.name },
                     // Can't be made again by hand, so there is always a way back.
@@ -99,7 +99,7 @@ fun PresetSettings(equaliser: Equaliser, announce: Announce, insist: Announce, o
     ItemRow("Import preset files", "AutoEq and Wavelet .txt files", onClick = onImport, leading = { IconTile(R.drawable.ic_add) })
     SectionTitle("Built in")
     for (preset in builtInPresets) {
-        RadioRow(preset.name, "", preset.name == shown.preset.name, { IconTile(R.drawable.ic_sort) }) { equaliser.choose(shown.key, preset.name) }
+        RadioRow(preset.name, "", preset.name == shown.preset.name, { IconTile(R.drawable.ic_preset) }) { equaliser.choose(shown.key, preset.name) }
     }
     renaming?.let { old ->
         NameSheet("Rename preset", old, R.drawable.ic_edit, old, "Rename", { renaming = null }) { name ->

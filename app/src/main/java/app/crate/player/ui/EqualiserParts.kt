@@ -99,7 +99,7 @@ private fun ToneSlider(title: String, value: Double, onChange: (Double) -> Unit)
                 val line = 4.dp.toPx()
                 val middle = size.height / 2
                 val mark = line / 2 + (size.width - line) * (value.toFloat() / most + 1) / 2
-                drawLine(colours.soft, Offset(line / 2, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
+                drawLine(colours.empty, Offset(line / 2, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
                 drawLine(colours.primary, Offset(size.width / 2, middle), Offset(mark, middle), line, StrokeCap.Round)
                 drawCircle(if (value == 0.0) colours.onSurfaceVariant else colours.primary, line, Offset(size.width / 2, middle))
                 drawRoundRect(colours.primary, Offset(mark - line / 2, 0f), Size(line, size.height), CornerRadius(line / 2))
@@ -135,7 +135,7 @@ fun VolumeSlider(volume: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
                     val middle = size.height / 2
                     fun x(percent: Int) = line / 2 + (size.width - line) * percent / Behaviour.MOST_VOLUME
                     val mark = x(volume)
-                    drawLine(colours.soft, Offset(mark, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
+                    drawLine(colours.empty, Offset(mark, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
                     drawLine(colours.primary, Offset(line / 2, middle), Offset(mark, middle), line, StrokeCap.Round)
                     drawCircle(if (volume < 100) colours.onSurfaceVariant else colours.primary, line, Offset(x(100), middle))
                     drawRoundRect(colours.primary, Offset(mark - line / 2, 0f), Size(line, size.height), CornerRadius(line / 2))
@@ -229,7 +229,7 @@ fun BandSliders(tuning: Tuning, preset: Preset, onChange: (index: Int, db: Doubl
                             fun y(db: Float) = size.height / 2 * (1 - (db / most).coerceIn(-1f, 1f))
                             val middle = size.width / 2
                             val thick = 4.dp.toPx()
-                            drawLine(colours.soft, Offset(middle, thick / 2), Offset(middle, size.height - thick / 2), thick, StrokeCap.Round)
+                            drawLine(colours.empty, Offset(middle, thick / 2), Offset(middle, size.height - thick / 2), thick, StrokeCap.Round)
                             drawLine(colours.onSurface.copy(alpha = 0.25f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
                             drawStretch(line, index, ::y, colours.primary.copy(alpha = 0.55f * strength))
                             val wide = 24.dp.toPx().coerceAtMost(size.width - 4.dp.toPx())
