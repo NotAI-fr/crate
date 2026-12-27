@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,7 +85,7 @@ enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val above
     Playback("Playback", R.drawable.ic_play, All),
     Equaliser("Equaliser", R.drawable.ic_equaliser, Playback),
     Bands("Advanced", R.drawable.ic_equaliser, Equaliser),
-    Presets("Presets", R.drawable.ic_sort, Equaliser),
+    Presets("Presets", R.drawable.ic_preset, Equaliser),
     Devices("Devices", R.drawable.ic_volume, Equaliser),
     QueueAndGestures("Queue & gestures", R.drawable.ic_queue, All),
     MusicAndBackup("Music & backup", R.drawable.ic_folder_filled, All);
@@ -250,7 +251,7 @@ fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (subtitle != null) Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.width(16.dp))
@@ -261,8 +262,8 @@ fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean)
                 checkedThumbColor = colours.onPrimary,
                 checkedTrackColor = colours.primary,
                 uncheckedThumbColor = colours.onSurfaceVariant,
-                uncheckedTrackColor = colours.soft,
-                uncheckedBorderColor = colours.soft,
+                uncheckedTrackColor = colours.empty,
+                uncheckedBorderColor = Color.Transparent,
             ),
         )
     }
@@ -291,7 +292,7 @@ fun Setting(title: String, subtitle: String?, value: String?, control: @Composab
     val colours = MaterialTheme.colorScheme
     val about = @Composable {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (value != null) Text(value, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         if (subtitle != null) Text(subtitle, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -377,7 +378,7 @@ fun <T> StepSlider(
                 val line = 4.dp.toPx()
                 val middle = size.height / 2
                 val mark = line / 2 + (size.width - line) * at
-                drawLine(colours.soft, Offset(mark, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
+                drawLine(colours.empty, Offset(mark, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
                 drawLine(colours.primary, Offset(line / 2, middle), Offset(mark, middle), line, StrokeCap.Round)
                 for (stop in 0..last) {
                     val x = line / 2 + (size.width - line) * stop / last

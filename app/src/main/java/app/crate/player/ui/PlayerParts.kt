@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -320,8 +319,7 @@ fun Wave(fraction: Float, playing: Boolean) {
     val colours = MaterialTheme.colorScheme
     val wavy = LocalDetails.current.bar == BarShape.Wavy
     val played = colours.primary
-    // Light soft colours would vanish on the lightened cover behind now playing.
-    val rest = if (colours.surface.luminance() > 0.5f) played.copy(alpha = 0.24f) else colours.soft
+    val rest = colours.empty
     val height by animateFloatAsState(if (playing && wavy) 1f else 0f, label = "wave")
     val path = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(24.dp)) {

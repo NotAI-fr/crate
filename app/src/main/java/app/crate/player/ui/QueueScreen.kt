@@ -230,7 +230,7 @@ private fun CurrentRow(
 /** Null when the user wants plain text rows. */
 @Composable
 fun queueCover(entry: QueueEntry): (@Composable () -> Unit)? =
-    if (LocalDetails.current.queueCovers) ({ Cover(entry.song.cover, 44.dp) }) else null
+    if (LocalDetails.current.queueCovers) ({ Cover(entry.song.cover, 48.dp) }) else null
 
 private fun remove(entry: QueueEntry, queue: PlayQueue, announce: Announce) =
     announce("Removed ${entry.song.title}", queue.remove(entry.id))

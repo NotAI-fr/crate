@@ -19,6 +19,12 @@ val ColorScheme.bar: Color get() = surfaceContainer
 /** Buttons that aren't the main one, and the row of the song that is playing. */
 val ColorScheme.soft: Color get() = surfaceContainerHigh
 
+/**
+ * The empty part of a slider, and a switch that is off. See-through, because [soft] would vanish on the
+ * bars, on cards and on the cover behind now playing.
+ */
+val ColorScheme.empty: Color get() = primary.copy(alpha = 0.3f)
+
 /** The main colour for text on [soft], or the normal text colour where that would be hard to read. */
 val ColorScheme.accentOnSoft: Color get() = if (contrast(primary, soft) >= READABLE) primary else onSurface
 
