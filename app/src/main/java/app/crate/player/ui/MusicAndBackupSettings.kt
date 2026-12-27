@@ -99,6 +99,7 @@ private fun AboutAndUpdates(parts: SettingsParts) {
     SwitchRow("Check for updates", "Looks at GitHub when you open Crate. Turn off to stay offline.", behaviour.checkForUpdates) {
         parts.settings.changeBehaviour { copy(checkForUpdates = it) }
     }
+    SwitchRow("Get test versions", "New things sooner, but less tried. You still get the normal versions.", behaviour.testVersions, updates::offerTestVersions)
     ItemRow("Check now", "", onClick = updates::checkNow, leading = { IconTile(R.drawable.ic_down) })
     // With the list of settings beside this page, it is at the top of that.
     if (!LocalArrangement.current.settingsBeside) UpdateCard(updates, onHome = false)

@@ -126,6 +126,8 @@ data class Behaviour(
     val crossfadeSeconds: Int = 0,
     /** The only thing Crate goes online for. */
     val checkForUpdates: Boolean = true,
+    /** Offers versions that GitHub calls a pre-release too. */
+    val testVersions: Boolean = false,
     /** Notes on this phone what is played. */
     val keepHistory: Boolean = true,
     /** Adds songs that sound like the last ones when the queue ends. */
@@ -237,6 +239,7 @@ class Settings(private val saved: SharedPreferences) {
             putString(LOUDNESS, new.loudness.name)
             putString(CROSSFADE, new.crossfadeSeconds.toString())
             putBoolean(UPDATES, new.checkForUpdates)
+            putBoolean(TEST_VERSIONS, new.testVersions)
             putBoolean(HISTORY, new.keepHistory)
             putBoolean(AUTOPLAY, new.autoplay)
             putString(ANALYSE, new.analyse.name)
@@ -321,6 +324,7 @@ class Settings(private val saved: SharedPreferences) {
             read(LOUDNESS, start.loudness),
             saved.getString(CROSSFADE, null)?.toIntOrNull()?.coerceIn(0, 10) ?: start.crossfadeSeconds,
             saved.getBoolean(UPDATES, start.checkForUpdates),
+            saved.getBoolean(TEST_VERSIONS, start.testVersions),
             saved.getBoolean(HISTORY, start.keepHistory),
             saved.getBoolean(AUTOPLAY, start.autoplay),
             read(ANALYSE, start.analyse),
@@ -437,6 +441,7 @@ class Settings(private val saved: SharedPreferences) {
         const val LOUDNESS = "even loudness"
         const val CROSSFADE = "crossfade seconds"
         const val UPDATES = "check for updates"
+        const val TEST_VERSIONS = "test versions"
         const val HISTORY = "listening history"
         const val AUTOPLAY = "autoplay"
         const val ANALYSE = "analyse"
