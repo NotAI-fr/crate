@@ -166,7 +166,7 @@ class CrateApp : Application() {
             scope, SoundDatabase.open(this, "styles.db").sounds(), library.songs, StyleReader { assets.open("style.bin") }, madeBy = STYLED_BY,
         )
         sounds = Sounds(scope, SoundDatabase.open(this).sounds(), library.songs, styles = styles)
-        radio = Radio(sounds, library.songs, taste::value)
+        radio = Radio(sounds, library.songs, taste)
         autoplay(
             scope,
             queue,

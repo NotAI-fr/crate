@@ -41,6 +41,7 @@ import app.crate.player.equaliser.Equaliser
 import app.crate.player.equaliser.Output
 import app.crate.player.equaliser.OutputKind
 import app.crate.player.history.History
+import app.crate.player.history.Known
 import app.crate.player.history.PlayDatabase
 import app.crate.player.library.ArtistPictures
 import app.crate.player.library.Covers
@@ -69,9 +70,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -125,6 +126,8 @@ abstract class ScreenTest {
     /** The Crate that is installed. */
     protected open val version = "0.13"
     protected lateinit var songs: List<Song>
+    /** What the listening history says about songs. */
+    protected val known = MutableStateFlow(emptyMap<String, Known>())
     protected lateinit var activity: Activity
         private set
     private lateinit var backButton: OnBackPressedDispatcher
@@ -191,7 +194,7 @@ abstract class ScreenTest {
         history = History(scope, playDatabase.plays())
         soundDatabase = Room.inMemoryDatabaseBuilder(context, SoundDatabase::class.java).build()
         sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true, styles = stylesOf(library.songs))
-        val radio = Radio(sounds, library.songs) { emptyMap() }
+        val radio = Radio(sounds, library.songs, known)
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
         equaliser = Equaliser(scope, settings, output) { output.value = Output.speaker }
         updates = Updates(

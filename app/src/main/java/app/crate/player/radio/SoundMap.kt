@@ -198,6 +198,9 @@ class SoundMap(
         }.minBy { it.first }.second.map(choice::get)
     }
 
+    /** How different two of the songs sound, where 1 is usual. */
+    fun apart(one: Song, other: Song): Float = apart(places[one.path] ?: return 1f, places[other.path] ?: return 1f)
+
     private fun apart(a: Int, b: Int): Float {
         val sound = bySound.between(a, b)
         return if (byStyle == null || a !in byStyle || b !in byStyle) sound else (1 - STYLE) * sound + STYLE * byStyle.between(a, b)

@@ -188,15 +188,15 @@ class OwnWaysTest : ScreenTest() {
         tap("Recently added albums")
         tap("Dropdown")
         val wanted = HomeLayout(
-            listOf(HomePart.CarryOn, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums, HomePart.Liked, HomePart.Playlists),
-            RecentAs.Button, RecentAs.Dropdown,
+            listOf(HomePart.Play, HomePart.CarryOn, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums, HomePart.Liked, HomePart.Playlists),
+            songs = RecentAs.Button, albums = RecentAs.Dropdown,
         )
         assertEquals(wanted, settings.home.value)
         // Down with a finger, and up without one.
         button("Drag Carry on listening").performScrollTo()
             .performTouchInput { drag(140f) }
         screen.waitForIdle()
-        assertEquals(HomePart.Pinned, settings.home.value.parts.first())
+        assertEquals(listOf(HomePart.Play, HomePart.Pinned, HomePart.CarryOn), settings.home.value.parts.take(3))
         val moveUp = screen.onNode(hasText("Carry on listening") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
             .fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Move up" }
         screen.runOnUiThread { moveUp.action() }

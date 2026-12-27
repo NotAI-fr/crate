@@ -114,6 +114,7 @@ import app.crate.player.playback.QueueState
 import app.crate.player.playback.ShuffleKind
 import app.crate.player.radio.Radio
 import app.crate.player.radio.Sounds
+import app.crate.player.radio.Suggestion
 import app.crate.player.playback.Undo
 import app.crate.player.settings.Backup
 import app.crate.player.settings.Settings as AppSettings
@@ -197,6 +198,15 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val tabs by settings.tabs.collectAsState()
     val pinned by settings.pinned.collectAsState()
     val home by settings.home.collectAsState()
+    val knowsFavourites by radio.knowsFavourites.collectAsState(true)
+    val canSuggest by radio.canSuggest.collectAsState(null)
+    // Stays the same until one is chosen, so that nothing changes just before it is tapped. Null when there is nothing to say yet.
+    val suggestions by produceState<List<Suggestion>?>(null, home.suggestions, canSuggest, queueState?.radio?.path) {
+        value = when {
+            !home.suggestions || canSuggest == null -> null
+            else -> radio.suggestions(setOfNotNull(queueState?.radio?.path, queueState?.current?.song?.path))
+        }
+    }
 
     // Shows a folder also when the tab for folders is hidden, because Home and now playing lead there.
     var tab by rememberSaveable { mutableStateOf(tabs.first()) }
@@ -300,7 +310,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val recent = shelves?.recent ?: return
     val myLists = lists ?: return
     var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
-    var tooSoon by remember { mutableStateOf<Song?>(null) }
+    var tooSoon by remember { mutableStateOf<TooSoon?>(null) }
     val tuner = remember(queue, radio, announce, insist) { Tuner(queue, radio, scope, announce, insist, snackbars::keepShowing) { tooSoon = it } }
     val actions = remember(queue, announce, tuner) {
         CrateActions(queue, playlists, liked, announce, { settings.details.value.songTap }, tuner) { if (it.isNotEmpty()) addingToPlaylist = it }
@@ -444,7 +454,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     val searchOnQueue = tabs.all { it == Tab.Queue }
     val settingsButton = listOf(Tab.Home, Tab.Folders, Tab.Library, Tab.Queue).first { it in tabs }
 
-    tooSoon?.let { song -> RadioNotReadySheet(song, sounds, onStart = { tuner.tuneTo(song) }) { tooSoon = null } }
+    tooSoon?.let { waiting -> RadioNotReadySheet(waiting, sounds) { tooSoon = null } }
     addingToPlaylist?.let { adding ->
         AddToPlaylistSheet(
             adding,
@@ -605,6 +615,8 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
                                                     },
                                                     recent = recent,
                                                     playlists = myLists,
+                                                    knowsFavourites = knowsFavourites,
+                                                    suggestions = suggestions,
                                                     state = behind,
                                                     queue = queue,
                                                     scan = scan,
@@ -895,6 +907,8 @@ private class CrateActions(
     )
 
     override fun startRadio(song: Song) = tuner.tuneTo(song)
+
+    override fun startRadioFromFavourite() = tuner.tuneToFavourite()
 
     override fun playNext(songs: List<Song>) = announce("Playing next", queue.playNext(songs))
 }

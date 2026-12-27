@@ -1,16 +1,27 @@
 package app.crate.player.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,6 +67,8 @@ import app.crate.player.library.sharedFolder
 import app.crate.player.playback.PlayQueue
 import app.crate.player.playback.QueueEntry
 import app.crate.player.playback.QueueState
+import app.crate.player.radio.Suggested
+import app.crate.player.radio.Suggestion
 import app.crate.player.settings.HomeLayout
 import app.crate.player.settings.HomePart
 import app.crate.player.settings.RecentAs
@@ -83,6 +96,9 @@ fun HomeScreen(
     pinned: List<Folder>,
     recent: Recent,
     playlists: AllPlaylists,
+    knowsFavourites: Boolean,
+    /** Null when they are off, or not there yet. */
+    suggestions: List<Suggestion>?,
     state: QueueState,
     queue: PlayQueue,
     scan: ScanState,
@@ -121,6 +137,12 @@ fun HomeScreen(
             // Without music, only the queue could have something to show.
             if (part != HomePart.CarryOn && top.songCount == 0) continue
             when (part) {
+                HomePart.Play -> item(key = "play") {
+                    Column(Modifier.animateItem()) {
+                        PlayButton(state.radio, knowsFavourites, actions::startRadioFromFavourite)
+                        if (suggestions != null) Suggestions(suggestions, 2 * columns) { actions.startRadio(it.song) }
+                    }
+                }
                 HomePart.CarryOn -> state.current?.let { current ->
                     item(key = "carry on") {
                         Column(Modifier.animateItem()) {
@@ -324,6 +346,100 @@ private fun <T> Arrivals(groups: List<Arrived<T>>, content: LazyListScope.(List<
             before += group.items.size
         }
     }
+
+/** For who only wants to hear music. While a radio is on, it goes to another one. */
+@Composable
+private fun PlayButton(radio: Song?, knowsFavourites: Boolean, onClick: () -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    val touches = remember { MutableInteractionSource() }
+    AnimatedContent(
+        radio,
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .bouncy(touches, calm = true)
+            .clip(RoundedCornerShape(32.dp))
+            .background(colours.primary)
+            .clickable(touches, LocalIndication.current, role = Role.Button, onClick = onClick),
+        transitionSpec = { fadeIn(tween(180, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
+        contentAlignment = Alignment.CenterStart,
+        contentKey = { it?.path },
+        label = "play button",
+    ) { from ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 104.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+                if (from == null) {
+                    Symbol(R.drawable.ic_play, Modifier.size(60.dp), colours.onPrimary)
+                } else {
+                    Symbol(R.drawable.ic_swap, Modifier.size(44.dp), colours.onPrimary)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (from == null) "Play" else "Something else",
+                    color = colours.onPrimary,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    when {
+                        from != null -> "Playing songs like ${from.title}"
+                        knowsFavourites -> "Starts with a song you love"
+                        else -> "Starts with one of your songs"
+                    },
+                    color = colours.onPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Suggestions(suggestions: List<Suggestion>, columns: Int, onChoose: (Suggestion) -> Unit) {
+    if (suggestions.isEmpty()) return Hint("Suggestions come once Crate has analysed your songs and knows what you like.")
+    SectionTitle("Or start with")
+    Crossfade(suggestions, Modifier.padding(horizontal = 16.dp), label = "suggestions") { shown ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in shown.chunked(columns)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (suggestion in row) SuggestionTile(suggestion, Modifier.weight(1f).fillMaxHeight()) { onChoose(suggestion) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionTile(suggestion: Suggestion, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier
+        .clip(RoundedCornerShape(16.dp))
+        .background(MaterialTheme.colorScheme.soft)
+        .clickable(role = Role.Button, onClick = onClick)
+        .padding(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Cover(suggestion.song.cover, 44.dp)
+    Spacer(Modifier.width(10.dp))
+    Text(
+        when (suggestion.hint) {
+            Suggested.MoreLike -> "More like ${suggestion.song.title}"
+            Suggested.NotLately -> "Not heard in a while"
+            Suggested.OnRepeat -> "On repeat lately"
+            Suggested.BarelyPlayed -> "Barely played yet"
+        },
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** The queue as it was left, with one button to go on. */
 @Composable

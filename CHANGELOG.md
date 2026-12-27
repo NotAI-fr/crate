@@ -1,19 +1,15 @@
 # What's new in Crate
 
-## 1.1 (not released yet)
-
-**Make your earphones sound the way you like.**
-
-- **New:** An equaliser, with ready-made presets, your own, and AutoEq or Wavelet files. Each pair of earphones keeps its own.
-- **New:** A speaker button on now playing, for Crate's own volume, where the music plays, and the equaliser.
-
 ## 1.0 (not released yet)
 
-**Shuffle and radio that know your music, all on your phone.**
+**Music you love in one tap, and a sound that suits your earphones.**
 
-- **New:** Smart and Fresh shuffle. Hold the shuffle button to choose.
+- **New:** A big Play button on Home starts a radio from a song you love. Tap it again for another mood.
 - **New:** Start a radio from any song, and hear songs of yours that sound like it.
 - **New:** Autoplay carries on with similar songs when your queue runs out.
+- **New:** Smart and Fresh shuffle. Hold the shuffle button to choose.
+- **New:** An equaliser, with ready-made presets, your own, and AutoEq or Wavelet files. Each pair of earphones keeps its own.
+- **New:** A speaker button on now playing, for Crate's own volume, where the music plays, and the equaliser.
 - **New:** Pictures for artists.
 - **New:** Equaliser apps such as Wavelet notice when Crate plays.
 - **Better:** Import several playlists at once.
