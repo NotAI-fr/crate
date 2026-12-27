@@ -10,6 +10,7 @@
 - **New:** An equaliser that remembers each pair of earphones.
 - **New:** A speaker button on now playing, with a volume just for Crate.
 - **New:** Pictures for artists.
+- **New:** Get test versions early, if you want.
 - **Better:** Import several playlists at once.
 - **Better:** Hold a song's handle to move it, so scrolling doesn't move songs by accident.
 - **Better:** See all you added recently and what changed in Crate, and choose what to back up.
