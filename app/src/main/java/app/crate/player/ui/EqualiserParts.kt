@@ -157,7 +157,7 @@ fun CurvePicture(tuning: Tuning, preset: Preset, modifier: Modifier = Modifier) 
     val colours = MaterialTheme.colorScheme
     val line = remember(tuning, preset) { Curve.of(tuning, preset, avoidDistortion = false).db }
     val strength by animateFloatAsState(if (tuning.on) 1f else 0.35f, label = "curve")
-    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp).background(colours.onSurface.copy(alpha = 0.06f), RoundedCornerShape(24.dp)).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp)) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp).background(colours.bar, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp)) {
         Canvas(Modifier.fillMaxWidth().height(92.dp)) {
             val middle = size.height / 2
             fun at(i: Int) = Offset(size.width * i / line.lastIndex, middle - (line[i].toFloat() / CURVE_DB).coerceIn(-1f, 1f) * middle)
@@ -195,7 +195,7 @@ fun BandSliders(tuning: Tuning, preset: Preset, onChange: (index: Int, db: Doubl
     Row(
         modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colours.onSurface.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+            .background(colours.bar, RoundedCornerShape(24.dp))
             .padding(horizontal = 4.dp, vertical = 10.dp)
             .fillMaxWidth(),
     ) {

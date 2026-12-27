@@ -539,18 +539,6 @@ class CoverLoader(private val covers: Covers) {
         BitmapFactory.decodeFile(covers.small(key).path)?.let { blurred(it, blur.reach) }
     }
 
-    /** The hue and saturation of the cover as a whole. */
-    suspend fun loadColour(key: String, blur: Blur): Pair<Float, Float>? {
-        val picture = loadBlurred(key, blur) ?: return null
-        return withContext(Dispatchers.Default) {
-            val pixels = IntArray(picture.width * picture.height)
-            picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
-            fun average(shift: Int) = pixels.sumOf { it shr shift and 0xFF } / pixels.size
-            val hsv = FloatArray(3).also { android.graphics.Color.RGBToHSV(average(16), average(8), average(0), it) }
-            hsv[0] to hsv[1].coerceAtMost(0.6f)
-        }
-    }
-
     private suspend fun load(recent: Recent, key: String, make: () -> Bitmap?): Bitmap? =
         recent[key] ?: withContext(Dispatchers.IO) {
             make()?.also {
