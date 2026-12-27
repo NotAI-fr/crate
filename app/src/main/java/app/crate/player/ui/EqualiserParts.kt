@@ -49,7 +49,7 @@ import app.crate.player.equaliser.Curve
 import app.crate.player.equaliser.OutputKind
 import app.crate.player.equaliser.Preset
 import app.crate.player.equaliser.Tuning
-import app.crate.player.equaliser.Volume
+import app.crate.player.settings.Behaviour
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -108,20 +108,24 @@ private fun ToneSlider(title: String, value: Double, onChange: (Double) -> Unit)
     )
 }
 
+/** For Crate's own music, in percent, with a dot where it is as in the files. The buttons on the phone do the rest. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VolumeSlider(volume: Volume, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun VolumeSlider(volume: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colours = MaterialTheme.colorScheme
-    val slider = remember(volume.most) { SliderState(volume.now.toFloat(), steps = (volume.most - 1).coerceAtLeast(0), trackRange = 0f..volume.most.toFloat()) }
-    SideEffect { slider.value = volume.now.toFloat() }
-    val percent = "${(100f * volume.now / volume.most).roundToInt()}%"
+    val slider = remember { SliderState(volume.toFloat(), trackRange = 0f..Behaviour.MOST_VOLUME.toFloat()) }
+    SideEffect { slider.value = volume.toFloat() }
+    val percent = "$volume%"
     Row(modifier.padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Symbol(R.drawable.ic_volume)
         Slider(
             state = slider,
-            onValueChange = { new -> new.roundToInt().let { if (it != volume.now) onChange(it) } },
+            onValueChange = { new ->
+                // 100 is easy to hit.
+                new.roundToInt().let { if (abs(it - 100) <= 2) 100 else it }.let { if (it != volume) onChange(it) }
+            },
             modifier = Modifier.weight(1f).graspable().fillMaxWidth().height(44.dp).semantics {
-                contentDescription = "Volume"
+                contentDescription = "Crate's volume"
                 stateDescription = percent
             },
             thumb = { GraspableThumb() },
@@ -129,9 +133,11 @@ fun VolumeSlider(volume: Volume, onChange: (Int) -> Unit, modifier: Modifier = M
                 Canvas(Modifier.fillMaxWidth().height(24.dp)) {
                     val line = 4.dp.toPx()
                     val middle = size.height / 2
-                    val mark = line / 2 + (size.width - line) * volume.now / volume.most
+                    fun x(percent: Int) = line / 2 + (size.width - line) * percent / Behaviour.MOST_VOLUME
+                    val mark = x(volume)
                     drawLine(colours.soft, Offset(mark, middle), Offset(size.width - line / 2, middle), line, StrokeCap.Round)
                     drawLine(colours.primary, Offset(line / 2, middle), Offset(mark, middle), line, StrokeCap.Round)
+                    drawCircle(if (volume < 100) colours.onSurfaceVariant else colours.primary, line, Offset(x(100), middle))
                     drawRoundRect(colours.primary, Offset(mark - line / 2, 0f), Size(line, size.height), CornerRadius(line / 2))
                 }
             },

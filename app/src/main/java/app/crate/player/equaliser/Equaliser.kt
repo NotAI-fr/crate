@@ -1,6 +1,7 @@
 package app.crate.player.equaliser
 
 import app.crate.player.playback.Undo
+import app.crate.player.settings.Behaviour
 import app.crate.player.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,12 +17,13 @@ class Equaliser(
     scope: CoroutineScope,
     private val settings: Settings,
     val current: StateFlow<Output>,
-    val volume: StateFlow<Volume?>,
-    val setVolume: (Int) -> Unit,
     /** Lets the user choose another output. */
     val chooseOutput: () -> Unit,
 ) {
     val state: StateFlow<EqualiserSettings> = settings.equaliser
+
+    /** Has how loud Crate's own music is. */
+    val behaviour: StateFlow<Behaviour> = settings.behaviour
 
     /** For the players, which read it from their own threads. */
     @Volatile
@@ -48,6 +50,8 @@ class Equaliser(
             }.distinctUntilChanged().map { it?.let { (tuning, preset, avoid) -> Curve.of(tuning, preset, avoid) } }.collect { curve = it }
         }
     }
+
+    fun setVolume(percent: Int) = settings.changeBehaviour { copy(volume = percent) }
 
     fun show(output: String) {
         _shown.value = output

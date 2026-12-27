@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import app.crate.player.equaliser.Point
 import app.crate.player.equaliser.Preset
 import app.crate.player.settings.Mode
 import app.crate.player.settings.PlayerButton
+import app.crate.player.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -68,8 +70,11 @@ class EqualiserScreensTest : ScreenTest() {
         slide("Bass", right = true)
         assertTrue(tuning.on && tuning.bass > 0)
         assertNotNull(equaliser.curve)
-        slide("Volume", right = false)
-        assertTrue(volume.value!!.now < 9)
+        slide("Crate's volume", right = false)
+        assertTrue(settings.behaviour.value.volume < 60)
+        slide("Crate's volume", right = true)
+        assertTrue(settings.behaviour.value.volume > 100)
+        assertEquals(settings.behaviour.value, Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).behaviour.value)
         tap("Flat")
         save("$name-panel-presets")
         tap("Warm")

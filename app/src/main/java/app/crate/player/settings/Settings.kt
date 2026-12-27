@@ -135,7 +135,13 @@ data class Behaviour(
     /** Adds songs that sound like the last ones when the queue ends. */
     val autoplay: Boolean = true,
     val analyse: Analyse = Analyse.Charging,
-)
+    /** How loud Crate's own music is, in percent. 100 is as it is in the files. */
+    val volume: Int = 100,
+) {
+    companion object {
+        const val MOST_VOLUME = 150
+    }
+}
 
 /** When Crate listens to how songs sound, for radio and autoplay. */
 enum class Analyse { Charging, Always, Never }
@@ -247,6 +253,7 @@ class Settings(private val saved: SharedPreferences) {
             putBoolean(HISTORY, new.keepHistory)
             putBoolean(AUTOPLAY, new.autoplay)
             putString(ANALYSE, new.analyse.name)
+            putString(VOLUME, new.volume.toString())
         }
     }
 
@@ -351,6 +358,7 @@ class Settings(private val saved: SharedPreferences) {
             saved.getBoolean(HISTORY, start.keepHistory),
             saved.getBoolean(AUTOPLAY, start.autoplay),
             read(ANALYSE, start.analyse),
+            saved.getString(VOLUME, null)?.toIntOrNull()?.coerceIn(0, Behaviour.MOST_VOLUME) ?: start.volume,
         )
     }
 
@@ -473,6 +481,7 @@ class Settings(private val saved: SharedPreferences) {
         const val SONG_COUNT = "recent songs on home"
         const val ALBUM_COUNT = "recent albums on home"
         const val ZERO_VOLUME = "pause at zero volume"
+        const val VOLUME = "own volume"
         const val DISCONNECT = "pause on disconnect"
         const val MESSAGES = "messages"
         const val PRESETS = "equaliser presets"

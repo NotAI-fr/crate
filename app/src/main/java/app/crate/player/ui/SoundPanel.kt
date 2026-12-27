@@ -21,7 +21,7 @@ import app.crate.player.equaliser.builtInPresets
 @Composable
 fun SoundPanel(equaliser: Equaliser, onAll: () -> Unit, onClosed: () -> Unit) {
     val output by equaliser.current.collectAsState()
-    val volume by equaliser.volume.collectAsState()
+    val behaviour by equaliser.behaviour.collectAsState()
     val state by equaliser.state.collectAsState()
     val tuning = state.tuning(output.key)
     var choosing by remember { mutableStateOf(false) }
@@ -30,7 +30,7 @@ fun SoundPanel(equaliser: Equaliser, onAll: () -> Unit, onClosed: () -> Unit) {
         header = {
             Column {
                 ItemRow(output.name, "Playing here, tap to change", onClick = equaliser.chooseOutput, leading = { IconTile(output.kind.icon) }) { Leads() }
-                volume?.let { VolumeSlider(it, equaliser.setVolume) }
+                VolumeSlider(behaviour.volume, equaliser::setVolume)
             }
         },
     ) { close ->

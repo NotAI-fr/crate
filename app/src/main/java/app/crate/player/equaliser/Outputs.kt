@@ -20,20 +20,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** How loud music is, in the steps that the phone has for it. */
-data class Volume(val now: Int, val most: Int)
-
-/** Knows what music is heard from and how loud, and can change both. */
+/** Knows what music is heard from, and can change it. */
 class Outputs(private val context: Context, private val scope: CoroutineScope) {
     private val audio = context.getSystemService(AudioManager::class.java)
 
     private val _current = MutableStateFlow(find())
     val current: StateFlow<Output> = _current.asStateFlow()
-
-    private val _volume = MutableStateFlow(readVolume())
-
-    /** Null when something else decides that, as with some televisions. */
-    val volume: StateFlow<Volume?> = _volume.asStateFlow()
 
     private var looking: Job? = null
 
@@ -45,8 +37,8 @@ class Outputs(private val context: Context, private val scope: CoroutineScope) {
             },
             null,
         )
-        // Android also says it when music moves between two that were connected already.
-        val changes = IntentFilter("android.media.VOLUME_CHANGED_ACTION").apply { addAction("android.media.STREAM_DEVICES_CHANGED_ACTION") }
+        // Android also says it when music moves between two that were connected already, and each has its own volume.
+        val changes = IntentFilter("android.media.STREAM_DEVICES_CHANGED_ACTION").apply { addAction("android.media.VOLUME_CHANGED_ACTION") }
         ContextCompat.registerReceiver(
             context,
             object : BroadcastReceiver() {
@@ -59,23 +51,12 @@ class Outputs(private val context: Context, private val scope: CoroutineScope) {
 
     private fun look() {
         _current.value = find()
-        _volume.value = readVolume()
         // The music itself can move a moment after Android says so.
         looking?.cancel()
         looking = scope.launch {
             delay(1000)
             _current.value = find()
-            _volume.value = readVolume()
         }
-    }
-
-    private fun readVolume() = if (audio.isVolumeFixed) null else {
-        Volume(audio.getStreamVolume(AudioManager.STREAM_MUSIC), audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
-    }
-
-    fun setVolume(step: Int) {
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-        _volume.value = readVolume()
     }
 
     private fun find(): Output {

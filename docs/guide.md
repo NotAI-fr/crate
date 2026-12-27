@@ -13,7 +13,7 @@ What's marked **1.0** or **1.1** is finished but not in the download yet. It com
 - **Crossfade** and **even loudness** are under Settings > Playback. Even loudness needs ReplayGain tags in your files.
 - **Equaliser · 1.1:** bass, mids and treble, or ten sliders under Advanced. Use a ready-made preset, save your own, or import AutoEq and Wavelet `.txt` files. It's under Settings > Playback.
 - **A sound for each device · 1.1:** every pair of earphones and the speaker keep their own preset, or none, and Crate switches when you connect them. Everything in a headphone jack counts as one device.
-- **Speaker button · 1.1:** next to the title on now playing, for volume, where the music plays, and the equaliser. You can hide it, and then it's in the three dots.
+- **Speaker button · 1.1:** next to the title on now playing, for Crate's own volume, where the music plays, and the equaliser. Crate's volume changes only its own music and leaves the phone's volume alone. The dot marks normal, and you can go above it. You can hide the button, and then it's in the three dots.
 - **Equaliser apps · 1.0:** Crate tells apps such as Wavelet when it plays, so they can find it by themselves. Turn yours off if you use Crate's own equaliser, or you hear both.
 - **Pausing by itself:** when headphones or Bluetooth disconnect, or when the volume reaches zero. It can start again when Bluetooth reconnects.
 - **Kinds of shuffle · 1.0:** Normal is fully random. Smart plays more of what you enjoy. Fresh starts with what you haven't heard in a while. Hold the shuffle button to choose.

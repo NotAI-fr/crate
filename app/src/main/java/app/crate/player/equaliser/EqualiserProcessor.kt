@@ -9,6 +9,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -20,6 +21,8 @@ import kotlin.math.roundToInt
 class EqualiserProcessor(
     /** The curve to follow now. Another object when it has changed, null for none. */
     private val wanted: () -> Curve?,
+    /** How many times as loud everything has to be, 1 or more. Peaks that don't fit are turned down. */
+    private val boost: () -> Float = { 1f },
 ) : BaseAudioProcessor() {
     private var bank: FilterBank? = null
     private var curve: Curve? = null
@@ -29,6 +32,15 @@ class EqualiserProcessor(
     private var goals = DoubleArray(0)
     private var volume = 0.0
     private var volumeGoal = 0.0
+
+    /** What [boost] does, in dB. */
+    private var lift = 0.0
+    private var liftGoal = 0.0
+    private var boosted = 1f
+    private var limiter: Limiter? = null
+
+    /** All that came in at once, with the channels taking turns. */
+    private var sound = DoubleArray(0)
 
     /** How many more blocks it takes to reach the goals. */
     private var stepsLeft = 0
@@ -52,10 +64,17 @@ class EqualiserProcessor(
         val now = bank?.takeIf { it.rate == inputAudioFormat.sampleRate } ?: FilterBank(inputAudioFormat.sampleRate).also { bank = it }
         memory = DoubleArray(now.size * inputAudioFormat.channelCount * 2)
         gains = DoubleArray(now.size)
+        goals = DoubleArray(now.size)
         filters = arrayOfNulls(now.size)
         volume = 0.0
+        volumeGoal = 0.0
+        lift = 0.0
+        boosted = 1f
+        liftGoal = 0.0
+        limiter = Limiter(inputAudioFormat.sampleRate)
         curve = null
-        aimFor(wanted())
+        stepsLeft = 0
+        aimFor(wanted(), boost())
         // Nothing was heard yet that this could jump away from.
         if (stepsLeft > 0) {
             stepsLeft = 1
@@ -63,7 +82,12 @@ class EqualiserProcessor(
         }
     }
 
-    private fun aimFor(new: Curve?) {
+    private fun aimFor(new: Curve?, times: Float) {
+        if (times != boosted) {
+            boosted = times
+            liftGoal = 20 * log10(times.toDouble())
+            stepsLeft = STEPS
+        }
         if (new === curve) return
         curve = new
         val bank = bank!!
@@ -75,6 +99,7 @@ class EqualiserProcessor(
     private fun step() {
         val channels = inputAudioFormat.channelCount
         volume += (volumeGoal - volume) / stepsLeft
+        lift += (liftGoal - lift) / stepsLeft
         for (band in gains.indices) {
             gains[band] += (goals[band] - gains[band]) / stepsLeft
             // One that does nothing is left out, and forgets what it heard: that is old by the time it's back.
@@ -87,33 +112,34 @@ class EqualiserProcessor(
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         if (starting) start()
-        aimFor(wanted())
+        aimFor(wanted(), boost())
+        val limiter = limiter!!
         val output = replaceOutputBuffer(inputBuffer.remaining())
-        if (stepsLeft == 0 && volume == 0.0 && filters.all { it == null }) {
+        if (stepsLeft == 0 && volume == 0.0 && lift == 0.0 && limiter.level == 1.0 && filters.all { it == null }) {
             output.put(inputBuffer).flip()
             return
         }
         val channels = inputAudioFormat.channelCount
         val frameBytes = inputAudioFormat.bytesPerFrame
-        val end = inputBuffer.limit()
-        var from = inputBuffer.position()
-        var to = output.position()
-        while (from < end) {
+        val start = inputBuffer.position()
+        val all = inputBuffer.remaining() / frameBytes
+        if (sound.size < all * channels) sound = DoubleArray(all * channels)
+        val limited = lift > 0 || liftGoal > 0 || limiter.level < 1
+        var from = 0
+        while (from < all) {
             if (stepsLeft > 0) step()
-            val frames = minOf((end - from) / frameBytes, if (stepsLeft > 0) STEP_FRAMES else BLOCK)
-            val loudness = 10.0.pow(volume / 20)
+            val frames = minOf(all - from, if (stepsLeft > 0) STEP_FRAMES else BLOCK)
+            val loudness = 10.0.pow((volume + lift) / 20)
             for (channel in 0 until channels) {
-                for (i in 0 until frames) block[i] = inputBuffer.getShort(from + i * frameBytes + channel * 2) * loudness
+                for (i in 0 until frames) block[i] = inputBuffer.getShort(start + (from + i) * frameBytes + channel * 2) * loudness
                 for (band in filters.indices) filters[band]?.let { run(it, (band * channels + channel) * 2, frames) }
-                for (i in 0 until frames) {
-                    output.putShort(to + i * frameBytes + channel * 2, block[i].roundToInt().coerceIn(-32768, 32767).toShort())
-                }
+                for (i in 0 until frames) sound[(from + i) * channels + channel] = block[i]
             }
-            from += frames * frameBytes
-            to += frames * frameBytes
+            from += frames
         }
-        inputBuffer.position(end)
-        output.position(to)
+        if (limited) limiter.limit(sound, all, channels)
+        for (i in 0 until all * channels) output.putShort(sound[i].roundToInt().coerceIn(-32768, 32767).toShort())
+        inputBuffer.position(start + all * frameBytes)
         output.flip()
     }
 

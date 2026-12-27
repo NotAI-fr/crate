@@ -40,7 +40,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.crate.player.equaliser.Equaliser
 import app.crate.player.equaliser.Output
 import app.crate.player.equaliser.OutputKind
-import app.crate.player.equaliser.Volume
 import app.crate.player.history.History
 import app.crate.player.history.PlayDatabase
 import app.crate.player.library.ArtistPictures
@@ -114,7 +113,6 @@ abstract class ScreenTest {
     protected lateinit var sounds: Sounds
     protected lateinit var equaliser: Equaliser
     protected val output = MutableStateFlow(Output(OutputKind.Bluetooth, "Sony WF-C510"))
-    protected val volume = MutableStateFlow<Volume?>(Volume(9, 15))
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var updates: Updates
@@ -195,7 +193,7 @@ abstract class ScreenTest {
         sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true, styles = stylesOf(library.songs))
         val radio = Radio(sounds, library.songs) { emptyMap() }
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
-        equaliser = Equaliser(scope, settings, output, volume, { volume.value = volume.value?.copy(now = it) }) { output.value = Output.speaker }
+        equaliser = Equaliser(scope, settings, output) { output.value = Output.speaker }
         updates = Updates(
             scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), version,
             object : Web {

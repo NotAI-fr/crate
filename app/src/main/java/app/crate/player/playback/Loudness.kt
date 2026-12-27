@@ -4,6 +4,12 @@ import app.crate.player.settings.Loudness
 import kotlin.math.pow
 
 /**
+ * From percent on a slider to how many times as loud. Halfway should sound about half as loud, which takes much
+ * less than half. The most there is, 150, is 7 dB up.
+ */
+fun volumeFrom(percent: Int): Float = (percent / 100f).pow(2)
+
+/**
  * How far to turn a song down, from 0 to 1, by what its ReplayGain tags say. Songs without them stay as they
  * are, and so do quiet ones: turning those up could distort them.
  */

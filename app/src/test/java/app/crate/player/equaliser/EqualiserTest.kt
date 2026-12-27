@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -41,7 +42,7 @@ class EqualiserTest {
     private val saved = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("equaliser", Context.MODE_PRIVATE)
     private val settings = Settings(saved)
     private val current = MutableStateFlow(Output.speaker)
-    private val equaliser = Equaliser(scope.backgroundScope, settings, current, MutableStateFlow(null), {}, {})
+    private val equaliser = Equaliser(scope.backgroundScope, settings, current) {}
 
     private fun curveOf(preset: Preset, avoid: Boolean = false) = Curve.of(Tuning(on = true), preset, avoid)
 
@@ -124,6 +125,60 @@ class EqualiserTest {
         assertEquals(0.0, louder(loud, careful), 0.6)
         val careless = processor(44_100) { curveOf(preset) }.play(loud)
         assertTrue(careless.count { abs(it.toInt()) >= 32767 } > 1000)
+    }
+
+    @Test
+    fun louderThanNormalStaysClean() {
+        fun boosted(curve: Curve?) = EqualiserProcessor({ curve }) { 2f }.apply {
+            configure(AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
+            flush(StreamMetadata.DEFAULT)
+        }
+        // What fits is simply louder.
+        val quiet = tone(1000.0, 44_100, loudness = 0.3)
+        assertEquals(6.02, louder(quiet, boosted(null).play(quiet)), 0.01)
+        // So is a preset that only turns down.
+        val softer = boosted(curveOf(Preset("x", listOf(Point(1000.0, -6.02))))).play(quiet)
+        assertEquals(0.0, louder(quiet, softer), 0.05)
+        for (hz in listOf(60.0, 1000.0)) {
+            val loud = tone(hz, 44_100, loudness = 0.9)
+            val heard = boosted(null).play(loud)
+            assertTrue(heard.all { abs(it.toInt()) <= 32_000 })
+            // Cutting off the tops would leave far more than this of other pitches.
+            val rest = besides(hz, 44_100, heard)
+            assertTrue("$hz Hz: $rest", rest < 0.03)
+        }
+    }
+
+    /** How much of the first channel isn't the pitch itself, as a part of the whole, in the second half. */
+    private fun besides(hz: Double, rate: Int, heard: ShortArray): Double {
+        val left = heard.filterIndexed { i, _ -> i % 2 == 0 }.map { it.toDouble() }
+        val part = left.drop(left.size / 2)
+        val turn = 2 * PI * hz / rate
+        val a = part.indices.sumOf { part[it] * sin(turn * it) } * 2 / part.size
+        val b = part.indices.sumOf { part[it] * cos(turn * it) } * 2 / part.size
+        val other = part.indices.sumOf { (part[it] - a * sin(turn * it) - b * cos(turn * it)).let { d -> d * d } }
+        return sqrt(other / part.sumOf { it * it })
+    }
+
+    @Test
+    fun turningTheBoostUpAndDownGlidesAndEndsUntouched() {
+        var times = 1f
+        val processor = EqualiserProcessor({ null }) { times }.apply {
+            configure(AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
+            flush(StreamMetadata.DEFAULT)
+        }
+        val sound = tone(100.0, 44_100, loudness = 0.8)
+        assertArrayEquals(sound, processor.play(sound))
+        times = 2.25f
+        val up = processor.play(sound)
+        times = 1f
+        val down = processor.play(sound)
+        for (heard in listOf(up, down)) {
+            val steepest = (2 until heard.size).maxOf { abs(heard[it] - heard[it - 2]) }
+            assertTrue("$steepest", steepest < 0.8 * 32767 * 2 * PI * 100 / 44_100 * 2.4)
+        }
+        repeat(2) { processor.play(sound) }
+        assertArrayEquals(sound, processor.play(sound))
     }
 
     @Test

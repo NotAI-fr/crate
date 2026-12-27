@@ -142,9 +142,10 @@ class CrateApp : Application() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
         val outputs = Outputs(this, scope)
-        equaliser = Equaliser(scope, settings, outputs.current, outputs.volume, outputs::setVolume, outputs::choose)
+        equaliser = Equaliser(scope, settings, outputs.current, outputs::choose)
+        val boost = { volumeFrom(settings.behaviour.value.volume).coerceAtLeast(1f) }
         val ear = Ear()
-        val player = ExoPlayer.Builder(this, ear.renderers(this, EqualiserProcessor(equaliser::curve)))
+        val player = ExoPlayer.Builder(this, ear.renderers(this, EqualiserProcessor(equaliser::curve, boost)))
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
             // Only to hear about changes of the volume.
             .setDeviceVolumeControlEnabled(true)
@@ -189,7 +190,7 @@ class CrateApp : Application() {
             // Leaves asking for the right to play to the first one, or they would take it from each other.
             newTail = {
                 val tailEar = Ear()
-                val tail = ExoPlayer.Builder(this, tailEar.renderers(this, EqualiserProcessor(equaliser::curve)))
+                val tail = ExoPlayer.Builder(this, tailEar.renderers(this, EqualiserProcessor(equaliser::curve, boost)))
                     .setAudioAttributes(music, /* handleAudioFocus = */ false)
                     .build()
                 // One and the same sound to an equaliser, or the end of a song would be heard without it.
@@ -203,6 +204,8 @@ class CrateApp : Application() {
                 queue.pauseAtZeroVolume = it.pauseAtZeroVolume
                 queue.resumeOnReconnect = it.resumeOnReconnect
                 sound.loudness = it.loudness
+                // A player can't go above 1. The rest happens in the sound itself.
+                sound.own = volumeFrom(it.volume).coerceAtMost(1f)
                 sound.crossfadeMs = it.crossfadeSeconds * 1000L
                 listening.on = it.keepHistory
             }
