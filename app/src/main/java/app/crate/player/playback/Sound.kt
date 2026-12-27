@@ -47,6 +47,14 @@ class Sound(
             evenOut()
         }
 
+    /** What the user turns everything down to, from 0 to 1. The phone's own volume stays as it is. */
+    var own = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            apply()
+        }
+
     /** For how long two songs are heard together. 0 is off. */
     var crossfadeMs = 0L
         set(value) {
@@ -103,7 +111,7 @@ class Sound(
     }
 
     private fun apply() {
-        player.volume = volume * fadedIn
+        player.volume = volume * fadedIn * own
     }
 
     /** Uses what is known about the current song at once, and reads the next one ahead. */
@@ -213,7 +221,7 @@ class Sound(
             for (step in 1..HAND_OVER_STEPS) {
                 delay(HAND_OVER_STEP_MS)
                 val done = step / HAND_OVER_STEPS.toFloat()
-                ending.volume = loud * done
+                ending.volume = loud * own * done
                 fadedIn = 1 - done
                 apply()
             }
@@ -227,7 +235,7 @@ class Sound(
                 val done = ((ending.currentPosition - start) / length.toFloat()).coerceIn(0f, 1f)
                 if (done >= 1) break
                 // Two different songs add up to the same loudness this way.
-                ending.volume = loud * cos(done * PI.toFloat() / 2)
+                ending.volume = loud * own * cos(done * PI.toFloat() / 2)
                 fadedIn = sin(done * PI.toFloat() / 2)
                 apply()
                 delay(STEP_MS)

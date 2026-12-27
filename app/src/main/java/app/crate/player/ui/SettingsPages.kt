@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.crate.player.R
+import app.crate.player.equaliser.Equaliser
 import app.crate.player.radio.Sounds
 import app.crate.player.settings.Appearance
 import app.crate.player.settings.Arranged
@@ -167,7 +170,7 @@ fun NowPlayingSettings(settings: Settings) {
 @Composable
 private fun PlayerButtons(hidden: Set<PlayerButton>, onToggle: (PlayerButton) -> Unit) {
     val colours = MaterialTheme.colorScheme
-    val perRow = if (LocalWidePage.current) PlayerButton.entries.size else 3
+    val perRow = if (LocalWidePage.current) PlayerButton.entries.size else 4
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
         PlayerButton.entries.chunked(perRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,6 +192,8 @@ private fun PlayerButtons(hidden: Set<PlayerButton>, onToggle: (PlayerButton) ->
                         Text(button.name, color = content, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
+                // Those in a shorter row are as wide as the rest.
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -212,7 +217,9 @@ fun LyricsSettings(settings: Settings) {
 private val crossfades = listOf(0, 2, 4, 6, 8, 10)
 
 @Composable
-fun PlaybackSettings(settings: Settings, sounds: Sounds) {
+fun PlaybackSettings(settings: Settings, sounds: Sounds, equaliser: Equaliser, onEqualiser: () -> Unit) {
+    val equalised by equaliser.state.collectAsState()
+    val output by equaliser.current.collectAsState()
     val behaviour by settings.behaviour.collectAsState()
     SectionTitle("Pause the music when")
     SwitchRow("The volume reaches zero", null, behaviour.pauseAtZeroVolume) { settings.changeBehaviour { copy(pauseAtZeroVolume = it) } }
@@ -224,6 +231,7 @@ fun PlaybackSettings(settings: Settings, sounds: Sounds) {
         settings.changeBehaviour { copy(resumeOnReconnect = it) }
     }
     SectionTitle("Sound")
+    ItemRow("Equaliser", describe(equalised.outputs[output.key], equalised), onClick = onEqualiser, leading = { IconTile(R.drawable.ic_equaliser) }) { Leads() }
     TitledChoices("Even loudness", Loudness.entries, behaviour.loudness, Loudness::words, "Uses the ReplayGain tags in your files") {
         settings.changeBehaviour { copy(loudness = it) }
     }

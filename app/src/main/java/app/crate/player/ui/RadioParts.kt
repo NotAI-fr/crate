@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 
 private const val NOTICED_MS = 400L
 
+/** A radio that has to wait until enough songs are analysed. [song] is null when Crate was to choose one. */
+class TooSoon(val song: Song?, val again: () -> Unit)
+
 /** Starts a radio, or says why there is none. */
 class Tuner(
     private val queue: PlayQueue,
@@ -38,47 +41,53 @@ class Tuner(
     private val insist: Announce,
     /** Shows a message until this is cancelled. */
     private val keepSaying: suspend (String) -> Unit,
-    private val onTooSoon: (Song) -> Unit,
+    private val onTooSoon: (TooSoon) -> Unit,
 ) {
     private var tuning: Job? = null
 
-    fun tuneTo(song: Song) {
+    fun tuneTo(song: Song): Unit = tune(song, "Analysing ${song.title} for its radio", { tuneTo(song) }) { radio.from(song) }
+
+    /** Another one each time. */
+    fun tuneToFavourite(): Unit = tune(null, "Finding a song for you", ::tuneToFavourite) { radio.fromFavourite(queue.state.value?.current?.song) }
+
+    private fun tune(song: Song?, meanwhile: String, again: () -> Unit, find: suspend () -> Tuned) {
         // The last one that was asked for counts.
         tuning?.cancel()
         tuning = scope.launch {
             // A song that isn't analysed yet takes a while, and without a word it would look as if nothing happened.
             val waiting = launch {
                 delay(NOTICED_MS)
-                keepSaying("Analysing ${song.title} for its radio")
+                keepSaying(meanwhile)
             }
             val found = try {
-                radio.from(song)
+                find()
             } finally {
                 waiting.cancel()
             }
             when (found) {
-                is Tuned.In -> announce("Radio from ${song.title}", queue.startRadio(song, found.songs))
-                Tuned.NotYet -> onTooSoon(song)
-                Tuned.Nothing -> insist("No radio for ${song.title}, it can't be analysed", null)
+                is Tuned.In -> announce("Radio from ${found.start.title}", queue.startRadio(found.start, found.songs))
+                Tuned.NotYet -> onTooSoon(TooSoon(song, again))
+                Tuned.Nothing -> insist(if (song != null) "No radio for ${song.title}, it can't be analysed" else "Crate can't analyse your songs on this device", null)
             }
         }
     }
 }
 
 @Composable
-fun RadioNotReadySheet(song: Song, sounds: Sounds, onStart: () -> Unit, onClosed: () -> Unit) {
+fun RadioNotReadySheet(waiting: TooSoon, sounds: Sounds, onClosed: () -> Unit) {
     val progress by sounds.progress.collectAsState()
     val ready = progress?.isEnough == true
-    BottomSheet(onClosed, header = { SheetHeader(if (ready) "Radio is ready" else "Radio isn't ready yet", song.title) { IconTile(R.drawable.ic_radio) } }) { close ->
+    BottomSheet(onClosed, header = { SheetHeader(if (ready) "Radio is ready" else "Radio isn't ready yet", waiting.song?.title ?: "For the Play button") { IconTile(R.drawable.ic_radio) } }) { close ->
         Explanation(
-            "Radio plays songs that sound like the one you picked. For that, Crate listens through each of your songs once, " +
+            (if (waiting.song != null) "Radio plays songs that sound like the one you picked." else "Play starts with one song and goes on with others that sound like it.") +
+                " For that, Crate listens through each of your songs once, " +
                 "without playing them out loud. " +
                 if (ready) "It knows enough of them now." else "Until then it knows too few to choose from.",
         )
         progress?.let { AnalysisProgress(it) }
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
             if (ready) {
-                BigButton("Start radio", R.drawable.ic_radio, CircleShape, main = true) { close(onStart) }
+                BigButton("Start radio", R.drawable.ic_radio, CircleShape, main = true) { close(waiting.again) }
             } else if (progress?.working == true) {
                 BigButton("OK", R.drawable.ic_check, CircleShape, main = true) { close {} }
             } else {

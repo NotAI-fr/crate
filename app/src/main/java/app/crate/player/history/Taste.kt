@@ -1,6 +1,7 @@
 package app.crate.player.history
 
 import app.crate.player.library.Song
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,8 @@ data class Known(
     val work: String? = null,
     /** How often it was heard, where one long ago counts for less. */
     val plays: Double = 0.0,
+    /** The same, but nearly only for the last week or two. */
+    val lately: Double = 0.0,
     /** How often it was skipped early on, counted the same way. */
     val skips: Double = 0.0,
     /** When it last came up. Null when it never did, as far as Crate knows. */
@@ -28,7 +31,17 @@ data class Known(
     val liked: Boolean = false,
     /** Whether it was skipped early on when it last came up. */
     val justSkipped: Boolean = false,
-)
+) {
+    /** How much the user seems to like it. Never 0, because every song deserves a chance. */
+    val affection: Double
+        get() {
+            // Starts out as if it was enjoyed a few times, so that a single skip hardly matters.
+            val enjoyed = (plays + BENEFIT) / (plays + skips + BENEFIT)
+            // Strong enough to notice when every song was played now and then, as in a folder one listens to a lot.
+            val favourite = (1 + ln(1 + plays)).pow(3)
+            return enjoyed * favourite * if (liked) 2.0 else 1.0
+        }
+}
 
 /** Keeps ready what is known about each song, by its path, so that shuffling never has to wait. */
 fun tasteOf(
@@ -55,13 +68,17 @@ internal fun learn(plays: List<Play>, songs: Map<String, Song>, liked: Set<Strin
         return found.getOrPut(Triple(play.title, artist, play.album)) { finder.find(play.title, artist, play.album) }
     }
 
-    class Sum(var plays: Double = 0.0, var skips: Double = 0.0, var lastAt: Long? = null, var justSkipped: Boolean = false)
+    class Sum(var plays: Double = 0.0, var lately: Double = 0.0, var skips: Double = 0.0, var lastAt: Long? = null, var justSkipped: Boolean = false)
     val sums = HashMap<String, Sum>()
     for (play in plays) {
         val sum = sums.getOrPut((songOf(play) ?: continue).path, ::Sum)
-        val weight = 0.5.pow((now - play.startedAt).coerceAtLeast(0) / HALF_LIFE_MS)
+        val age = (now - play.startedAt).coerceAtLeast(0)
+        val weight = 0.5.pow(age / HALF_LIFE_MS)
         val heard = play.howMuch()
-        if (heard >= HALF) sum.plays += weight
+        if (heard >= HALF) {
+            sum.plays += weight
+            sum.lately += 0.5.pow(age / LATELY_MS)
+        }
         // Later on in the song it says little.
         val skipped = play.ended == Ended.Skipped && heard < EARLY
         if (skipped) sum.skips += weight
@@ -75,7 +92,10 @@ internal fun learn(plays: List<Play>, songs: Map<String, Song>, liked: Set<Strin
     return songs.mapValues { (path, song) ->
         val sum = sums[path]
         val artist = (song.artist ?: song.albumArtist)?.let { names.artists(it).last() }
-        Known(artist, workOf(song.title, artist, names), sum?.plays ?: 0.0, sum?.skips ?: 0.0, sum?.lastAt, path in liked, sum?.justSkipped == true)
+        Known(
+            artist, workOf(song.title, artist, names), sum?.plays ?: 0.0, sum?.lately ?: 0.0, sum?.skips ?: 0.0, sum?.lastAt,
+            path in liked, sum?.justSkipped == true,
+        )
     }
 }
 
@@ -95,7 +115,9 @@ private val version = Regex("\\s*[(\\[][^)\\]]*[)\\]]|\\s+[-–]\\s+([^-–]*\\s
 internal fun workOf(title: String, artist: String?, names: Names = Names()): String =
     names.title(title.replace(version, "").ifBlank { title }) + "\n" + artist.orEmpty()
 
+private const val BENEFIT = 4.0
 private const val HALF_LIFE_MS = 120.0 * 24 * 60 * 60 * 1000
+private const val LATELY_MS = 7.0 * 24 * 60 * 60 * 1000
 private const val HALF = 0.5
 private const val EARLY = 0.3
 private const val HAD_ITS_TURN_MS = 30_000L

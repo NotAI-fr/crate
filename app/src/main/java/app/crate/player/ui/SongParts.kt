@@ -37,6 +37,9 @@ interface SongActions {
     /** Plays it, and then songs that sound like it. */
     fun startRadio(song: Song)
 
+    /** The same, from a song that the user loves. */
+    fun startRadioFromFavourite()
+
     /** What shows this follows along when it changes. */
     fun isLiked(song: Song): Boolean
     fun toggleLiked(song: Song)

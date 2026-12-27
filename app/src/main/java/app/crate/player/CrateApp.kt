@@ -15,6 +15,9 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import app.crate.player.equaliser.Equaliser
+import app.crate.player.equaliser.EqualiserProcessor
+import app.crate.player.equaliser.Outputs
 import app.crate.player.history.History
 import app.crate.player.history.Listening
 import app.crate.player.history.PlayDatabase
@@ -85,6 +88,8 @@ class CrateApp : Application() {
         private set
     lateinit var settings: Settings
         private set
+    lateinit var equaliser: Equaliser
+        private set
     lateinit var updates: Updates
         private set
 
@@ -136,10 +141,13 @@ class CrateApp : Application() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        val outputs = Outputs(this, scope)
+        equaliser = Equaliser(scope, settings, outputs.current, outputs::choose)
+        val boost = { volumeFrom(settings.behaviour.value.volume).coerceAtLeast(1f) }
         val ear = Ear()
-        val player = ExoPlayer.Builder(this, ear.renderers(this))
+        val player = ExoPlayer.Builder(this, ear.renderers(this, EqualiserProcessor(equaliser::curve, boost)))
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
-            // Only to hear about changes of the volume. Crate never sets it.
+            // Only to hear about changes of the volume.
             .setDeviceVolumeControlEnabled(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
@@ -158,7 +166,7 @@ class CrateApp : Application() {
             scope, SoundDatabase.open(this, "styles.db").sounds(), library.songs, StyleReader { assets.open("style.bin") }, madeBy = STYLED_BY,
         )
         sounds = Sounds(scope, SoundDatabase.open(this).sounds(), library.songs, styles = styles)
-        radio = Radio(sounds, library.songs, taste::value)
+        radio = Radio(sounds, library.songs, taste)
         autoplay(
             scope,
             queue,
@@ -182,7 +190,7 @@ class CrateApp : Application() {
             // Leaves asking for the right to play to the first one, or they would take it from each other.
             newTail = {
                 val tailEar = Ear()
-                val tail = ExoPlayer.Builder(this, tailEar.renderers(this))
+                val tail = ExoPlayer.Builder(this, tailEar.renderers(this, EqualiserProcessor(equaliser::curve, boost)))
                     .setAudioAttributes(music, /* handleAudioFocus = */ false)
                     .build()
                 // One and the same sound to an equaliser, or the end of a song would be heard without it.
@@ -196,6 +204,8 @@ class CrateApp : Application() {
                 queue.pauseAtZeroVolume = it.pauseAtZeroVolume
                 queue.resumeOnReconnect = it.resumeOnReconnect
                 sound.loudness = it.loudness
+                // A player can't go above 1. The rest happens in the sound itself.
+                sound.own = volumeFrom(it.volume).coerceAtMost(1f)
                 sound.crossfadeMs = it.crossfadeSeconds * 1000L
                 listening.on = it.keepHistory
             }

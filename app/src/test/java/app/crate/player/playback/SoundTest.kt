@@ -126,6 +126,38 @@ class SoundTest {
     }
 
     @Test
+    fun cratesOwnVolumeComesOnTopAndLeavesThePhonesAlone() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
+        sound.own = 0.5f
+        queue.play(songs)
+        settle()
+        assertEquals(0.5f, player.volume)
+        sound.loudness = Loudness.PerSong
+        settle()
+        assertEquals(0.25f, player.volume)
+        sound.own = 1f
+        assertEquals(0.5f, player.volume)
+        assertEquals(7, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        assertEquals(1f, volumeFrom(100))
+        assertEquals(0.25f, volumeFrom(50))
+        assertEquals(0f, volumeFrom(0))
+    }
+
+    @Test
+    fun blendedSongsStayAsQuietAsTheRest() {
+        sound.own = 0.5f
+        sound.crossfadeMs = 2000
+        queue.play(songs)
+        var volumes: Pair<Float, Float>? = null
+        onNext { volumes = player.volume to tail!!.volume }
+        playUntilNext()
+        assertEquals(0f to 0.5f, volumes)
+        runUntil { player.volume == 0.5f }
+        assertEquals(0, tail!!.mediaItemCount)
+    }
+
+    @Test
     fun theEndOfASongIsHeardUnderTheNext() {
         sound.crossfadeMs = 2000
         queue.play(songs)

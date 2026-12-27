@@ -14,6 +14,11 @@
     <!-- The playback library asks for this to stream from the internet, which Crate doesn't do. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!-- Android's own list of speakers and earphones, which before Android 14 has to be asked for by name. -->
+    <queries>
+        <package android:name="com.android.systemui" />
+    </queries>
+
     <application
         android:name=".CrateApp"
         android:allowBackup="false"

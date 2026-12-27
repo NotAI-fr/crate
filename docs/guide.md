@@ -11,13 +11,17 @@ What's marked **1.0** is finished but not in the download yet. It comes with the
 - **Consume:** songs leave the queue once they've played.
 - **Stop after this song** and the **sleep timer** are in the three dots on now playing.
 - **Crossfade** and **even loudness** are under Settings > Playback. Even loudness needs ReplayGain tags in your files.
-- **Equaliser apps · 1.0:** Crate tells apps such as Wavelet when it plays, so they can find it by themselves.
+- **Equaliser · 1.0:** bass, mids and treble, or ten sliders under Advanced. Use a ready-made preset, save your own, or import AutoEq and Wavelet `.txt` files. It's under Settings > Playback.
+- **A sound for each device · 1.0:** every pair of earphones and the speaker keep their own preset, or none, and Crate switches when you connect them. Everything in a headphone jack counts as one device.
+- **Speaker button · 1.0:** next to the title on now playing, for Crate's own volume, where the music plays, and the equaliser. Crate's volume changes only its own music and leaves the phone's volume alone. The dot marks normal, and you can go above it. You can hide the button, and then it's in the three dots.
+- **Equaliser apps · 1.0:** Crate tells apps such as Wavelet when it plays, so they can find it by themselves. Turn yours off if you use Crate's own equaliser, or you hear both.
 - **Pausing by itself:** when headphones or Bluetooth disconnect, or when the volume reaches zero. It can start again when Bluetooth reconnects.
 - **Kinds of shuffle · 1.0:** Normal is fully random. Smart plays more of what you enjoy. Fresh starts with what you haven't heard in a while. Hold the shuffle button to choose.
+- **Play button · 1.0:** the big button on Home starts a radio from a song you love but haven't heard in the last day. Tap it again for something else. You can add suggestions below it, or hide it, under Settings > Home & tabs.
 - **Song radio · 1.0:** choose Start radio in a song's three dots, and Crate plays 20 songs of yours that sound like it.
 - **Autoplay · 1.0:** adds similar songs when the queue runs out. You can turn it off under Settings > Playback.
 
-Radio and autoplay need Crate to listen through your songs once. It does that on your phone, while it's charging.
+Radio, autoplay and the Play button need Crate to listen through your songs once. It does that on your phone, while it's charging.
 
 ## Your music
 

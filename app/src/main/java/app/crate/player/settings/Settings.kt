@@ -2,6 +2,10 @@ package app.crate.player.settings
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.crate.player.equaliser.EqualiserSettings
+import app.crate.player.equaliser.readOutputs
+import app.crate.player.equaliser.readPresets
+import app.crate.player.equaliser.write
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,8 +81,8 @@ enum class Glide { Instant, VeryQuick, Quick, Medium, Gentle, VeryGentle, Slowes
 
 enum class Arranged { List, Grid }
 
-/** The small buttons on now playing, in their order. */
-enum class PlayerButton { Shuffle, Repeat, Consume, Like, Lyrics, Queue }
+/** The small buttons on now playing, in their order. The last one is next to the title. */
+enum class PlayerButton { Shuffle, Repeat, Consume, Like, Lyrics, Queue, Speaker }
 
 /** What a tap on a song in a list does. */
 enum class SongTap { PlayFromThere, PlayNext, AddToQueue }
@@ -133,7 +137,13 @@ data class Behaviour(
     /** Adds songs that sound like the last ones when the queue ends. */
     val autoplay: Boolean = true,
     val analyse: Analyse = Analyse.Charging,
-)
+    /** How loud Crate's own music is, in percent. 100 is as it is in the files. */
+    val volume: Int = 100,
+) {
+    companion object {
+        const val MOST_VOLUME = 150
+    }
+}
 
 /** When Crate listens to how songs sound, for radio and autoplay. */
 enum class Analyse { Charging, Always, Never }
@@ -142,7 +152,7 @@ enum class Analyse { Charging, Always, Never }
 enum class Tab { Home, Folders, Library, Queue }
 
 /** What can be on Home. */
-enum class HomePart { CarryOn, ShuffleAll, Pinned, RecentSongs, RecentAlbums, Liked, Playlists }
+enum class HomePart { Play, CarryOn, ShuffleAll, Pinned, RecentSongs, RecentAlbums, Liked, Playlists }
 
 /** How something recently added is on Home: all there, behind a button, or folded up. */
 enum class RecentAs { List, Button, Dropdown }
@@ -150,8 +160,10 @@ enum class RecentAs { List, Button, Dropdown }
 data class HomeLayout(
     /** From top to bottom. */
     val parts: List<HomePart> = listOf(
-        HomePart.CarryOn, HomePart.ShuffleAll, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums,
+        HomePart.Play, HomePart.CarryOn, HomePart.ShuffleAll, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums,
     ),
+    /** Below the Play button, other songs to start with. */
+    val suggestions: Boolean = false,
     val songs: RecentAs = RecentAs.List,
     val albums: RecentAs = RecentAs.List,
     /** How many Home shows. Everything is behind "Show all". */
@@ -186,6 +198,9 @@ class Settings(private val saved: SharedPreferences) {
 
     /** Paths of the folders on Home. One that has gone keeps its place, in case it comes back. */
     val pinned: StateFlow<List<String>> = _pinned.asStateFlow()
+
+    private val _equaliser = MutableStateFlow(readEqualiser())
+    val equaliser: StateFlow<EqualiserSettings> = _equaliser.asStateFlow()
 
     fun change(change: Appearance.() -> Appearance) {
         val new = _appearance.value.change()
@@ -243,6 +258,7 @@ class Settings(private val saved: SharedPreferences) {
             putBoolean(HISTORY, new.keepHistory)
             putBoolean(AUTOPLAY, new.autoplay)
             putString(ANALYSE, new.analyse.name)
+            putString(VOLUME, new.volume.toString())
         }
     }
 
@@ -258,6 +274,8 @@ class Settings(private val saved: SharedPreferences) {
         _home.value = new
         saved.edit {
             putString(HOME, new.parts.joinToString(" ") { it.name })
+            putBoolean(KNOWS_PLAY, true)
+            putBoolean(SUGGESTIONS, new.suggestions)
             putString(RECENT_SONGS, new.songs.name)
             putString(RECENT_ALBUMS, new.albums.name)
             putString(SONG_COUNT, new.songCount.toString())
@@ -269,6 +287,18 @@ class Settings(private val saved: SharedPreferences) {
         val new = _pinned.value.change()
         _pinned.value = new
         saved.edit { putString(PINNED, JSONArray(new).toString()) }
+    }
+
+    fun changeEqualiser(change: EqualiserSettings.() -> EqualiserSettings) {
+        val old = _equaliser.value
+        val new = old.change()
+        _equaliser.value = new
+        saved.edit {
+            // Presets are long, and a slider changes the rest many times a second.
+            if (new.presets != old.presets) putString(PRESETS, write(new.presets))
+            putString(OUTPUTS, write(new.outputs))
+            putBoolean(DISTORTION, new.avoidDistortion)
+        }
     }
 
     /** Everything in here by name, for a backup. */
@@ -306,13 +336,21 @@ class Settings(private val saved: SharedPreferences) {
         val tabs = readTabs()
         val home = readHome()
         val pinned = readPinned()
+        val equaliser = readEqualiser()
         _appearance.value = appearance
         _details.value = details
         _behaviour.value = behaviour
         _tabs.value = tabs
         _home.value = home
         _pinned.value = pinned
+        _equaliser.value = equaliser
     }
+
+    private fun readEqualiser() = EqualiserSettings(
+        readPresets(saved.getString(PRESETS, null) ?: "[]"),
+        readOutputs(saved.getString(OUTPUTS, null) ?: "[]"),
+        saved.getBoolean(DISTORTION, true),
+    )
 
     private fun readBehaviour(): Behaviour {
         val start = Behaviour()
@@ -328,6 +366,7 @@ class Settings(private val saved: SharedPreferences) {
             saved.getBoolean(HISTORY, start.keepHistory),
             saved.getBoolean(AUTOPLAY, start.autoplay),
             read(ANALYSE, start.analyse),
+            saved.getString(VOLUME, null)?.toIntOrNull()?.coerceIn(0, Behaviour.MOST_VOLUME) ?: start.volume,
         )
     }
 
@@ -335,7 +374,11 @@ class Settings(private val saved: SharedPreferences) {
         val start = HomeLayout()
         return HomeLayout(
             // Unlike the bottom bar, Home may be empty.
-            parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) } ?: start.parts,
+            parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) }?.let {
+                // Chosen before there was a Play button, so nobody left it out on purpose.
+                if (it.isEmpty() || saved.getBoolean(KNOWS_PLAY, false)) it else (listOf(HomePart.Play) + it).distinct()
+            } ?: start.parts,
+            suggestions = saved.getBoolean(SUGGESTIONS, start.suggestions),
             songs = read(RECENT_SONGS, start.songs),
             albums = read(RECENT_ALBUMS, start.albums),
             songCount = readCount(SONG_COUNT, start.songCount),
@@ -446,13 +489,19 @@ class Settings(private val saved: SharedPreferences) {
         const val AUTOPLAY = "autoplay"
         const val ANALYSE = "analyse"
         const val HOME = "home parts"
+        const val SUGGESTIONS = "suggestions on home"
+        const val KNOWS_PLAY = "home parts know the play button"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"
         const val SONG_COUNT = "recent songs on home"
         const val ALBUM_COUNT = "recent albums on home"
         const val ZERO_VOLUME = "pause at zero volume"
+        const val VOLUME = "own volume"
         const val DISCONNECT = "pause on disconnect"
         const val MESSAGES = "messages"
+        const val PRESETS = "equaliser presets"
+        const val OUTPUTS = "equaliser outputs"
+        const val DISTORTION = "avoid distortion"
         const val TABS = "tabs"
         const val PINNED = "pinned folders"
     }

@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.equaliser.Equaliser
+import app.crate.player.equaliser.presetNameOf
+import app.crate.player.equaliser.readPreset
 import app.crate.player.history.History
 import app.crate.player.history.SongFinder
 import app.crate.player.history.readScrobbles
@@ -47,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Asks Android for files to read or write. */
-class Transfers(val askPlaylist: () -> Unit, val askHistory: () -> Unit, val askWhatToBackUp: () -> Unit, val askBackup: () -> Unit)
+class Transfers(val askPlaylist: () -> Unit, val askPresets: () -> Unit, val askHistory: () -> Unit, val askWhatToBackUp: () -> Unit, val askBackup: () -> Unit)
 
 /** A chosen file, and what came of it. Null when it can't be opened. */
 private class ImportedFile(val name: String, val result: Import?)
@@ -61,6 +64,7 @@ fun rememberTransfers(
     backup: Backup,
     history: History,
     library: Library,
+    equaliser: Equaliser,
     insist: Announce,
     /** Gets the new playlist, or null when there are several. */
     onImported: (Long?) -> Unit,
@@ -103,6 +107,26 @@ fun rememberTransfers(
                 is Import.AlreadyThere -> insist("${result.name} is already in your playlist folder", null)
                 Import.NotAPlaylist -> insist("That isn't an .m3u or .m3u8 playlist", null)
             }
+        }
+    }
+    val presets = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen ->
+        if (chosen.isNotEmpty()) scope.launch {
+            val read = chosen.mapNotNull { uri ->
+                val file = context.read(uri) ?: return@mapNotNull null
+                withContext(Dispatchers.Default) { FileText.decode(file.bytes)?.let { readPreset(presetNameOf(file.name), it.text) } }
+            }
+            val names = equaliser.add(read)
+            // One alone was surely meant to be used.
+            names.singleOrNull()?.let { equaliser.choose(equaliser.shown.value, it) }
+            val failed = chosen.size - read.size
+            insist(
+                when {
+                    names.isEmpty() -> if (failed == 1) "That isn't a preset that Crate can read" else "None of those are presets that Crate can read"
+                    failed > 0 -> "Imported ${count(names.size, "preset")}, ${count(failed, "file")} couldn't be read"
+                    else -> "Imported ${names.singleOrNull() ?: count(names.size, "preset")}"
+                },
+                null,
+            )
         }
     }
     val plays = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
@@ -201,9 +225,10 @@ fun rememberTransfers(
         }
     }
     // Android has no name for playlist files that all apps agree on, so any file can be chosen.
-    return remember(playlist, plays, newBackup, oldBackup) {
+    return remember(playlist, presets, plays, newBackup, oldBackup) {
         Transfers(
             askPlaylist = { playlist.launch(arrayOf("*/*")) },
+            askPresets = { presets.launch(arrayOf("*/*")) },
             askHistory = { plays.launch(arrayOf("*/*")) },
             askWhatToBackUp = { scope.launch { backingUp = backup.sizes() } },
             askBackup = { oldBackup.launch(arrayOf("*/*")) },
