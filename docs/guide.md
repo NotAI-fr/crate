@@ -14,10 +14,11 @@ What's marked **1.0** is finished but not in the download yet. It comes with the
 - **Equaliser apps · 1.0:** Crate tells apps such as Wavelet when it plays, so they can find it by themselves.
 - **Pausing by itself:** when headphones or Bluetooth disconnect, or when the volume reaches zero. It can start again when Bluetooth reconnects.
 - **Kinds of shuffle · 1.0:** Normal is fully random. Smart plays more of what you enjoy. Fresh starts with what you haven't heard in a while. Hold the shuffle button to choose.
+- **Play button · 1.1:** the big button on Home starts a radio from a song you love but haven't heard in the last day. Tap it again for something else. You can add suggestions below it, or hide it, under Settings > Home & tabs.
 - **Song radio · 1.0:** choose Start radio in a song's three dots, and Crate plays 20 songs of yours that sound like it.
 - **Autoplay · 1.0:** adds similar songs when the queue runs out. You can turn it off under Settings > Playback.
 
-Radio and autoplay need Crate to listen through your songs once. It does that on your phone, while it's charging.
+Radio, autoplay and the Play button need Crate to listen through your songs once. It does that on your phone, while it's charging.
 
 ## Your music
 

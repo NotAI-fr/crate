@@ -188,7 +188,7 @@ class SoundsTest {
     fun radioWaitsUntilEnoughIsAnalysed() {
         library(*Array(100) { "song $it" })
         val sounds = newSounds()
-        val radio = Radio(sounds, songs, { emptyMap() })
+        val radio = Radio(sounds, songs, MutableStateFlow(emptyMap()))
         fun from(name: String) = runBlocking { withTimeout(10_000) { radio.from(song(name)) } }
         assertEquals(Tuned.NotYet, from("song 1"))
         assertTrue(runBlocking { radio.after(listOf(song("song 1")), emptyList()) }.isEmpty())
@@ -218,7 +218,7 @@ class SoundsTest {
         sounds.workAll()
         library(*Array(61) { "song $it" })
         sounds.waitFor(61, 60)
-        val radio = Radio(sounds, songs, { emptyMap() })
+        val radio = Radio(sounds, songs, MutableStateFlow(emptyMap()))
         assertTrue(runBlocking { withTimeout(10_000) { radio.from(song("song 60")) } } is Tuned.In)
         sounds.waitFor(61, 61)
     }
@@ -241,7 +241,7 @@ class SoundsTest {
             if (file.name in bad) throw IOException("bad")
             Random(file.name.hashCode()).let { random -> FloatArray(23) { random.nextFloat() } }
         })
-        val radio = Radio(sounds, songs, { emptyMap() })
+        val radio = Radio(sounds, songs, MutableStateFlow(emptyMap()))
         // Of a hundred songs, because which ones come up is partly chance.
         fun half() = (1..10).sumOf {
             runBlocking { withTimeout(20_000) { (radio.from(song("song 3")) as Tuned.In).songs.take(10) } }

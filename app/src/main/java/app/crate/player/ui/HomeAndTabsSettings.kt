@@ -52,6 +52,7 @@ import sh.calvin.reorderable.ReorderableItem
 
 val HomePart.label
     get() = when (this) {
+        HomePart.Play -> "Play button"
         HomePart.CarryOn -> "Carry on listening"
         HomePart.ShuffleAll -> "Shuffle all"
         HomePart.Pinned -> "Pinned folders"
@@ -87,6 +88,11 @@ fun HomeAndTabsSettings(settings: Settings, onTabs: (List<Tab>.() -> List<Tab>) 
                     "Albums on Home", home.albumCount, { settings.changeHome { copy(albumCount = it) } },
                 )
                 else -> null
+            }
+        }
+        if (HomePart.Play in home.parts) {
+            SwitchRow("Suggestions", "Four other ways to start, below the Play button", home.suggestions) {
+                settings.changeHome { copy(suggestions = it) }
             }
         }
     }
