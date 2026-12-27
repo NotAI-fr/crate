@@ -18,10 +18,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-private const val LATEST = "https://api.github.com/repos/NotAI-fr/crate/releases/latest"
+private const val RELEASES = "https://api.github.com/repos/NotAI-fr/crate/releases"
+
+/** The newest one that isn't a test version. */
+private const val LATEST = "$RELEASES/latest"
+
+/** The last few of all kinds. */
+private const val RECENT = "$RELEASES?per_page=10"
 
 /** Opening Crate again and again doesn't ask GitHub every time. */
 private const val BETWEEN_CHECKS = 60 * 60 * 1000L
@@ -37,6 +44,8 @@ data class Release(
     val sum: String?,
     /** What is new in it. Null when that can only be read on its page. */
     val notes: Changes? = null,
+    /** What GitHub calls a pre-release. */
+    val test: Boolean = false,
 )
 
 sealed interface Step {
@@ -92,7 +101,7 @@ class Updates(
     init {
         val arrived = if (wasUpdated()) changelog.firstOrNull { it.version == installed } else null
         if (arrived == null) saved.edit { putString(SEEN, installed) } else _state.update { it.copy(arrived = arrived) }
-        saved.getString(FOUND, null)?.let(::parseRelease)?.let(::found)
+        saved.getString(FOUND, null)?.let(::parseRelease)?.takeIf { !it.test || settings.behaviour.value.testVersions }?.let(::found)
         scope.launch(Dispatchers.IO) {
             // What was installed since then, or came down only in part.
             val keep = _state.value.release?.let(::fileOf)
@@ -121,17 +130,31 @@ class Updates(
 
     fun checkNow() = check(asked = true)
 
+    /** Looks again straight away, unless Crate is to stay offline. */
+    fun offerTestVersions(on: Boolean) {
+        settings.changeBehaviour { copy(testVersions = on) }
+        if (!on && _state.value.release?.test == true) {
+            download?.cancel()
+            saved.edit { remove(FOUND) }
+            _state.update { it.copy(release = null, step = Step.Out) }
+        }
+        if (settings.behaviour.value.checkForUpdates) check(asked = false)
+    }
+
     private fun check(asked: Boolean) {
         if (_state.value.checking) return
         _state.update { it.copy(checking = true) }
+        val tests = settings.behaviour.value.testVersions
         scope.launch {
             val answer = try {
-                web.text(LATEST)
+                if (tests) newestOf(web.text(RECENT)) else web.text(LATEST)
             } catch (e: IOException) {
                 null
             }
             val release = answer?.let(::parseRelease)
             _state.update { it.copy(checking = false) }
+            // Switched in the meantime, so this answers the wrong question.
+            if (settings.behaviour.value.testVersions != tests) return@launch check(asked)
             if (release == null) {
                 if (asked) _notices.trySend("GitHub can't be reached right now")
                 return@launch
@@ -239,7 +262,18 @@ fun parseRelease(answer: String): Release? = try {
         size = file.getLong("size"),
         sum = file.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
         notes = parseNotes(version, release.optString("body")),
+        test = release.optBoolean("prerelease"),
     )
+} catch (e: JSONException) {
+    null
+}
+
+/** The one with the highest version in GitHub's list, which is in the order they were made. */
+fun newestOf(answer: String): String? = try {
+    val releases = JSONArray(answer)
+    (0 until releases.length()).map { releases.getJSONObject(it).toString() }
+        .mapNotNull { text -> parseRelease(text)?.let { it.version to text } }
+        .reduceOrNull { best, next -> if (isNewer(next.first, best.first)) next else best }?.second
 } catch (e: JSONException) {
     null
 }

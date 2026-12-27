@@ -36,6 +36,8 @@ class UpdatesTest {
     private val app = "new app".toByteArray()
     private val sum = "sha256:" + MessageDigest.getInstance("SHA-256").digest(app).joinToString("") { "%02x".format(it) }
     private var latest: String? = answer("0.14", sum, app.size)
+    /** Only in the list of all releases. */
+    private var tests = emptyArray<String>()
     private var asked = 0
     private var time = 1_000_000_000_000L
     private val installed = mutableListOf<File>()
@@ -44,6 +46,7 @@ class UpdatesTest {
     private val web = object : Web {
         override suspend fun text(address: String): String {
             asked++
+            if (!address.endsWith("/latest")) return "[${listOfNotNull(latest, *tests).joinToString()}]"
             return latest ?: throw IOException("offline")
         }
 
@@ -125,6 +128,38 @@ class UpdatesTest {
         assertEquals(2, asked)
         // Until it is installed.
         assertNull(updates("0.14").state.value.release)
+    }
+
+    @Test
+    fun testVersionsAreOnlyForThoseWhoAskForThem() {
+        tests = arrayOf(answer("0.99.9", test = true), answer("0.99.11", test = true), answer("0.99.10", test = true))
+        val updates = updates("0.14")
+        updates.checkNow()
+        assertNull(updates.state.value.release)
+        // Looks by itself.
+        updates.offerTestVersions(true)
+        assertEquals("0.99.11", updates.state.value.release!!.version)
+        assertTrue(updates.state.value.release!!.test)
+        assertEquals("0.99.11", updates("0.14").state.value.release!!.version)
+        // A normal version that is newer goes first.
+        latest = answer("1.0", sum, app.size)
+        updates.checkNow()
+        assertEquals("1.0", updates.state.value.release!!.version)
+        assertFalse(updates.state.value.release!!.test)
+
+        latest = answer("0.14")
+        updates.checkNow()
+        assertEquals("0.99.11", updates.state.value.release!!.version)
+        updates.offerTestVersions(false)
+        assertNull(updates.state.value.release)
+        assertNull(updates("0.14").state.value.release)
+    }
+
+    @Test
+    fun choosingTestVersionsKeepsCrateOffline() {
+        settings.changeBehaviour { copy(checkForUpdates = false) }
+        updates().offerTestVersions(true)
+        assertEquals(0, asked)
     }
 
     @Test

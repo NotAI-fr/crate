@@ -272,8 +272,8 @@ class OwnWaysTest : ScreenTest() {
 }
 
 /** What GitHub says about a version whose file holds "new app". */
-fun answer(version: String, sum: String = "sha256:0", size: Int = 7_940_645, notes: String = "") = """
-    {"tag_name":"v$version","body":"$notes","html_url":"https://github.com/NotAI-fr/crate/releases/tag/v$version","assets":[
+fun answer(version: String, sum: String = "sha256:0", size: Int = 7_940_645, notes: String = "", test: Boolean = false) = """
+    {"tag_name":"v$version","body":"$notes","prerelease":$test,"html_url":"https://github.com/NotAI-fr/crate/releases/tag/v$version","assets":[
     {"name":"notes.txt","size":3,"browser_download_url":"https://example.com/notes.txt"},
     {"name":"crate.apk","size":$size,"digest":"$sum","browser_download_url":"https://example.com/crate.apk"}]}
 """

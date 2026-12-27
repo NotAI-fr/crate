@@ -56,7 +56,7 @@ fun UpdateCard(updates: Updates, onHome: Boolean) {
         icon = R.drawable.ic_down,
         title = "Crate ${release.version} is out",
         about = when (step) {
-            Step.Out -> "You have ${updates.installed}"
+            Step.Out -> if (release.test) "Test version. You have ${updates.installed}" else "You have ${updates.installed}"
             is Step.Downloading -> "Downloading, ${megabytes(step.bytes)} of ${megabytes(release.size)} MB"
             Step.Downloaded -> "Downloaded. Android asks you to confirm."
         },

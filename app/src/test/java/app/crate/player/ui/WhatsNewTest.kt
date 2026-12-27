@@ -55,6 +55,9 @@ class WhatsNewTest : ScreenTest() {
         tap("Music & backup")
         scrollTo("What's new")
         save("new-settings")
+        scrollTo("Check now")
+        save("new-test-versions")
+        scrollTo("What's new")
         tap("What's new")
         assertTrue(shows("What's new in 1.0"))
     }
