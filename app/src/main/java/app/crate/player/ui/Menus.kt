@@ -53,7 +53,7 @@ fun BottomSheet(
     ModalBottomSheet(
         onDismissRequest = onClosed,
         sheetState = state,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = colours.bar,
         contentColor = colours.onSurface,
         tonalElevation = 0.dp,

@@ -92,6 +92,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.crate.player.R
+import app.crate.player.equaliser.Equaliser
 import app.crate.player.history.History
 import app.crate.player.library.Artists
 import app.crate.player.library.ArtistPictures
@@ -128,7 +129,7 @@ import kotlinx.coroutines.withContext
 
 
 @Composable
-fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio) {
+fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, covers: Covers, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio, equaliser: Equaliser) {
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleResumeEffect(Unit) {
         val now = Environment.isExternalStorageManager()
@@ -155,7 +156,7 @@ fun CrateScreen(library: Library, playlists: Playlists, files: PlaylistFiles, hi
                     val playing by remember(queue) { queue.state.map { it?.current != null && !it.stopped } }.collectAsState(false)
                     val arrangement = with(LocalDensity.current) { arrange(window.width.toDp(), window.height.toDp(), playing) }
                     CompositionLocalProvider(LocalArrangement provides arrangement) {
-                        Main(library, playlists, files, history, queue, pictures, settings, updates, sounds, radio)
+                        Main(library, playlists, files, history, queue, pictures, settings, updates, sounds, radio, equaliser)
                     }
                 }
             }
@@ -186,7 +187,7 @@ private fun AskForAccess() {
 }
 
 @Composable
-private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio) {
+private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, history: History, queue: PlayQueue, pictures: ArtistPictures, settings: AppSettings, updates: Updates, sounds: Sounds, radio: Radio, equaliser: Equaliser) {
     val songs by library.songs.collectAsState()
     val roots by library.roots.collectAsState()
     val ignored = ignoredInside(library)
@@ -208,6 +209,8 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     var artistSort by rememberSaveable { mutableStateOf(FolderSort.Name) }
     var recentPage by rememberSaveable { mutableStateOf<RecentPage?>(null) }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // From now playing, where going back doesn't lead to the settings above it.
+    var straightToEqualiser by rememberSaveable { mutableStateOf(false) }
     // Search lies over the tab it was opened from.
     var searching by rememberSaveable { mutableStateOf(false) }
     val searchText = rememberTextFieldState()
@@ -253,7 +256,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     }
 
     // Before the pickers, so that an answer from Android always finds them.
-    val transfers = rememberTransfers(files, remember(library, playlists, files, settings, history, pictures) { Backup(library, playlists, files, settings, history, pictures) }, history, library, insist) {
+    val transfers = rememberTransfers(files, remember(library, playlists, files, settings, history, pictures) { Backup(library, playlists, files, settings, history, pictures) }, history, library, equaliser, insist) {
         settingsPage = null
         searching = false
         tab = Tab.Library
@@ -379,9 +382,10 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
     }
 
     /** Beside the list of settings there is always a page open, so leaving that page leaves the settings. */
-    fun above(page: SettingsPage?) = page?.above.takeUnless { it == SettingsPage.All && arrangement.settingsBeside }
+    fun above(page: SettingsPage?) = page?.above.takeUnless { it == SettingsPage.All && arrangement.settingsBeside || page == SettingsPage.Equaliser && straightToEqualiser }
 
     fun openSettings() {
+        straightToEqualiser = false
         settingsPage = SettingsPage.All
     }
 
@@ -425,9 +429,9 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
             }
         }
     }
-    val settingsParts = remember(settings, library, files, history, sounds, updates, transfers, announce) {
+    val settingsParts = remember(settings, library, files, history, sounds, equaliser, updates, transfers, announce, insist) {
         SettingsParts(
-            settings, library, files, history, sounds, updates, transfers, announce,
+            settings, library, files, history, sounds, equaliser, updates, transfers, announce, insist,
             onPickFolder = { picking = it },
             onTabs = {
                 settings.changeTabs(it)
@@ -508,6 +512,12 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
             edits = edits,
             onFullScreen = (::openPlayer).takeIf { beside },
             onStop = ::stop,
+            equaliser = equaliser,
+            onEqualiser = {
+                straightToEqualiser = true
+                settingsPage = SettingsPage.Equaliser
+                player.close()
+            },
             announce = announce,
             modifier = modifier,
         )
@@ -546,7 +556,7 @@ private fun Main(library: Library, playlists: Playlists, files: PlaylistFiles, h
                                 place.settings != null && place.settingsBeside ->
                                     SettingsBeside(place.settings, settingsParts, onSettingsPage) { settingsPage = null }
                                 place.settings != null ->
-                                    SettingsScreen(place.settings, settingsParts, onSettingsPage) { settingsPage = place.settings.above }
+                                    SettingsScreen(place.settings, settingsParts, onSettingsPage) { settingsPage = above(place.settings) }
                                 place.searching == Searching.Now -> {
                                     SearchScreen(
                                         text = searchText,

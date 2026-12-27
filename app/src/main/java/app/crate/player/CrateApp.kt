@@ -15,6 +15,9 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import app.crate.player.equaliser.Equaliser
+import app.crate.player.equaliser.EqualiserProcessor
+import app.crate.player.equaliser.Outputs
 import app.crate.player.history.History
 import app.crate.player.history.Listening
 import app.crate.player.history.PlayDatabase
@@ -85,6 +88,8 @@ class CrateApp : Application() {
         private set
     lateinit var settings: Settings
         private set
+    lateinit var equaliser: Equaliser
+        private set
     lateinit var updates: Updates
         private set
 
@@ -136,10 +141,12 @@ class CrateApp : Application() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        val outputs = Outputs(this, scope)
+        equaliser = Equaliser(scope, settings, outputs.current, outputs.volume, outputs::setVolume, outputs::choose)
         val ear = Ear()
-        val player = ExoPlayer.Builder(this, ear.renderers(this))
+        val player = ExoPlayer.Builder(this, ear.renderers(this, EqualiserProcessor(equaliser::curve)))
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
-            // Only to hear about changes of the volume. Crate never sets it.
+            // Only to hear about changes of the volume.
             .setDeviceVolumeControlEnabled(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
@@ -182,7 +189,7 @@ class CrateApp : Application() {
             // Leaves asking for the right to play to the first one, or they would take it from each other.
             newTail = {
                 val tailEar = Ear()
-                val tail = ExoPlayer.Builder(this, tailEar.renderers(this))
+                val tail = ExoPlayer.Builder(this, tailEar.renderers(this, EqualiserProcessor(equaliser::curve)))
                     .setAudioAttributes(music, /* handleAudioFocus = */ false)
                     .build()
                 // One and the same sound to an equaliser, or the end of a song would be heard without it.

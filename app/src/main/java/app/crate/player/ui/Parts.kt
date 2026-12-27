@@ -211,9 +211,11 @@ fun joined(start: Boolean = false, end: Boolean = false): Shape {
 @Composable
 fun RowScope.BigButton(
     label: String,
-    @DrawableRes icon: Int,
+    @DrawableRes icon: Int?,
     shape: Shape,
     main: Boolean = false,
+    /** One that has nothing to do now is faint, but keeps its place. */
+    enabled: Boolean = true,
     /** Null for a button that only shows what one looks like. */
     onClick: (() -> Unit)?,
 ) {
@@ -225,12 +227,15 @@ fun RowScope.BigButton(
             .height(52.dp)
             .clip(shape)
             .background(if (main) colours.primary else colours.soft)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clickable(enabled, onClick = onClick) else Modifier)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(icon, Modifier.size(22.dp), content)
-        Spacer(Modifier.width(8.dp))
+        if (icon != null) {
+            Symbol(icon, Modifier.size(22.dp), content)
+            Spacer(Modifier.width(8.dp))
+        }
         Text(label, color = content, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
@@ -281,6 +286,10 @@ private val RowSize.margin
         RowSize.Normal -> 6.dp
         RowSize.Large -> 8.dp
     }
+
+/** At the end of a row that leads somewhere. */
+@Composable
+fun Leads() = Symbol(R.drawable.ic_chevron, Modifier.padding(end = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A row with something in front, a title, a line below it and buttons at the end. */
 @Composable

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.crate.player.R
+import app.crate.player.equaliser.Equaliser
 import app.crate.player.history.History
 import app.crate.player.library.Library
 import app.crate.player.library.PlaylistFiles
@@ -81,10 +82,17 @@ enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val above
     NowPlaying("Now playing", R.drawable.ic_note, All),
     Lyrics("Lyrics", R.drawable.ic_lyrics, All),
     Playback("Playback", R.drawable.ic_play, All),
+    Equaliser("Equaliser", R.drawable.ic_equaliser, Playback),
+    Bands("Advanced", R.drawable.ic_equaliser, Equaliser),
+    Presets("Presets", R.drawable.ic_sort, Equaliser),
+    Devices("Devices", R.drawable.ic_volume, Equaliser),
     QueueAndGestures("Queue & gestures", R.drawable.ic_queue, All),
     MusicAndBackup("Music & backup", R.drawable.ic_folder_filled, All);
 
     val depth: Int get() = 1 + (above?.depth ?: 0)
+
+    /** Whether it is [page] or was opened from there. */
+    fun isIn(page: SettingsPage): Boolean = this == page || above?.isIn(page) == true
 }
 
 /** What the settings screens show and change. */
@@ -94,9 +102,12 @@ class SettingsParts(
     val files: PlaylistFiles,
     val history: History,
     val sounds: Sounds,
+    val equaliser: Equaliser,
     val updates: Updates,
     val transfers: Transfers,
     val announce: Announce,
+    /** Also when messages are switched off. */
+    val insist: Announce,
     val onPickFolder: (Picking) -> Unit,
     val onTabs: (List<Tab>.() -> List<Tab>) -> Unit,
 )
@@ -130,7 +141,11 @@ fun SettingsScreen(page: SettingsPage, parts: SettingsParts, onOpen: (SettingsPa
             SettingsPage.HomeAndTabs -> HomeAndTabsSettings(parts.settings, parts.onTabs)
             SettingsPage.NowPlaying -> NowPlayingSettings(parts.settings)
             SettingsPage.Lyrics -> LyricsSettings(parts.settings)
-            SettingsPage.Playback -> PlaybackSettings(parts.settings, parts.sounds)
+            SettingsPage.Playback -> PlaybackSettings(parts.settings, parts.sounds, parts.equaliser) { onOpen(SettingsPage.Equaliser) }
+            SettingsPage.Equaliser -> EqualiserSettings(parts.equaliser, parts.announce, onOpen)
+            SettingsPage.Bands -> BandSettings(parts.equaliser, parts.announce)
+            SettingsPage.Presets -> PresetSettings(parts.equaliser, parts.announce, parts.insist, parts.transfers.askPresets)
+            SettingsPage.Devices -> DeviceSettings(parts.equaliser, parts.announce) { onOpen(SettingsPage.Equaliser) }
             SettingsPage.QueueAndGestures -> QueueAndGesturesSettings(parts.settings)
             SettingsPage.MusicAndBackup -> MusicAndBackupSettings(parts)
         }
@@ -184,7 +199,7 @@ private fun AllSettings(parts: SettingsParts, open: SettingsPage?, onOpen: (Sett
     SettingsFrame(SettingsPage.All.title, onUp) {
         UpdateCard(parts.updates, onHome = false)
         for (page in SettingsPage.entries.filter { it.above == SettingsPage.All }) {
-            val chosen = open == page || open?.above == page
+            val chosen = open?.isIn(page) == true
             ItemRow(
                 title = page.title,
                 subtitle = when (page) {
@@ -193,7 +208,7 @@ private fun AllSettings(parts: SettingsParts, open: SettingsPage?, onOpen: (Sett
                         "${count(home.parts.size, "part")} on Home, ${count(tabs.size, "tab")}"
                     SettingsPage.NowPlaying -> "Cover, buttons, progress bar"
                     SettingsPage.Lyrics -> "${details.lyricsSize.words} text, ${details.glide.words.lowercase()} scrolling"
-                    SettingsPage.Playback -> "Pausing, loudness, crossfade"
+                    SettingsPage.Playback -> "Pausing, equaliser, crossfade"
                     SettingsPage.QueueAndGestures -> when (details.songTap) {
                         SongTap.PlayFromThere -> "Tap plays from there"
                         SongTap.PlayNext -> "Tap plays next"
@@ -255,7 +270,7 @@ fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean)
 
 /** One of a few, with what they mean. */
 @Composable
-fun RadioRow(title: String, subtitle: String, chosen: Boolean, leading: (@Composable () -> Unit)? = null, onChoose: () -> Unit) = ItemRow(
+fun RadioRow(title: String, subtitle: String, chosen: Boolean, leading: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null, onChoose: () -> Unit) = ItemRow(
     title = title,
     subtitle = subtitle,
     modifier = Modifier.semantics {
@@ -265,11 +280,14 @@ fun RadioRow(title: String, subtitle: String, chosen: Boolean, leading: (@Compos
     highlighted = chosen,
     onClick = onChoose,
     leading = leading,
-) { RadioButton(chosen, onClick = null, Modifier.padding(end = 16.dp)) }
+) {
+    RadioButton(chosen, onClick = null, Modifier.padding(end = if (more == null) 16.dp else 0.dp))
+    more?.invoke()
+}
 
 /** The name of a setting, and below it or on the right where it is chosen. */
 @Composable
-private fun Setting(title: String, subtitle: String?, value: String?, control: @Composable () -> Unit) {
+fun Setting(title: String, subtitle: String?, value: String?, control: @Composable () -> Unit) {
     val colours = MaterialTheme.colorScheme
     val about = @Composable {
         Row(verticalAlignment = Alignment.CenterVertically) {

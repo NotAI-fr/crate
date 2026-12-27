@@ -30,6 +30,7 @@ Android 12 or newer · [what's new](CHANGELOG.md)
 - **Lyrics scroll along,** from `.lrc` files next to your songs or from inside them.
 - **It looks how you want.** Take the colours from your wallpaper, pick two of your own, or go black and white. Choose your tabs and what's on Home.
 - **It knows your taste, and keeps it to itself.** Smart shuffle and song radio work on your phone, without going online. *Coming in 1.0.*
+- **It suits your earphones.** Each pair keeps its own equaliser, and Crate switches when you connect it. *Coming in 1.1.*
 
 **[See everything Crate can do, and all the gestures](docs/guide.md)**
 

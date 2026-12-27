@@ -1,5 +1,12 @@
 # What's new in Crate
 
+## 1.1 (not released yet)
+
+**Make your earphones sound the way you like.**
+
+- **New:** An equaliser, with ready-made presets, your own, and AutoEq or Wavelet files. Each pair of earphones keeps its own.
+- **New:** A speaker button on now playing, for volume, where the music plays, and the equaliser.
+
 ## 1.0 (not released yet)
 
 **Shuffle and radio that know your music, all on your phone.**

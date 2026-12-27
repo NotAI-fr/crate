@@ -1,5 +1,6 @@
 package app.crate.player.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -64,14 +65,18 @@ fun AddToPlaylistSheet(
 
 /** Asks for the name of a new playlist, or another name for the one called [current]. */
 @Composable
-fun NameSheet(current: String?, onClosed: () -> Unit, onName: (String) -> Unit) = BottomSheet(
-    onClosed,
-    header = {
-        SheetHeader(if (current == null) "New playlist" else "Rename playlist", current.orEmpty()) { IconTile(R.drawable.ic_playlist) }
-    },
-) { close ->
-    NameField(current.orEmpty(), if (current == null) "Create" else "Rename") { name -> close { onName(name) } }
-}
+fun NameSheet(current: String?, onClosed: () -> Unit, onName: (String) -> Unit) = NameSheet(
+    if (current == null) "New playlist" else "Rename playlist",
+    current.orEmpty(), R.drawable.ic_playlist, current.orEmpty(),
+    if (current == null) "Create" else "Rename",
+    onClosed, onName,
+)
+
+@Composable
+fun NameSheet(title: String, about: String, @DrawableRes icon: Int, start: String, button: String, onClosed: () -> Unit, onName: (String) -> Unit) =
+    BottomSheet(onClosed, header = { SheetHeader(title, about) { IconTile(icon) } }) { close ->
+        NameField(start, button) { name -> close { onName(name) } }
+    }
 
 @Composable
 private fun NameField(start: String, button: String, onDone: (String) -> Unit) {

@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.crate.player.R
+import app.crate.player.equaliser.Equaliser
 import app.crate.player.library.Lyrics
 import app.crate.player.library.Song
 import app.crate.player.library.findLyrics
@@ -141,6 +142,9 @@ fun NowPlayingScreen(
     /** Null when it already fills the screen. */
     onFullScreen: (() -> Unit)?,
     onStop: () -> Unit,
+    equaliser: Equaliser,
+    /** Leads to the equaliser in the settings. */
+    onEqualiser: () -> Unit,
     announce: Announce,
     modifier: Modifier = Modifier,
 ) {
@@ -188,6 +192,9 @@ fun NowPlayingScreen(
             }
         }
     }
+
+    var showSound by rememberSaveable { mutableStateOf(false) }
+    if (showSound) SoundPanel(equaliser, onEqualiser) { showSound = false }
 
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Backdrop(song.cover.takeIf { blur != Blur.Off }, blur)
@@ -271,6 +278,7 @@ fun NowPlayingScreen(
                 Column(space.centred().padding(horizontal = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Titles(written, links.artist, Modifier.weight(1f))
+                        if (PlayerButton.Speaker !in details.hiddenButtons) SymbolButton(R.drawable.ic_volume, "Speaker and sound") { showSound = true }
                         SongMenu(state, song, known?.bits, queue, links, onRadio, onAddToPlaylist, onFullScreen, onStop, Modifier.dotsAtTheEdge()) { button ->
                             when (button) {
                                 PlayerButton.Shuffle -> MenuEntry(state.shuffleKind.title, state.shuffleKind.icon, state.shuffled, queue::toggleShuffle)
@@ -292,6 +300,7 @@ fun NowPlayingScreen(
                                 )
                                 PlayerButton.Lyrics -> MenuEntry("Lyrics", R.drawable.ic_lyrics, showLyrics, toggleLyrics)
                                 PlayerButton.Queue -> MenuEntry("Queue", R.drawable.ic_queue, action = toggleQueue)
+                                PlayerButton.Speaker -> MenuEntry("Speaker and sound", R.drawable.ic_volume) { showSound = true }
                             }
                         }
                     }
@@ -503,7 +512,7 @@ private fun Modes(
     queueOpen: Boolean,
     onQueue: () -> Unit,
 ) {
-    val shown = PlayerButton.entries - LocalDetails.current.hiddenButtons
+    val shown = PlayerButton.entries - LocalDetails.current.hiddenButtons - PlayerButton.Speaker
     if (shown.isEmpty()) return
     // With only a few, they stay near each other.
     val spread = if (shown.size > 3) Arrangement.SpaceBetween else Arrangement.SpaceEvenly
@@ -516,6 +525,7 @@ private fun Modes(
                 PlayerButton.Like -> ModeButton(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, "Like", liked, onClick = onLike)
                 PlayerButton.Lyrics -> ModeButton(R.drawable.ic_lyrics, "Lyrics", showLyrics, onClick = onLyrics)
                 PlayerButton.Queue -> ModeButton(R.drawable.ic_queue, "Queue", queueOpen, onClick = onQueue)
+                PlayerButton.Speaker -> Unit
             }
         }
     }

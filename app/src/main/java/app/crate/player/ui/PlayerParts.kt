@@ -352,4 +352,5 @@ val PlayerButton.icon: Int
         PlayerButton.Like -> R.drawable.ic_heart
         PlayerButton.Lyrics -> R.drawable.ic_lyrics
         PlayerButton.Queue -> R.drawable.ic_queue
+        PlayerButton.Speaker -> R.drawable.ic_volume
     }
