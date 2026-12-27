@@ -120,7 +120,7 @@ private fun Panel(title: String, subtitle: String, content: @Composable ColumnSc
         .padding(horizontal = 12.dp, vertical = 8.dp)
         .fillMaxWidth()
         .clip(RoundedCornerShape(24.dp))
-        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        .background(MaterialTheme.colorScheme.bar)
         .padding(vertical = 12.dp),
 ) {
     Column(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 8.dp)) {

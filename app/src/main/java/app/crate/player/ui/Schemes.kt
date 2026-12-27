@@ -25,6 +25,16 @@ val ColorScheme.soft: Color get() = surfaceContainerHigh
  */
 val ColorScheme.empty: Color get() = primary.copy(alpha = 0.3f)
 
+/**
+ * Buttons that are on, on top of a blurred cover, which shines through a little. The plain container colour
+ * vanishes on covers that are about as light, so it goes towards the icon's colour while the icon stays clear.
+ */
+val ColorScheme.overCover: Color
+    get() {
+        val clearer = mix(primaryContainer, onPrimaryContainer, 0.18f)
+        return (if (contrast(clearer, onPrimaryContainer) >= READABLE) clearer else primaryContainer).copy(alpha = 0.8f)
+    }
+
 /** The main colour for text on [soft], or the normal text colour where that would be hard to read. */
 val ColorScheme.accentOnSoft: Color get() = if (contrast(primary, soft) >= READABLE) primary else onSurface
 

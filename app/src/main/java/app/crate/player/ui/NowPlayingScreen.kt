@@ -48,14 +48,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,14 +65,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -320,7 +316,7 @@ fun NowPlayingScreen(
                     Info(info, written, extrasOf(written)?.bits, links)
                 }
             }
-            CompositionLocalProvider(LocalGlass provides if (blur == Blur.Off) null else glassFrom(song.cover, blur)) {
+            CompositionLocalProvider(LocalOverCover provides (blur != Blur.Off)) {
                 if (sideBySide != null) {
                     // Both parts keep their contents 20 dp away from their own sides.
                     Row(
@@ -531,22 +527,8 @@ private fun Modes(
     }
 }
 
-/** The see-through colour of buttons that are on, on top of a blurred cover. Null anywhere else. */
-private val LocalGlass = compositionLocalOf<State<Color>?> { null }
-
-/** The cover's own colour, light enough to stand out. The blurred cover shines through, like frosted glass. */
-@Composable
-private fun glassFrom(cover: String?, blur: Blur): State<Color> {
-    val loader = LocalCovers.current
-    val colours = MaterialTheme.colorScheme
-    val dark = colours.surface.luminance() < 0.5f
-    val plain = colours.onSurface.copy(alpha = 0.16f)
-    val glass by produceState(plain, cover, plain, blur) {
-        val hue = cover?.let { loader?.loadColour(it, blur) }
-        value = hue?.let { (h, s) -> Color.hsl(h, s, if (dark) 0.72f else 0.45f, 0.34f) } ?: plain
-    }
-    return animateColorAsState(glass, tween(400), label = "glass")
-}
+/** Whether the buttons are on top of a blurred cover, which shines through the ones that are on a little. */
+private val LocalOverCover = compositionLocalOf { false }
 
 /** Holding it opens the kinds of shuffle. Swiping it sideways goes straight to the next or previous one. */
 @Composable
@@ -648,10 +630,9 @@ fun RowScope.ModeButton(
     onClick: () -> Unit,
 ) {
     val colours = MaterialTheme.colorScheme
-    val glass = LocalGlass.current
-    val solid = colours.primaryContainer
+    val fill = if (LocalOverCover.current) colours.overCover else colours.primaryContainer
     val filled = animateFloatAsState(if (on) 1f else 0f, label = "background")
-    val content by animateColorAsState(if (on && glass == null) colours.onPrimaryContainer else colours.onSurface, label = "icon")
+    val content by animateColorAsState(if (on) colours.onPrimaryContainer else colours.onSurface, label = "icon")
     val touches = remember { MutableInteractionSource() }
     val place = Modifier.weight(1f, fill = false)
     val button = @Composable {
@@ -680,8 +661,7 @@ fun RowScope.ModeButton(
                     .matchParentSize()
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    // The colour is only looked up while drawing, so a new song doesn't rebuild the buttons.
-                    .drawBehind { drawRect(glass?.value ?: solid, alpha = filled.value) }
+                    .drawBehind { drawRect(fill, alpha = filled.value) }
                     .indication(touches, LocalIndication.current),
             )
             Icon(painterResource(icon), description, Modifier.size(24.dp), content)
