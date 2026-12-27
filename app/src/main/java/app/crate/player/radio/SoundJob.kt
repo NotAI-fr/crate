@@ -23,7 +23,7 @@ class SoundJob : JobService() {
         work = app.scope.launch {
             app.sounds.work()
             // The user may have taken it over and stopped it halfway.
-            jobFinished(params, app.sounds.progress.value?.let { it.left > 0 } == true)
+            jobFinished(params, app.sounds.isUnfinished())
         }
         return true
     }

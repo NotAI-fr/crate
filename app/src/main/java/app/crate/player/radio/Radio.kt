@@ -27,22 +27,19 @@ class Radio(
     private val songs: StateFlow<Map<String, Song>?>,
     private val known: () -> Map<String, Known>,
 ) {
-    private class Made(val from: Map<String, FloatArray>, val songs: Map<String, Song>, val map: SoundMap)
+    private class Made(val from: Map<String, FloatArray>, val styles: Map<String, FloatArray>?, val songs: Map<String, Song>, val map: SoundMap)
 
     private var made: Made? = null
     private val making = Mutex()
 
-    /** Two waves, so that it lasts for more than an hour. */
     suspend fun from(song: Song): Tuned {
         if (!sounds.works) return Tuned.Nothing
         if (!sounds.progress.filterNotNull().first().isEnough) return Tuned.NotYet
-        if (!sounds.hurry(song)) return Tuned.Nothing
+        if (!prepare(song)) return Tuned.Nothing
         return withContext(Dispatchers.Default) {
             val map = mapWith(song)
-            val first = map.wave(listOf(song), after = song, without = setOf(song.path), taste = known())
-            val heard = (first + song).mapTo(HashSet()) { it.path }
-            val second = if (first.isEmpty()) emptyList() else map.wave(listOf(song), after = first.last(), without = heard, taste = known())
-            if (first.isEmpty()) Tuned.Nothing else Tuned.In(first + second)
+            val found = map.drift(listOf(song), after = song, without = setOf(song.path), count = SONGS, taste = known())
+            if (found.isEmpty()) Tuned.Nothing else Tuned.In(found)
         }
     }
 
@@ -54,7 +51,7 @@ class Radio(
     suspend fun after(last: List<Song>, without: List<String>): List<Song> {
         val latest = last.lastOrNull() ?: return emptyList()
         if (sounds.progress.value?.isEnough != true) return emptyList()
-        sounds.hurry(latest)
+        prepare(latest)
         return withContext(Dispatchers.Default) {
             val map = mapWith(latest)
             val taste = known()
@@ -62,24 +59,39 @@ class Radio(
             val like = last.asReversed().distinctBy { it.path }.filter { it in map && (it.path == latest.path || taste[it.path]?.justSkipped != true) }
             // A small library runs out of new songs. Then those that were heard longest ago may come again.
             generateSequence(without) { it.drop((it.size + 1) / 2).takeIf(List<String>::isNotEmpty) }
-                .map { map.wave(like, after = latest, without = it.toHashSet() + latest.path, taste = taste) }
+                .map { map.drift(like, after = latest, without = it.toHashSet() + latest.path, count = MORE, taste = taste) }
                 .firstOrNull { it.size >= ENOUGH }
-                ?: map.wave(like, after = latest, without = setOf(latest.path), taste = taste)
+                ?: map.drift(like, after = latest, without = setOf(latest.path), count = MORE, taste = taste)
         }
+    }
+
+    /** The styles only count once most songs have them, because until then every radio would stay among those. */
+    private suspend fun prepare(song: Song): Boolean {
+        if (!sounds.hurry(song)) return false
+        sounds.styles?.takeIf { it.progress.value?.isNearlyDone == true }?.hurry(song)
+        return true
     }
 
     /** Takes a moment to make, so it is kept until something changes. */
     private suspend fun mapWith(song: Song): SoundMap = making.withLock {
         // One that was only just analysed may not have come through yet.
         val from = sounds.all.first { song.path in it || !sounds.has(song) }
+        val styles = sounds.styles?.takeIf { it.progress.value?.isNearlyDone == true }
+            ?.let { styles -> styles.all.first { song.path in it || !styles.has(song) } }
         val library = songs.filterNotNull().first()
-        made?.takeIf { it.from === from && it.songs === library }?.map ?: run {
+        made?.takeIf { it.from === from && it.styles === styles && it.songs === library }?.map ?: run {
             val there = from.keys.mapNotNull(library::get)
-            SoundMap(there, there.map { from.getValue(it.path) }, known()).also { made = Made(from, library, it) }
+            SoundMap(there, there.map { from.getValue(it.path) }, known(), styles?.let { all -> there.map { all[it.path] } })
+                .also { made = Made(from, styles, library, it) }
         }
     }
 
     private companion object {
+        /** More than an hour. */
+        const val SONGS = 20
+
+        /** Few, so that autoplay soon looks at what is being heard by then. */
+        const val MORE = 10
         const val ENOUGH = 5
     }
 }

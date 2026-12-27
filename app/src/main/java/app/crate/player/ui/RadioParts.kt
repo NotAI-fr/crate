@@ -118,20 +118,31 @@ fun RadioSettings(settings: Settings, sounds: Sounds) {
     }
     val now = progress ?: return
     AnalysisProgress(now)
+    // For the user, reading the songs in two ways is one thing.
+    var left = now.left
+    var working = now.working
+    sounds.styles?.let { styles ->
+        val second = styles.progress.collectAsState().value ?: return
+        left += second.left
+        working = working || second.working
+        if (now.isNearlyDone && !second.isNearlyDone) {
+            Explanation("Listening once more, for better matches: ${second.analysed} of ${songs(second.songs)}. Radio already works.")
+        }
+    }
     ItemRow(
         when {
-            now.working -> "Analysing your songs"
-            now.left > 0 -> "Analyse now"
+            working -> "Analysing your songs"
+            left > 0 -> "Analyse now"
             else -> "All songs are analysed"
         },
         when {
-            now.working -> "You can keep using Crate"
-            now.left > 0 && behaviour.analyse == Analyse.Never -> "Takes a while. Keep Crate open."
-            now.left > 0 -> "Takes a while. Keep Crate open, or leave it to go on by itself."
+            working -> "You can keep using Crate"
+            left > 0 && behaviour.analyse == Analyse.Never -> "Takes a while. Keep Crate open."
+            left > 0 -> "Takes a while. Keep Crate open, or leave it to go on by itself."
             now.unreadable > 0 -> "${songs(now.unreadable)} couldn't be read"
             else -> "New ones are added by themselves"
         },
-        onClick = if (now.left > 0 && !now.working) sounds::workNow else null,
+        onClick = if (left > 0 && !working) sounds::workNow else null,
         leading = { IconTile(R.drawable.ic_radio) },
     )
 }
