@@ -38,6 +38,7 @@ class WhatsNewTest : ScreenTest() {
         tap("What's new")
         assertTrue(shows("What's new in 1.0") && !shows("The first version to share."))
         save("new-sheet")
+        scrollTo("Older versions")
         tap("Older versions")
         assertTrue(shows("What's new in 1.0") && !shows("Older versions"))
         save("new-older")
