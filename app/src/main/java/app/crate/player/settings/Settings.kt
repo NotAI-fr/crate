@@ -140,7 +140,7 @@ enum class Analyse { Charging, Always, Never }
 enum class Tab { Home, Folders, Library, Queue }
 
 /** What can be on Home. */
-enum class HomePart { CarryOn, ShuffleAll, Pinned, RecentSongs, RecentAlbums, Liked, Playlists }
+enum class HomePart { Play, CarryOn, ShuffleAll, Pinned, RecentSongs, RecentAlbums, Liked, Playlists }
 
 /** How something recently added is on Home: all there, behind a button, or folded up. */
 enum class RecentAs { List, Button, Dropdown }
@@ -148,8 +148,10 @@ enum class RecentAs { List, Button, Dropdown }
 data class HomeLayout(
     /** From top to bottom. */
     val parts: List<HomePart> = listOf(
-        HomePart.CarryOn, HomePart.ShuffleAll, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums,
+        HomePart.Play, HomePart.CarryOn, HomePart.ShuffleAll, HomePart.Pinned, HomePart.RecentSongs, HomePart.RecentAlbums,
     ),
+    /** Below the Play button, other songs to start with. */
+    val suggestions: Boolean = false,
     val songs: RecentAs = RecentAs.List,
     val albums: RecentAs = RecentAs.List,
     /** How many Home shows. Everything is behind "Show all". */
@@ -255,6 +257,8 @@ class Settings(private val saved: SharedPreferences) {
         _home.value = new
         saved.edit {
             putString(HOME, new.parts.joinToString(" ") { it.name })
+            putBoolean(KNOWS_PLAY, true)
+            putBoolean(SUGGESTIONS, new.suggestions)
             putString(RECENT_SONGS, new.songs.name)
             putString(RECENT_ALBUMS, new.albums.name)
             putString(SONG_COUNT, new.songCount.toString())
@@ -331,7 +335,11 @@ class Settings(private val saved: SharedPreferences) {
         val start = HomeLayout()
         return HomeLayout(
             // Unlike the bottom bar, Home may be empty.
-            parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) } ?: start.parts,
+            parts = saved.getString(HOME, null)?.let { readAll<HomePart>(it) }?.let {
+                // Chosen before there was a Play button, so nobody left it out on purpose.
+                if (it.isEmpty() || saved.getBoolean(KNOWS_PLAY, false)) it else (listOf(HomePart.Play) + it).distinct()
+            } ?: start.parts,
+            suggestions = saved.getBoolean(SUGGESTIONS, start.suggestions),
             songs = read(RECENT_SONGS, start.songs),
             albums = read(RECENT_ALBUMS, start.albums),
             songCount = readCount(SONG_COUNT, start.songCount),
@@ -441,6 +449,8 @@ class Settings(private val saved: SharedPreferences) {
         const val AUTOPLAY = "autoplay"
         const val ANALYSE = "analyse"
         const val HOME = "home parts"
+        const val SUGGESTIONS = "suggestions on home"
+        const val KNOWS_PLAY = "home parts know the play button"
         const val RECENT_SONGS = "recent songs as"
         const val RECENT_ALBUMS = "recent albums as"
         const val SONG_COUNT = "recent songs on home"

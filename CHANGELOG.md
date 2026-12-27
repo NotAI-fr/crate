@@ -1,5 +1,12 @@
 # What's new in Crate
 
+## 1.1 (not released yet)
+
+**One tap, and music you love plays.**
+
+- **New:** A big Play button on Home starts a radio from a song you love. Tap it again for another mood.
+- **New:** Suggestions below it, if you turn them on under Settings > Home & tabs.
+
 ## 1.0 (not released yet)
 
 **Shuffle and radio that know your music, all on your phone.**
