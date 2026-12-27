@@ -37,6 +37,9 @@ import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.crate.player.equaliser.Equaliser
+import app.crate.player.equaliser.Output
+import app.crate.player.equaliser.OutputKind
 import app.crate.player.history.History
 import app.crate.player.history.Known
 import app.crate.player.history.PlayDatabase
@@ -109,6 +112,8 @@ abstract class ScreenTest {
     protected lateinit var history: History
     private lateinit var soundDatabase: SoundDatabase
     protected lateinit var sounds: Sounds
+    protected lateinit var equaliser: Equaliser
+    protected val output = MutableStateFlow(Output(OutputKind.Bluetooth, "Sony WF-C510"))
     protected lateinit var queue: PlayQueue
     protected lateinit var settings: Settings
     protected lateinit var updates: Updates
@@ -191,6 +196,7 @@ abstract class ScreenTest {
         sounds = Sounds(scope, soundDatabase.sounds(), library.songs, ::soundOf, works = true, styles = stylesOf(library.songs))
         val radio = Radio(sounds, library.songs, known)
         settings = Settings(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+        equaliser = Equaliser(scope, settings, output) { output.value = Output.speaker }
         updates = Updates(
             scope, settings, context.getSharedPreferences("updates", Context.MODE_PRIVATE), File(temp.root, "updates"), version,
             object : Web {
@@ -211,7 +217,7 @@ abstract class ScreenTest {
             CrateTheme(appearance) {
                 // The mark a touch leaves doesn't fade here, so it would be in every picture.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, artistPictures, settings, updates, sounds, radio) }
+                    val app = @Composable { CrateScreen(library, playlists, playlistFiles, history, queue, covers, artistPictures, settings, updates, sounds, radio, equaliser) }
                     if (insets == null && fontScale == 1f) {
                         app()
                     } else {

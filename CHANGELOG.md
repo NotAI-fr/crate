@@ -1,21 +1,15 @@
 # What's new in Crate
 
-## 1.1 (not released yet)
-
-**One tap, and music you love plays.**
-
-- **New:** A big Play button on Home starts a radio from a song you love. Tap it again for another mood.
-- **New:** Suggestions below it, if you turn them on under Settings > Home & tabs.
-
 ## 1.0 (not released yet)
 
-**Shuffle and radio that know your music, all on your phone.**
+**Music you love in one tap, and a sound that suits your earphones.**
 
+- **New:** A big Play button on Home that starts with a song you love.
+- **New:** Song radio, and autoplay when your queue runs out. Both play songs of yours that sound alike.
 - **New:** Smart and Fresh shuffle. Hold the shuffle button to choose.
-- **New:** Start a radio from any song, and hear songs of yours that sound like it.
-- **New:** Autoplay carries on with similar songs when your queue runs out.
+- **New:** An equaliser that remembers each pair of earphones.
+- **New:** A speaker button on now playing, with a volume just for Crate.
 - **New:** Pictures for artists.
-- **New:** Equaliser apps such as Wavelet notice when Crate plays.
 - **Better:** Import several playlists at once.
 - **Better:** Hold a song's handle to move it, so scrolling doesn't move songs by accident.
 - **Better:** See all you added recently and what changed in Crate, and choose what to back up.

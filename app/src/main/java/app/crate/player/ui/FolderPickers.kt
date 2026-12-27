@@ -38,9 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun Explanation(text: String) = Text(
+fun Explanation(text: String, modifier: Modifier = Modifier) = Text(
     text,
-    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodyMedium,
 )

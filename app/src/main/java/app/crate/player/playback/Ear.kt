@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException
@@ -89,14 +90,14 @@ class Ear {
         heardAtNs = SystemClock.elapsedRealtimeNanos()
     }
 
-    /** What the player needs to be listened to. */
-    fun renderers(context: Context): RenderersFactory = object : DefaultRenderersFactory(context) {
+    /** What the player needs to be listened to. The sound then goes through [last]. */
+    fun renderers(context: Context, vararg last: AudioProcessor): RenderersFactory = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink =
             Clock(
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessors(arrayOf(Tap()))
+                    .setAudioProcessors(arrayOf(Tap(), *last))
                     .build(),
             )
     }
