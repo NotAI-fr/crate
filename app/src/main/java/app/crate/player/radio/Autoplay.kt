@@ -44,6 +44,6 @@ fun autoplay(
 
 private fun QueueState.heard(): List<Song> = (played + listOfNotNull(current)).map { it.song }
 
-/** One song says little about what the user is in the mood for, and too many go in all directions. */
-private const val LIKE = 5
+/** One song says little about what the user is in the mood for, and with only a few it soon wanders off. */
+private const val LIKE = 10
 private const val LATELY = 300
