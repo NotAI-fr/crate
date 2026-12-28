@@ -49,7 +49,10 @@ class SoundMap(
     private val usual: Float
 
     private val names = songs.map(::namesIn)
-    private val artists = songs.map { known[it.path]?.artist ?: it.artist?.let(::plain) ?: "" }
+    private val artists = songs.indices.map(::artistOf)
+
+    /** How much of the library each artist has made. */
+    private val shares = artists.groupingBy { it }.eachCount().mapValues { it.value / songs.size.toFloat() }
 
     init {
         val even = evened(sounds)
@@ -117,6 +120,8 @@ class SoundMap(
         val lengths = start.map { songs[it].durationMs }.filter { it > 0 }
         val lengthsThatFit = min(75_000, lengths.minOrNull() ?: 75_000)..max(420_000, (lengths.maxOrNull() ?: 0) * 3 / 2)
         val perArtist = HashMap<String, Int>()
+        // Someone who made half of the library may also make up half of a radio.
+        fun room(artist: String) = max(count * max(shares.getValue(artist), 0.25f), 1f)
         val chosen = LinkedHashSet<Int>()
         val more = mutableListOf<Int>()
         for (song in songs.indices.filter { it !in start && songs[it].path !in without }.sortedBy { distances[it] }) {
@@ -127,7 +132,7 @@ class SoundMap(
             if (work != null && !works.add(work)) continue
             // Some sit out, so that the same song doesn't lead to the same radio each time.
             val sitsOut = random.nextFloat() < if (chosen.size < CLOSEST) SITS_OUT / 2 else SITS_OUT
-            if (sitsOut || perArtist.merge(artists[song], 1, Int::plus)!! > max(count / 4, 1)) more += song else chosen += song
+            if (sitsOut || perArtist.merge(artists[song], 1, Int::plus)!! > room(artists[song])) more += song else chosen += song
         }
         // Not everyone has many songs, or music by many artists.
         chosen += more.take(count - chosen.size)
@@ -164,11 +169,12 @@ class SoundMap(
                 // One big switch stands out more than a few small ones.
                 sum += off * off + SMOOTH * jump * jump + squared(max(jump - BIG_JUMP, 0f)) * 40 + squared(max(step - BIG_STEP, 0f)) * 15
                 val artist = artists[all[song]]
-                if (place >= 2 && artist == artists[all[previous]] && artist == artists[all[order[place - 2]]]) sum += 0.7f
+                if (place >= 2 && artist == artists[all[previous]] && artist == artists[all[order[place - 2]]]) sum += 0.7f * (1 - shares.getValue(artist))
                 var others = 0
                 for (earlier in max(place - 9, 0) until place) if (artists[all[order[earlier]]] == artist) others++
                 // More of someone is fine where it fits, but it shouldn't turn into a radio of one artist.
-                if (others >= PER_ARTIST) sum += 1.5f * (others + 1 - PER_ARTIST)
+                val many = max(PER_ARTIST.toFloat(), 10 * shares.getValue(artist))
+                if (others + 1 > many) sum += 1.5f * (others + 1 - many)
                 previous = song
             }
             return sum
@@ -220,6 +226,19 @@ class SoundMap(
     private fun shareGuest(a: Int, b: Int): Boolean = artists[a] != artists[b] &&
         (names[a].any { it != artists[b] && it in names[b] } || names[b].any { it != artists[a] && it in names[a] })
 
+    /**
+     * Who made the album, as long as they are on the song. Otherwise what someone made together with others would
+     * count as by whoever is named first, and there would be room for it when they themselves have had their turn.
+     */
+    private fun artistOf(song: Int): String {
+        val owner = songs[song].albumArtist?.split(between)?.first()?.let(::plain)
+        if (owner != null && owner in credited(songs[song])) return owner
+        return known[songs[song].path]?.artist ?: songs[song].artist?.let(::plain) ?: ""
+    }
+
+    private fun credited(song: Song): Set<String> =
+        song.artist.orEmpty().replace(guest, "").split(between).mapTo(HashSet(), ::plain)
+
     private fun namesIn(song: Song): Set<String> = listOfNotNull(
         song.artist?.replace(guest, ""),
         song.albumArtist,
@@ -246,12 +265,14 @@ class SoundMap(
 
         /** As if every song had been enjoyed a few times. */
         const val BENEFIT = 4.0
-        const val SKIPPED = 0.3
+        const val SKIPPED = 0.15
         const val RECENT = 0.2
-        const val RESTED_DAYS = 3.0
+
+        /** Only the last hours. With days, whatever is played most would hardly ever come up. */
+        const val RESTED_DAYS = 0.25
         const val DAY_MS = 24 * 60 * 60 * 1000.0
 
-        /** Of ten songs in a row, before it counts against the next one. */
+        /** Of ten songs in a row, before it counts against the next one. More for those who made more of the library. */
         const val PER_ARTIST = 3
 
         /** How much smooth changes count next to keeping to the way out. */
