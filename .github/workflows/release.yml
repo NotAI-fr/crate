@@ -1,0 +1,114 @@
+# Builds and signs the app. Run by hand from the Actions tab, on main.
+# It never publishes: at most it makes a draft, which nobody sees until it is published
+# on GitHub. That matters because Crate offers every published version to people as an update.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: What to make
+        type: choice
+        options: [Only a signed app to try, Draft of a test version, Draft of a release]
+
+permissions:
+  contents: read
+
+jobs:
+  # Never sees the key, so no build tool or library can touch it.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version and its release notes
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)"$/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          case "$KIND" in Draft*)
+            if gh release view "v$version" > /dev/null 2>&1; then
+              echo "::error::There already is a $version. Raise versionName and versionCode first."
+              exit 1
+            fi
+          esac
+          mkdir out
+          awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > out/notes.md
+          grep -q . out/notes.md || echo "Write what is new in $version here." > out/notes.md
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew testDebugUnitTest assembleRelease
+      - run: cp app/build/outputs/apk/release/app-release-unsigned.apk out/unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: out
+          retention-days: 1
+
+  # The key is stored in the "release" environment, which only main can use.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    env:
+      APK: crate.apk
+      # The certificate of the one key that signs the official app. Anything else could not update it.
+      CERTIFICATE: 534a22cd725eebbf5c39114c05c22e80784db5b87ba830eaa29cc5707ab5fd11
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Sign
+        env:
+          # Base64 of a .tar.gz with the key and its properties file.
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          umask 077
+          folder=$RUNNER_TEMP/key
+          trap 'rm -rf "$folder"' EXIT
+          mkdir "$folder"
+          printf '%s' "$SIGNING_KEY" | base64 -di | tar -xz -C "$folder"
+          property() { tr -d '\r' < "$folder"/*.properties | sed -n "s/^$1=//p"; }
+          STORE_PASSWORD=$(property storePassword)
+          KEY_PASSWORD=$(property keyPassword)
+          # Hides them in the log, should a tool ever print one.
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          export STORE_PASSWORD KEY_PASSWORD
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$folder/$(property storeFile)" --ks-key-alias "$(property keyAlias)" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$APK" unsigned.apk
+          chmod 644 "$APK"
+      - name: Check who signed it
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$APK" | tee signed
+          test "$(grep -c 'certificate SHA-256 digest' signed)" = 1
+          grep -q "certificate SHA-256 digest: $CERTIFICATE" signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-app
+          path: ${{ env.APK }}
+      - name: Make the draft
+        if: startsWith(inputs.kind, 'Draft')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TEST: ${{ inputs.kind == 'Draft of a test version' }}
+        run: |
+          title="Crate $VERSION"
+          if [ "$TEST" = true ]; then title="$title (test version)"; fi
+          gh release create "v$VERSION" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --prerelease="$TEST" --title "$title" --notes-file notes.md

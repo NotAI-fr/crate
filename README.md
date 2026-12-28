@@ -59,6 +59,9 @@ The installable file ends up in `app/build/outputs/apk/release/`. To sign it, se
 `CRATE_KEYSTORE_PROPERTIES` to the path of your key's properties file. The key for the official
 versions is kept outside this repository. A version signed with another key can't install over them.
 
+Official versions are built and signed on GitHub, with **Actions > Release > Run workflow**. It makes a
+draft, and Crate offers it as an update once the draft is published.
+
 The part that listens to songs for radio is written in Rust, in [`native/`](native), and is already built. After
 changing it, build it again with `native/build.sh`, which needs Rust and the Android NDK.
 
