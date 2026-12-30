@@ -14,6 +14,7 @@
 - **Better:** Sliders and switches are easier to see, lists line up, and buttons and cards use your theme's colours.
 - **Better:** Import several playlists at once.
 - **Better:** Hold a song's handle to move it, so scrolling doesn't move songs by accident.
+- **Better:** Going to the home screen or swiping sideways no longer opens the queue by accident.
 - **Better:** See all you added recently and what changed in Crate, and choose what to back up.
 - **Fixed:** A song replaced while it plays showed its old length.
 

@@ -4,8 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
@@ -20,7 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -66,10 +66,14 @@ class Sheet(open: MutableState<Boolean>, private val scope: CoroutineScope) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { place.snapTo(target) }
     }
 
-    fun letGo(velocity: Float) {
+    /** To where it was before the finger moved it. */
+    fun goBack() = if (isOpen) open() else close()
+
+    /** A quick swipe up only opens it after [least] pixels. */
+    fun letGo(velocity: Float, least: Float = 0f) {
         when {
             velocity > FLING -> close()
-            velocity < -FLING -> open()
+            velocity < -FLING && (isOpen || place.value * height >= least) -> open()
             // A short pull is enough to change it, whichever way it goes.
             isOpen -> if (place.value < 0.8f) close() else open()
             else -> if (place.value > 0.2f) open() else close()
@@ -96,23 +100,31 @@ fun Modifier.follows(sheet: Sheet) = graphicsLayer { translationY = sheet.offset
 @Composable
 fun Modifier.dragsNowPlaying(player: Sheet, queue: Sheet): Modifier {
     var moving by remember { mutableStateOf<Sheet?>(null) }
-    return draggable(
-        rememberDraggableState { amount ->
-            val sheet = moving ?: (if (amount < 0 || queue.isOpen) queue else player).also { moving = it }
-            sheet.drag(amount)
-        },
+    val least = with(LocalDensity.current) { LEAST_SWIPE.toPx() }
+    return swipes(
         Orientation.Vertical,
-        onDragStopped = {
-            moving?.letGo(it)
-            moving = null
-        },
-    )
+        above = NEAR_EDGE,
+        onStart = { moving = null },
+        onCancel = { moving?.goBack() },
+        onEnd = { moving?.letGo(it, least) },
+    ) { amount ->
+        val sheet = moving ?: (if (amount < 0 || queue.isOpen) queue else player).also { moving = it }
+        sheet.drag(amount)
+    }
 }
 
 /** For now playing beside everything else, which has nothing to close but its queue. */
 @Composable
-fun Modifier.dragsQueue(queue: Sheet) =
-    draggable(rememberDraggableState(queue::drag), Orientation.Vertical, onDragStopped = { queue.letGo(it) })
+fun Modifier.dragsQueue(queue: Sheet): Modifier {
+    val least = with(LocalDensity.current) { LEAST_SWIPE.toPx() }
+    return swipes(Orientation.Vertical, NEAR_EDGE, onCancel = queue::goBack, onEnd = { queue.letGo(it, least) }, onMove = queue::drag)
+}
+
+/** A swipe home often begins a little above the edge. Only the lines about the file are there. */
+private val NEAR_EDGE = 40.dp
+
+/** A quick flick opens the queue only if it is more than a twitch. */
+private val LEAST_SWIPE = 32.dp
 
 /** Lets a list at its top be pulled further down to close [sheet]. */
 @Composable

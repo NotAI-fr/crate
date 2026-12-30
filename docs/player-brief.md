@@ -175,6 +175,7 @@ David asked for swipes for "adding, removing, liking etc" and left the choice op
 
 - Swiping sideways on a page does not change tabs, because it would clash with swiping rows.
 - Android's own back gesture starts at both screen edges, so rows must not react to swipes that begin there. **Untested** on the phone.
+- Android's swipe home starts at the bottom edge. Now playing ignores swipes that begin there or up to 40 dp above it, and the tab bar ignores those that begin where Android listens. A swipe that Android takes over halfway, or that goes more across than along, changes nothing. A quick swipe up opens the queue only after 32 dp (30 December: David kept opening the queue by accident).
 - Don't add a double-tap on the cover. The app would have to wait after every tap to see if a second one follows, so lyrics would open late.
 - Because a tap on the lyrics goes back to the cover, tapping a line can't also jump to that part of the song. The lyrics button in the row does the same switch.
 - The queue opened from now playing shows the same list as the Queue tab, without the song that is playing and the mode buttons, because those are already on that screen. Pulling its list down leads to the played songs, so the queue closes by swiping down on the title or buttons, with the queue button, or by pulling the played songs down at their top. Without played songs, pulling the list down closes it.

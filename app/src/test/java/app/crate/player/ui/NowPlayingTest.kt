@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -212,6 +213,70 @@ class NowPlayingTest : ScreenTest() {
         button("Lyrics").performClick()
         screen.waitForIdle()
         assertEquals(queueButton, button("Queue").fetchSemanticsNode().boundsInRoot)
+    }
+
+    private fun queueIsOpen(): Boolean {
+        screen.waitForIdle()
+        return screen.onAllNodesWithText("Next songs (1)").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Swipes from [from], in dp on the 360 by 820 screen, by [by] in steps of 16 ms. */
+    private fun swipe(from: Offset, by: Offset, steps: Int = 8, end: TouchInjectionScope.() -> Unit = { up() }) =
+        screen.onRoot().performTouchInput {
+            down(from * density)
+            repeat(steps) { moveBy(by * density / steps.toFloat(), 16) }
+            end()
+        }
+
+    @Test
+    fun aSwipeHomeDoesNotOpenTheQueue() {
+        open()
+        // Begins at the edge, or a little above it.
+        swipe(Offset(180f, 815f), Offset(0f, -300f))
+        assertFalse(queueIsOpen())
+        swipe(Offset(180f, 785f), Offset(0f, -300f))
+        assertFalse(queueIsOpen())
+        // Android takes the touch over halfway.
+        swipe(Offset(180f, 700f), Offset(0f, -300f)) { cancel() }
+        assertFalse(queueIsOpen())
+        button("Cover").assertIsDisplayed()
+        swipe(Offset(180f, 700f), Offset(0f, -300f))
+        assertTrue(queueIsOpen())
+        // Neither does it close it.
+        swipe(Offset(180f, 600f), Offset(0f, 200f)) { cancel() }
+        assertTrue(queueIsOpen())
+    }
+
+    @Test
+    fun onlyAClearSwipeUpOpensTheQueue() {
+        open()
+        // Sideways with some height, over the title and over the buttons.
+        swipe(Offset(300f, 600f), Offset(-200f, -120f))
+        assertFalse(queueIsOpen())
+        swipe(Offset(300f, 740f), Offset(-200f, -120f))
+        assertFalse(queueIsOpen())
+        // A twitch, however quick.
+        swipe(Offset(180f, 600f), Offset(0f, -30f), steps = 2)
+        assertFalse(queueIsOpen())
+        // Short and quick, slow and long, or a little slanted is fine.
+        swipe(Offset(180f, 600f), Offset(0f, -70f), steps = 4)
+        assertTrue(queueIsOpen())
+        button("Queue").performClick()
+        assertFalse(queueIsOpen())
+        swipe(Offset(180f, 700f), Offset(60f, -160f), steps = 60)
+        assertTrue(queueIsOpen())
+    }
+
+    @Test
+    fun aSwipeHomeOverTheTabsDoesNotChangeThem() {
+        screen.onNode(hasText("Library") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        screen.waitForIdle()
+        swipe(Offset(300f, 790f), Offset(-90f, -300f))
+        swipe(Offset(300f, 790f), Offset(-200f, 0f)) { cancel() }
+        screen.waitForIdle()
+        assertFalse(queueIsOpen())
+        swipe(Offset(300f, 790f), Offset(-200f, 0f))
+        assertTrue(queueIsOpen())
     }
 
     @Test
