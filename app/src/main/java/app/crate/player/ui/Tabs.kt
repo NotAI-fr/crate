@@ -9,8 +9,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -115,18 +113,18 @@ fun SideTabs(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit) = Lookahe
 private fun Modifier.swipesAlong(tabs: List<Tab>, selected: Tab?, direction: Orientation, onSelect: (Tab) -> Unit): Modifier {
     val finger = remember { mutableFloatStateOf(0f) }
     val farEnough = with(LocalDensity.current) { 48.dp.toPx() }
-    return draggable(
-        rememberDraggableState { finger.floatValue += it },
+    return swipes(
         direction,
-        onDragStarted = { finger.floatValue = 0f },
-        onDragStopped = { velocity ->
+        onStart = { finger.floatValue = 0f },
+        onCancel = {},
+        onEnd = { velocity ->
             val moved = finger.floatValue
             if (selected != null && (abs(moved) > farEnough || abs(velocity) > FLING && velocity * moved > 0)) {
                 // The same way round as swiping to the next song.
                 tabs.getOrNull(tabs.indexOf(selected) + if (moved < 0) 1 else -1)?.let(onSelect)
             }
         },
-    )
+    ) { finger.floatValue += it }
 }
 
 @Composable

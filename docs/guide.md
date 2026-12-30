@@ -64,6 +64,8 @@ Most of these are shortcuts for something that also has a button or a menu.
 | Tabs | Swipe along them | Next or previous tab |
 | Player beside the lists (tablets) | Push it off the right edge | Stop |
 
+To open the queue with a swipe on now playing, start on the cover, the title or the buttons. The bottom edge belongs to Android's own swipe home.
+
 You can change what tapping and swiping a song does, under Settings > Queue & gestures.
 
 ## Keeping your things safe
